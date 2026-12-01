@@ -5,6 +5,8 @@ import UserNotifications
 /// - 처음 켤 때 알림 권한을 묻고, 기기 주소(device token)를 받아 세션이 맥 브리지에 등록
 /// - 지금 보고 있는 탭의 알림은 숨기고(이미 화면에 보임), 다른 탭에서 온 알림은 보여 준다
 /// - 알림을 누르면 그 탭으로 이동
+/// - 앱이 앞으로 나올 때마다 알림 센터에 쌓인 이 앱의 알림을 모두 지운다(2026-11-30 사용자 요청 "한번 안테나 앱을 열면
+///   알림센터에서도 싹 사라지면 좋겠거든"). 앱을 보는 동안 온 다른 탭 알림도 배너로만 띄우고 알림 센터에는 남기지 않는다
 final class PushManager: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
     static let shared = PushManager()
 
@@ -24,6 +26,10 @@ final class PushManager: NSObject, ObservableObject, UNUserNotificationCenterDel
     func start() {
         let center = UNUserNotificationCenter.current()
         center.delegate = self
+        // 처음 켤 때도 앱이 앞으로 나오면 이 신호가 온다(start 는 그 전에 불림)
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.clearDelivered()
+        }
         #if DEBUG
         // 화면 시험: 알림 권한 창이 화면을 가리지 않게 묻지 않음
         if ProcessInfo.processInfo.environment["PI_REMOTE_NO_PUSH"] == "1" { return }
@@ -45,7 +51,17 @@ final class PushManager: NSObject, ObservableObject, UNUserNotificationCenterDel
         if let window, window == currentWindow {
             completionHandler([])
         } else {
-            completionHandler([.banner, .list, .sound])
+            completionHandler([.banner, .sound])   // 알림 센터에는 남기지 않음(앱을 보고 있으니)
+        }
+    }
+
+    /// 알림 센터에 쌓인 이 앱의 알림을 모두 지움(앱을 열었으니 이미 본 것으로)
+    func clearDelivered() {
+        let center = UNUserNotificationCenter.current()
+        center.getDeliveredNotifications { delivered in
+            guard !delivered.isEmpty else { return }
+            center.removeAllDeliveredNotifications()
+            NSLog("[push] 알림 센터 비움: %d개", delivered.count)
         }
     }
 
