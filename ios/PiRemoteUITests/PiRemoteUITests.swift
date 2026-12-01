@@ -3076,6 +3076,42 @@ final class PiRemoteUITests: XCTestCase {
         snap("terminal")
     }
 
+    /// README 데모 GIF(test/readme-shots.sh 의 ANTENNA_SHOTS_DEMO=1): 승인 카드 허용 → 질문 카드 답 → 서랍 → 터미널.
+    /// 녹화는 맥 쪽 스크립트가 한다. 이 시험은 record-go·record-stop 신호 파일로 녹화 시작·끝을 알리고, 보는 사람이 따라올 만큼 쉰다
+    func testReadmeDemo() throws {
+        let env = ProcessInfo.processInfo.environment
+        let dir = env["PI_REMOTE_SHOTS_DIR"] ?? ""
+        try XCTSkipIf(dir.isEmpty || env["PI_REMOTE_DEMO"] != "1", "README 데모 준비 안 됨")
+        func signal(_ name: String) { FileManager.default.createFile(atPath: "\(dir)/\(name)", contents: nil) }
+        func pause(_ s: TimeInterval) { Thread.sleep(forTimeInterval: s) }
+        func goTab(_ i: Int) {   // 서랍의 탭 목록을 잠깐 보여 주고 그 탭을 누름(openTab 의 기다림 없이, 예시 세션은 탭이 다섯뿐이라 목록을 올릴 일이 없음)
+            openDrawer()
+            pause(1.5)
+            let tab = el("tab-\(i)")
+            XCTAssertTrue(tab.waitForExistence(timeout: 10), "탭 \(i) 이 보여야 함")
+            tab.tap()
+        }
+        openTab(0)
+        XCTAssertTrue(el("approvalCard").waitForExistence(timeout: 20), "Claude Code 탭에 승인 카드가 보여야 함")
+        sleep(1)
+        signal("record-go")
+        pause(3.5)   // 녹화가 붙고, 대화와 승인 카드를 읽을 틈
+        el("approvalAllow").tap()
+        XCTAssertTrue(waitGone(el("approvalCard"), 10), "허용하면 승인 카드가 사라져야 함")
+        pause(2.5)
+        goTab(1)
+        XCTAssertTrue(el("questionCard").waitForExistence(timeout: 20), "pi 탭에 질문 카드가 보여야 함")
+        pause(2.5)
+        el("questionOption-0").tap()
+        XCTAssertTrue(waitGone(el("questionCard"), 10), "답하면 질문 카드가 사라져야 함")
+        pause(2.5)
+        goTab(2)
+        signal("terminal-go")   // 맥 쪽 셸이 이 신호를 받고 출력을 찍음
+        pause(3.5)
+        signal("record-stop")
+        sleep(2)
+    }
+
     /// 영어 화면(PI_REMOTE_UI_LANG=en, test/readme-shots.sh 의 영어 예시 세션): 주요 화면에 한글이 남지 않았는지.
     /// 대화·탭 이름·맥 쪽 글(PI_REMOTE_LANG=en)도 영어인 세션이라 화면 트리에 한글이 하나라도 있으면 실패
     func testEnglishUI() throws {

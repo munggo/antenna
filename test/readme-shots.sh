@@ -3,6 +3,7 @@
 # 실제 대화·계정·사용량은 쓰지 않는다: 대화는 test/demo-feed.mjs 가 주는 예시, 사용량은 정해 둔 값, 터미널은 임시 폴더의 예시 저장소.
 # 쓰기: sh test/readme-shots.sh            (빌드 포함 5분쯤, 한국어 화면 → docs/images/app-*.png)
 #       ANTENNA_SHOTS_LANG=en sh test/readme-shots.sh   영어 화면·영어 예시 대화 → docs/images/app-*-en.png, 영어 화면 시험(한글이 남았는지)도 함께
+#       ANTENNA_SHOTS_DEMO=1 sh test/readme-shots.sh    사진 대신 데모 GIF(승인 → 질문 답 → 서랍 → 터미널) → docs/images/app-demo.gif (영어는 LANG=en 과 함께, ffmpeg 필요)
 # 하는 일: 시험 세션(antennademo)과 시험 브리지(127.0.0.1 에만 열림)를 띄우고, 시뮬레이터에서 찍은 뒤 모두 치운다.
 #          쓰는 tmux 세션(antenna)·쓰는 브리지·켜져 있는 다른 시뮬레이터는 건드리지 않는다.
 # 시뮬레이터: ANTENNA_SIM=<기기 번호> 로 정하거나, 꺼져 있는 'iPhone 17 Pro'(없으면 꺼져 있는 iPhone 아무거나)를 쓴다
@@ -17,6 +18,7 @@ OUT="$REPO/docs/images"
 ID=com.munggo.piremote
 SL="${ANTENNA_SHOTS_LANG:-ko}"   # 화면·예시 대화·맥 쪽 글의 언어
 case "$SL" in ko) SUF="" ;; en) SUF="-en" ;; *) echo "ANTENNA_SHOTS_LANG 은 ko 나 en 이에요" >&2; exit 2 ;; esac
+DEMO="${ANTENNA_SHOTS_DEMO:-0}"   # 1 이면 사진 대신 데모 GIF
 nm() { if [ "$SL" = en ]; then echo "$2"; else echo "$1"; fi; }   # nm <한국어> <영어>
 
 NODE="${NODE:-}"
@@ -27,6 +29,7 @@ if [ -z "$NODE" ]; then
 fi
 [ -n "$NODE" ] || { echo "node 22 이상을 찾지 못했어요" >&2; exit 2; }
 command -v tmux >/dev/null && command -v xcodebuild >/dev/null && command -v xcodegen >/dev/null || { echo "tmux·Xcode·xcodegen 이 필요해요" >&2; exit 2; }
+[ "$DEMO" = 1 ] && ! command -v ffmpeg >/dev/null && { echo "데모 GIF 에는 ffmpeg 가 필요해요(brew install ffmpeg)" >&2; exit 2; }
 nc -z 127.0.0.1 "$PORT" >/dev/null 2>&1 && { echo "포트 $PORT 를 이미 쓰고 있어요(ANTENNA_SHOTS_PORT 로 바꿀 수 있음)" >&2; exit 2; }
 tmux has-session -t "=$S" 2>/dev/null && { echo "예시 세션 $S 가 이미 있어요(다른 곳에서 찍는 중인지 확인)" >&2; exit 2; }
 
@@ -39,7 +42,7 @@ SIM="${ANTENNA_SIM:-$(pick_sim)}"
 WAS_BOOTED=$(xcrun simctl list devices | grep "$SIM" | grep -c Booted)
 
 cleanup() {
-  for f in "$D"/feed*.pid; do [ -f "$f" ] && kill "$(cat "$f")" 2>/dev/null; done
+  for f in "$D"/feed*.pid "$D"/rec*.pid; do [ -f "$f" ] && kill "$(cat "$f")" 2>/dev/null; done
   tmux kill-session -t "=$B" 2>/dev/null
   tmux kill-session -t "=$S" 2>/dev/null
   xcrun simctl terminate "$SIM" "$ID" >/dev/null 2>&1
@@ -131,8 +134,22 @@ cd "$REPO/ios" || exit 1
 xcodegen generate >/dev/null 2>&1
 ONLY="-only-testing:PiRemoteUITests/PiRemoteUITests/testReadmeShots"
 [ "$SL" = en ] && ONLY="$ONLY -only-testing:PiRemoteUITests/PiRemoteUITests/testEnglishUI"
+if [ "$DEMO" = 1 ]; then
+  ONLY="-only-testing:PiRemoteUITests/PiRemoteUITests/testReadmeDemo"
+  # 시험이 record-go 를 만들면 시뮬레이터 화면 녹화를 시작하고, record-stop 을 만들면 끝낸다(INT 로 끝내야 파일이 마무리됨)
+  (
+    while [ ! -f "$D/shots/record-go" ]; do sleep 0.2; done
+    xcrun simctl io "$SIM" recordVideo --codec=h264 --force "$D/demo.mov" > "$D/record.log" 2>&1 &
+    rp=$!
+    echo "$rp" > "$D/record.pid"
+    while [ ! -f "$D/shots/record-stop" ]; do sleep 0.2; done
+    kill -INT "$rp"
+    wait "$rp"
+  ) &
+  echo $! > "$D/recwatch.pid"
+fi
 # shellcheck disable=SC2086  # 시험 이름들은 나눠서 넘김
-TEST_RUNNER_PI_REMOTE_TOKEN=$TOKEN TEST_RUNNER_PI_REMOTE_PORT=$PORT TEST_RUNNER_PI_REMOTE_SHOTS_DIR=$D/shots TEST_RUNNER_PI_REMOTE_UI_LANG=$SL xcodebuild test -project PiRemote.xcodeproj -scheme PiRemote \
+TEST_RUNNER_PI_REMOTE_TOKEN=$TOKEN TEST_RUNNER_PI_REMOTE_PORT=$PORT TEST_RUNNER_PI_REMOTE_SHOTS_DIR=$D/shots TEST_RUNNER_PI_REMOTE_UI_LANG=$SL TEST_RUNNER_PI_REMOTE_DEMO=$DEMO xcodebuild test -project PiRemote.xcodeproj -scheme PiRemote \
   -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath /tmp/piremote-uitest $ONLY > "$D/build.log" 2>&1
 RC=$?
 grep -E "Test Case .*(passed|failed)" "$D/build.log" | sed -E "s/.*PiRemoteUITests (test[A-Za-z]+)\]' (passed|failed).*/\2 \1/; s/^passed/통과/; s/^failed/실패/"
@@ -143,6 +160,17 @@ if [ $RC -ne 0 ]; then
   exit 1
 fi
 mkdir -p "$OUT"
+if [ "$DEMO" = 1 ]; then
+  wait "$(cat "$D/recwatch.pid")" 2>/dev/null
+  rm -f "$D/recwatch.pid" "$D/record.pid"
+  [ -s "$D/demo.mov" ] || { echo "녹화 파일이 비었어요:" >&2; tail -3 "$D/record.log" >&2; exit 1; }
+  # 12장/초, 너비 360px, 128색(README 에서 가볍게 보이게)
+  ffmpeg -v error -y -i "$D/demo.mov" \
+    -vf "fps=12,scale=360:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" \
+    -loop 0 "$OUT/app-demo$SUF.gif" || { echo "GIF 로 바꾸지 못했어요" >&2; exit 1; }
+  echo "찍었어요: $OUT/app-demo$SUF.gif ($(du -h "$OUT/app-demo$SUF.gif" | cut -f1))"
+  exit 0
+fi
 for n in chat question drawer terminal; do
   [ -f "$D/shots/$n.png" ] || { echo "화면이 빠졌어요: $n" >&2; exit 1; }
   sips -Z 1200 "$D/shots/$n.png" --out "$OUT/app-$n$SUF.png" >/dev/null   # 긴 변 1200px 로 줄임(README 에는 작게 보임)

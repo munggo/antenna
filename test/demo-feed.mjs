@@ -1,5 +1,6 @@
 // README 화면 사진용 예시 대화 피드(모델도 pi·Claude Code 도 띄우지 않음): tmux 칸 하나의 대화 피드 소켓을 열고,
-// 붙는 브리지에 정해 둔 예시 대화·카드를 준다. 실제 대화는 쓰지 않는다(test/readme-shots.sh 가 씀).
+// 붙는 브리지에 정해 둔 예시 대화·카드를 준다. 폰에서 승인·답을 누르면 정해 둔 다음 대화를 잇는다(README 데모 녹화).
+// 실제 대화는 쓰지 않는다(test/readme-shots.sh 가 씀).
 //   node demo-feed.mjs <칸 id> claude   Claude Code 탭: 도구 단계, 할 일 목록, 컨텍스트 사용량, Slack 보내기 승인 카드
 //   node demo-feed.mjs <칸 id> pi       pi 탭: 도구 단계와 고르는 질문 카드
 //   끝에 en 을 붙이면 영어판(README 영어 사진)
@@ -99,8 +100,50 @@ const snapshot = () => ({
   ...(S.agent ? { agent: S.agent } : {}),
 });
 
+const clients = new Set();
+const send = (o) => { for (const c of clients) if (c.writable) c.write(`${JSON.stringify(o)}\n`); };
+const upsert = (m) => {
+  const i = S.messages.findIndex((x) => x.id === m.id);
+  if (i >= 0) S.messages[i] = m; else S.messages.push(m);
+  send({ t: "upsert", message: m });
+};
+
+// README 데모 녹화(testReadmeDemo): 폰에서 승인·답을 누르면 대화가 이어진다. 처음 화면은 그대로라 사진 찍기에는 영향 없음
+const reply = (o) => {
+  if (o.cmd === "approval" && S.approvals.some((a) => a.id === o.id)) {
+    S.approvals = [];
+    send({ t: "approval-done", id: o.id });
+    if (o.approved !== true) return;
+    const a5 = S.messages.find((m) => m.id === "a5");
+    if (a5) upsert({ ...a5, stop: "toolUse" });
+    upsert(done("t7", t("#ios-dev 에 보냄", "Sent to #ios-dev")));
+    upsert(turn("a6", [say(t("팀 채널에 보냈어요. 리뷰가 달리면 알려 드릴게요.", "Sent to the team channel. I'll let you know when reviews come in."))], "stop"));
+    send({ t: "working", value: false });
+  } else if (o.cmd === "question-answer" && S.questions.some((q) => q.id === o.id)) {
+    S.questions = [];
+    send({ t: "question-done", id: o.id });
+    if (o.cancel === true) return;
+    upsert(turn("a3", [
+      note(t("서버 메모리에 60초 동안 담아 둘게요.", "I'll keep forecasts in server memory for 60 seconds.")),
+      tool("t3", "edit", t("forecast.ts 수정", "Edit forecast.ts"), "server/src/forecast.ts", { added: 18, removed: 2 }),
+    ]));
+  }
+};
+
 const server = createServer((c) => {
+  clients.add(c);
   c.on("error", () => {});
+  c.on("close", () => clients.delete(c));
+  let buf = "";
+  c.on("data", (d) => {   // 앱이 보내는 요청(줄 단위 JSON): 승인·질문 답만 받는다
+    buf += d;
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, i);
+      buf = buf.slice(i + 1);
+      try { reply(JSON.parse(line)); } catch { /* 줄 단위 JSON 이 아님 */ }
+    }
+  });
   c.write(`${JSON.stringify(snapshot())}\n`);
 });
 server.listen(sock);

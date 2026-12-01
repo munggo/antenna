@@ -5,6 +5,10 @@
 맥에서 돌고 있는 [Claude Code](https://claude.com/claude-code)와 [pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) 세션을 아이폰에서 그대로 쓴다. 안드로이드 앱도 있다([안드로이드 앱](./docs/setup.ko.md#안드로이드-앱)).
 
 <p align="center">
+  <img src="docs/images/app-demo.gif" width="300" alt="데모: Claude Code 탭에서 Slack 보내기 승인 카드를 허용하고, pi 탭에서 질문 카드에 답하고, 서랍에서 탭을 바꿔 셸 탭의 터미널 화면을 연다">
+</p>
+
+<p align="center">
   <img src="docs/images/app-chat.png" width="24%" alt="Claude Code 탭: 도구 단계, 할 일, Slack 보내기 승인 카드">
   <img src="docs/images/app-question.png" width="24%" alt="pi 탭: 고르는 질문 카드">
   <img src="docs/images/app-drawer.png" width="24%" alt="탭 서랍: 탭 상태, 백그라운드 탭, 이번 주 사용량">

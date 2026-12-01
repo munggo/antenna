@@ -5,6 +5,10 @@
 Use the [Claude Code](https://claude.com/claude-code) and [pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) sessions running on your Mac from your iPhone. There is an Android app too ([Android app](./docs/setup.md#android-app)).
 
 <p align="center">
+  <img src="docs/images/app-demo-en.gif" width="300" alt="Demo: approving a Slack message card in a Claude Code tab, answering a question card in a pi tab, switching tabs in the drawer and opening a shell tab's terminal view">
+</p>
+
+<p align="center">
   <img src="docs/images/app-chat-en.png" width="24%" alt="Claude Code tab: tool steps, to-do list and an approval card for sending a Slack message">
   <img src="docs/images/app-question-en.png" width="24%" alt="pi tab: a multiple-choice question card">
   <img src="docs/images/app-drawer-en.png" width="24%" alt="Tab drawer: tab status, background tabs and this week's usage">
