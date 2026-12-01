@@ -2815,6 +2815,45 @@ final class PiRemoteUITests: XCTestCase {
         el("viewerClose").tap()
     }
 
+    /// AAF. 답 글 고르기(사용자 보고 12-01 '꾹 눌러 복사할 때 영역을 위아래로 넓히면 제대로 넓혀지지 않는다':
+    ///      문단·제목·목록 줄마다 글을 따로 그려서, 고른 영역이 한 문단 밖으로 넓혀지지 않았음). 대화는 test/fake-feed.mjs --image 가 줌.
+    ///      ① 첫 문단을 꾹 눌러 고른 채 끝 문단까지 끌면 사이의 목록까지 골라지고, '복사'하면 그 글이 줄바꿈으로 이어져 복사됨(목록 칸 띄움 글자 없이)
+    ///      ② 제목·문단·목록 줄은 전처럼 따로따로 읽힘(보이스오버·시험이 문단으로 찾음)  ③ 답 글을 눌러도 키보드가 내려감(대화 누르기)
+    func testAAF_SelectAcrossParagraphs() throws {
+        guard let text = try? String(contentsOfFile: "/tmp/ptest/img-win", encoding: .utf8),
+              let win = Int(text.trimmingCharacters(in: .whitespacesAndNewlines)) else { throw XCTSkip("그림 시험 탭 준비 안 됨") }
+        relaunch(test: "")
+        openTab(win)
+        let says = { (part: String) in self.app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", part)).firstMatch }
+        let first = says("고르기 시험의 첫 문단")
+        let last = says("고르기 시험의 끝 문단")
+        XCTAssertTrue(first.waitForExistence(timeout: 20), "고르기 시험 답이 보여야 함")
+        sleep(1)
+        XCTAssertTrue(last.exists && says("고르기 목록의 첫 줄").exists && says("고르기 시험 제목").exists, "제목·문단·목록 줄이 따로 읽혀야 함")
+        shot("aaf-answer")
+
+        // ① 첫 문단 첫 줄의 앞쪽을 꾹 눌러 고른 채 끝 문단의 끝까지 끈다(끌 때 고르는 곳은 손가락보다 한 줄쯤 위라 끝 문단보다 넉넉히 아래까지)
+        let from = first.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 24, dy: 12))
+        let to = last.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1)).withOffset(CGVector(dx: 20, dy: 60))
+        from.press(forDuration: 1.2, thenDragTo: to)
+        sleep(1)
+        shot("aaf-selected")
+        let copyItem = app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", ["복사하기", "복사", "Copy"])).firstMatch
+        XCTAssertTrue(copyItem.waitForExistence(timeout: 5), "고른 뒤 '복사' 메뉴가 떠야 함")
+        copyItem.tap()
+        let got = copiedText() ?? ""
+        XCTAssertTrue(got.contains("첫 문단") && got.contains("목록의 첫 줄") && got.contains("목록의 둘째 줄") && got.contains("끝 문단"),
+                      "첫 문단부터 끝 문단까지 사이의 목록과 함께 복사돼야 함(복사된 글: \(got))")
+        XCTAssertFalse(got.contains("\t"), "목록의 칸 띄움 글자는 복사하지 않음(복사된 글: \(got))")
+        XCTAssertTrue(got.contains("넓힙니다.\n"), "문단 사이는 줄바꿈으로(복사된 글: \(got))")
+
+        // ③ 입력창을 누른 뒤 답 글을 누르면 키보드가 내려가야 함
+        el("composerInput").tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "입력창을 누르면 키보드가 올라와야 함")
+        last.tap()
+        XCTAssertTrue(waitGone(app.keyboards.firstMatch), "답 글을 눌러도 키보드가 내려가야 함")
+    }
+
     /// AAE. 탭마다 저장해 둔 대화(11-25 사용자 보고 '다른 탭 전환 시 가끔 느리다': 바꿀 때마다 긴 대화를 통째로 다시 받고 한꺼번에 다 그렸음).
     ///     가짜 피드 둘(cache1: 메시지 70개, cache2: 4개, test/fake-feed.mjs --tabcache):
     ///     ① 긴 대화는 최근 것만 그리고 맨 위에 '이전 대화 더 보기' → 누르면 맨 처음 질문까지

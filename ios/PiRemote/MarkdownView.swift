@@ -3,15 +3,21 @@ import SwiftUI
 /// 어시스턴트 답변용 간단한 마크다운 표시.
 /// 블록(제목·목록·코드·표·인용·구분선·문단)은 직접 나누고, 줄 안의 꾸밈(굵게·기울임·코드·링크)은
 /// iOS 기본 마크다운 해석을 쓴다. 스트리밍 중 닫히지 않은 코드 블록도 코드로 보여준다.
+/// 이어진 문단·제목·목록 줄은 글 보기 하나(SelectableText)로 그려, 꾹 눌러 고른 영역을 그 사이에서 위아래로 넓힐 수 있다.
 struct MarkdownView: View {
     let text: String
     /// 긴 코드 블록을 접을지(대화 글에서만 켠다. 단계 창·문서 보기에서는 다 보여 줌)
     var foldLongCode = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            ForEach(Array(MarkdownParser.parse(text).enumerated()), id: \.offset) { _, block in
-                view(for: block)
+        VStack(alignment: .leading, spacing: MarkdownText.blockSpacing) {
+            ForEach(Array(MarkdownSegment.split(MarkdownParser.parse(text)).enumerated()), id: \.offset) { _, segment in
+                switch segment {
+                case .flow(let blocks):
+                    let content = MarkdownText.flow(blocks)
+                    SelectableText(content: content).padding(.top, content.topInset)
+                case .block(let block): view(for: block)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -20,37 +26,9 @@ struct MarkdownView: View {
     @ViewBuilder
     private func view(for block: MDBlock) -> some View {
         switch block {
-        case .paragraph(let s):
-            Text(MarkdownParser.inline(s))
-                .font(.system(size: Typo.body))
-                .lineSpacing(Typo.bodyLineSpacing)
-                .foregroundColor(Theme.text)
-                .tint(Theme.accent)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-
-        case .heading(let level, let s):
-            Text(MarkdownParser.inline(s))
-                .font(.system(size: level <= 1 ? Typo.h1 : level == 2 ? Typo.h2 : Typo.h3, weight: .semibold))
-                .foregroundColor(Theme.text)
-                .padding(.top, 4)
-                .textSelection(.enabled)
-
-        case .listItem(let marker, let indent, let s):
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(marker)
-                    .font(.system(size: Typo.body))
-                    .foregroundColor(Theme.text)
-                    .frame(minWidth: 14, alignment: .trailing)
-                Text(MarkdownParser.inline(s))
-                    .font(.system(size: Typo.body))
-                    .lineSpacing(Typo.bodyLineSpacing)
-                    .foregroundColor(Theme.text)
-                    .tint(Theme.accent)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.leading, CGFloat(indent) * 16)
+        case .paragraph, .heading, .listItem:
+            let content = MarkdownText.flow([block])
+            SelectableText(content: content).padding(.top, content.topInset)
 
         case .code(let lang, let code):
             CodeBlockView(lang: lang, code: code, foldable: foldLongCode)
@@ -61,12 +39,7 @@ struct MarkdownView: View {
         case .quote(let s):
             HStack(alignment: .top, spacing: 10) {
                 RoundedRectangle(cornerRadius: 1.5).fill(Theme.surfaceHigh).frame(width: 3)
-                Text(MarkdownParser.inline(s))
-                    .font(.system(size: Typo.quote))
-                    .lineSpacing(5.5)
-                    .foregroundColor(Theme.muted)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
+                SelectableText(content: MarkdownText.quote(s))
             }
 
         case .rule:
@@ -180,6 +153,28 @@ enum MDBlock {
     case quote(String)
     case rule
     case image(String)      // 한 줄이 사진 경로(![](…) 또는 @…)뿐일 때
+}
+
+/// 그릴 덩어리: 이어진 문단·제목·목록 줄은 하나로(글 보기 하나에 담아 그 사이를 이어서 고를 수 있게), 나머지 블록은 하나씩
+enum MarkdownSegment {
+    case flow([MDBlock])
+    case block(MDBlock)
+
+    static func split(_ blocks: [MDBlock]) -> [MarkdownSegment] {
+        var out: [MarkdownSegment] = []
+        var run: [MDBlock] = []
+        for b in blocks {
+            switch b {
+            case .paragraph, .heading, .listItem:
+                run.append(b)
+            default:
+                if !run.isEmpty { out.append(.flow(run)); run = [] }
+                out.append(.block(b))
+            }
+        }
+        if !run.isEmpty { out.append(.flow(run)) }
+        return out
+    }
 }
 
 enum MarkdownParser {

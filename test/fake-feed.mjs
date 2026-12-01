@@ -62,7 +62,10 @@ const cacheTalk = (name, n) => Array.from({ length: n }, (_, i) => i % 2 === 0
   ? user(`u${i}`, i === 0 ? `${name} 맨 처음 질문` : `${name} 질문 ${i}`)
   : answer(`a${i}`, `${name} 답 ${i}`));
 const messages = CACHE ? cacheTalk(CACHE, CACHE === "cache1" ? 70 : 4) : IMAGE ? [user("u1", "QR 그림을 만들어 주세요"),
-  answer("a1", `QR 그림은 맥에 저장했습니다.\n\n\`${PIC}\`\n\n지운 그림은 아래였습니다.\n\n\`${NO_PIC}\``)]
+  answer("a1", `QR 그림은 맥에 저장했습니다.\n\n\`${PIC}\`\n\n지운 그림은 아래였습니다.\n\n\`${NO_PIC}\``),
+  // 글 고르기 시험(AAF): 제목·문단·목록·문단이 이어진 답. 꾹 눌러 고른 영역을 아래 문단까지 넓혀 복사한다
+  user("u2", "고르기 시험 질문입니다"),
+  answer("a2", "## 고르기 시험 제목\n\n고르기 시험의 첫 문단입니다. 꾹 눌러 고른 뒤 아래로 넓힙니다.\n\n- 고르기 목록의 첫 줄입니다.\n- 고르기 목록의 둘째 줄입니다.\n\n고르기 시험의 끝 문단입니다.")]
   : ACCOUNT ? [user("u1", "계정 시험 질문입니다"), answer("a1", "계정 시험 답입니다.")] : [
   user("u1", "짧은 질문입니다"),
   answer("a1", "짧은 답입니다."),
