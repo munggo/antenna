@@ -106,5 +106,50 @@ eq(limitStopped("⏺ # 인수인계\n지금까지 한 일…", null), false, "�
   eq(totalLimitStopped("API Error: 500 Internal server error", idle, 1), false, "다른 오류는 아님");
   eq(totalLimitStopped(ERR, "⏺ 쓰는 중…\n✻ Working… (esc to interrupt)", 1), false, "일하는 중이면 아님");
 }
+
+// 계정 전환의 /exit 에 뜨는 '끄면 멈추는 작업' 창(12-01 koti 탭: 예약 작업 때문에 끄지 못하고 물러남). 화면은 Claude Code 2.1.333 에서 캡처
+{
+  const { exitWorkDialog, exitWorkCard, handoffStay, handoffWithEarlier } = await import(new URL("../claude-feed.mjs", import.meta.url).pathname);
+  const TAIL = "\n  ❯ 1. Exit and stop tasks\n    2. Move to background and exit\n    3. Stay\n\n  Enter to confirm · Esc to cancel\n\n\n";
+  const WIDE = `⏺ tick\n\n❯ /exit\n\n${"─".repeat(160)}\n  Background work is running\n  The following will stop when you exit:\n\n  scheduled task · every 30 minutes · reply with the single word tick\n${TAIL}`;
+  const NARROW = `⏺ tick\n\n❯ /exit\n\n${"─".repeat(50)}\n  Background work is running\n  The following will stop when you exit:\n\n  scheduled   · every 30 minutes · reply with\n  task       the single word tick\n${TAIL}`;
+  const TICK = "scheduled task · every 30 minutes · reply with the single word tick";
+  eq(exitWorkDialog(WIDE), { tasks: [TICK], stop: 1 }, "끄기 창: 작업 줄과 '끄고 멈추기' 번호");
+  eq(exitWorkDialog(NARROW), { tasks: [TICK], stop: 1 }, "끄기 창(폰 폭): 두 칸으로 접힌 표를 이어 붙임");
+  const TWO = WIDE.replace(TICK, `${TICK}\n  shell · npm run dev`);
+  eq(exitWorkDialog(TWO)?.tasks, [TICK, "shell · npm run dev"], "작업 둘");
+  eq(exitWorkDialog("Do you want to proceed?\n❯ 1. Yes\n  2. No\n\nEnter to confirm · Esc to cancel"), null, "다른 창은 아님");
+  eq(exitWorkDialog("❯ \n────\n  ⏵⏵ auto mode on"), null, "창 없음");
+  const c = exitWorkCard({ tasks: [TICK], cur: "personal2", want: "personal", cleared: true });
+  eq([c.question.split("\n")[0], c.question.includes(`- ${TICK}`), c.options.map((o) => o.label)], ["개인 계정으로 바꾸려고 Claude Code 를 끄는데, 끄면 멈추는 작업이 있어요:", true, ["작업 멈추고 바꾸기", "바꾸지 않기"]], "끄기 카드: 바꿀 계정·작업 목록·선택지 둘");
+  eq([c.options[1].description.includes("추가 개인 계정을 계속 써요"), c.options[1].description.includes("인수인계 문서를 읽혀"), exitWorkCard({ tasks: [], cur: "personal", want: "work" }).options[1].description.includes("인수인계")], [true, true, false], "바꾸지 않기 설명: 지금 계정, 비웠을 때만 문서 안내");
+  const stay = handoffStay({ account: "personal2", docPath: "/w/.work/handoff/a.md", transcript: "/t.jsonl" });
+  eq([stay.startsWith("[계정 전환 취소] 끄면 멈추는 작업이 있어 추가 개인 계정을 그대로 쓰기로"), stay.includes("인수인계 문서 /w/.work/handoff/a.md 를 읽고"), stay.includes("\n")], [true, true, false], "바꾸지 않기 글: 문서 경로, 한 줄");
+  eq(handoffStay({ account: "personal", docPath: null, transcript: "/t.jsonl" }).includes("대화 기록 파일 /t.jsonl (한 줄에 JSON 하나)"), true, "바꾸지 않기 글: 문서가 없으면 대화 기록");
+  const res = handoffResume({ reason: "앱에서 개인 계정을 골라", docPath: "/w/a.md", transcript: "/t.jsonl", stopped: [TICK] });
+  eq([res.includes(`작업을 멈췄습니다(${TICK})`), res.includes("\n"), handoffResume({ reason: "x", docPath: "/w/a.md", transcript: "/t" }).includes("멈췄습니다")], [true, false, false], "이어 가기 글: 멈춘 작업(있을 때만), 한 줄");
+  eq(handoffWithEarlier("# 인수인계\n본문\n", "/w/old.md"), "# 인수인계\n본문\n\n## 앞 인수인계 문서(연결부가 덧붙임)\n\n계정 전환이 중간에 멈춰 이 대화를 한 번 비웠습니다. 그 전의 일은 /w/old.md 에 있으니 함께 읽으세요.\n", "앞 문서 덧붙임");
+  eq(handoffWithEarlier("# 인수인계\n", null), "# 인수인계\n", "앞 문서 없으면 그대로");
+  eq(handoffAsk("x").includes("예약 작업(/loop·CronCreate"), true, "인수인계 요청: 예약 작업을 적게 함");
+}
+{
+  // 입력창의 흐린 제안 글(12-01 실제 탭 화면에서 뜬 모양: '❯' 뒤 NBSP·빈칸, 흐림 \e[2m … \e[0m)
+  const { dropGhost } = await import(new URL("../claude-feed.mjs", import.meta.url).pathname);
+  const B = "\x1b[38;5;244m" + "─".repeat(40) + "\x1b[39m";
+  const MODE = "  \x1b[38;5;153m⏸ manual mode on\x1b[39m · ? for shortcuts";
+  const box = (...ls) => ["\x1b[38;5;174m⏺\x1b[39m 다시 걸까요?", "", B, ...ls, B, MODE].join("\n");
+  const strip = (s) => s.replace(/\x1b\[[0-9;]*m/g, "");
+  const ghost = box("\x1b[39m❯  \x1b[2m응, 이 세션에서 다시 걸어줘\x1b[0m");
+  eq([inputEmpty(strip(ghost)), inputEmpty(dropGhost(ghost))], [false, true], "흐린 제안 글: 그냥 읽으면 글이 있고, 빼면 빈 입력창");
+  eq(dropGhost(ghost).split("\n")[3], "❯ ", "제안 글을 뺀 줄은 빈 입력창 줄과 같음");
+  eq(inputLine(dropGhost(box("\x1b[39m❯  친 글 abc"))), "친 글 abc", "친 글은 그대로");
+  eq(inputLine(dropGhost(box("\x1b[39m❯  [Pasted text #1 +40 lines]"))), "[Pasted text #1 +40 lines]", "붙여 넣은 글 표시는 그대로");
+  eq(inputLine(dropGhost(box("\x1b[39m❯  \x1b[38;5;2m초록 글\x1b[39m"))), "초록 글", "색 번호 2(38;5;2)는 흐림이 아님");
+  eq(inputEmpty(dropGhost(box("\x1b[39m❯  \x1b[2m좁은 폭에서 접힌", "  제안 글 둘째 줄\x1b[0m"))), true, "두 줄로 접힌 제안 글(흐림이 줄을 넘어 이어짐)");
+  eq(inputLine(dropGhost(box("\x1b[39m❯  \x1b[1m\x1b[2m흐림\x1b[22m 보통"))), "보통", "22 로 흐림이 풀림");
+  const dlg = "\x1b[2m  설명 줄\x1b[0m\n❯ 1. Yes \x1b[2m(흐린 설명)\x1b[0m\n  2. No\n\nEnter to confirm · Esc to cancel";
+  eq(dropGhost(dlg), strip(dlg), "입력창이 아닌 '❯' 줄(질문 창)은 그대로");
+  eq(dropGhost("\x1b[48;5;237m 셸 줄   \x1b[49m\n\x1b[39m❯  \x1b[2m제안\x1b[0m\n" + B), " 셸 줄\n❯ \n" + "─".repeat(40), "줄 끝 빈칸은 글로 읽을 때처럼 뺌");
+}
 console.log(`전체 ${total}개 중 틀림 ${fail}개`);
 process.exit(fail ? 1 : 0);
