@@ -118,6 +118,7 @@ run tls "연결 암호화(인증서·지문, 포트 하나에서 가려 받기)"
 run convert "Claude Code 대화 기록 → 폰 메시지" "$NODE" claude-remote/test/convert-cases.mjs
 run context "Claude Code 탭의 컨텍스트 사용량: 기억 용량·자동 압축 지점·대화 기록에서 따라가기" "$NODE" claude-remote/test/context-cases.mjs
 run account "개인·회사 계정 고르기(95%를 넘어도 저절로 바꾸지 않음, 물어서 떠난 계정은 한도가 풀리면 돌아옴)" "$NODE" claude-remote/test/account-cases.mjs
+run statusline "Claude Code 상태 줄 도우미: 5시간·주간 사용률을 계정별 공유 파일에(옛 값은 덮지 않음), 원래 상태 줄은 이어서 보임·설치와 빼기" "$NODE" claude-remote/test/statusline-cases.mjs
 run login-dir "추가 계정을 직접 로그인으로: 설정 폴더 바로가기·계정에 묶인 것은 따로·로그인 확인 표식·켜는 스크립트의 분기" "$NODE" claude-remote/test/login-dir-cases.mjs
 run artifact-relay "아티팩트는 폴더 기준 계정에: 지금 계정이 다르면 대신 올리기·같은 주소·대기열" "$NODE" claude-remote/test/artifact-relay-cases.mjs
 run screen-busy "Claude Code 화면이 일하는 중인지·압축하는 중인지·뒤에서 도는 일" "$NODE" claude-remote/test/screen-busy-cases.mjs

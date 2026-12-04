@@ -251,7 +251,7 @@ The usage screen shows your Claude subscription limits. The bridge reads them wi
 
 If you use two accounts (see "Two Claude accounts" below) and the second one runs on a token from `claude setup-token`, that token cannot look up usage. To see the second account's limits too, store a lookup-only login once: `node deploy/usage-login.mjs work` (open the printed address, approve with the second account and paste the code; it is saved to `~/.config/pi-remote/usage-auth.json`, readable by you only; `status` and `logout` are also available). Do the same for the extra personal account with `node deploy/usage-login.mjs personal2` to see its Fable limit apart from all models (`status personal2`, `logout personal2`). Approving with a different account (the first personal or the work account) is not saved.
 
-If you use only Claude Code, nothing records those values yet, so the screen says there is no data. A small status line helper for this is not included in this repository yet.
+Claude Code alone works too, without pi: `install.sh` adds a small status line helper (`claude-remote/statusline.mjs`) to the Claude Code settings. It records the 5-hour and weekly usage that Claude Code passes to the status line for this account in a shared file (`~/.cache/pi-remote/claude-accounts.json`), and the bridge shows those values. If you already had a status line, the helper runs it so the screen looks the same as before; if not, the status line stays empty. A status line that already records usage in that file is left alone. The values update while you use Claude Code (subscription accounts, after the first reply in that conversation); per-model limits and the plan name only come from the pi login lookup. To remove it, run `sh claude-remote/install.sh --remove` (this puts your original status line back).
 
 ## Shortcuts
 
@@ -345,7 +345,7 @@ If you have two Claude subscriptions (say personal and work), Antenna can pick o
 
   `ready` leaves no marker if you logged in with the same account as the main one. To go back, run `login-dir personal2 off` (token start again; the directory and the login stay). Keep the keychain token (usage lookup and fallback). The Chrome extension only connects while a window of the Chrome profile signed in to that account is open.
 - For pi, install the extension: `sh pi-extension/install.sh --with claude-accounts`.
-- Asking by limit needs each account's usage, and for now only the pi extension `claude-accounts` records it (`~/.cache/pi-remote/claude-accounts.json`). On a Mac with Claude Code only, choosing by folder is all that works. If you store a lookup-only login for the second account (see "Usage" above), the bridge records that account's values in this file.
+- Asking by limit needs each account's usage, and the pi extension `claude-accounts` and the Claude Code status line helper (see "Usage" above) record it (`~/.cache/pi-remote/claude-accounts.json`). The status line helper records the 5-hour and weekly values under the account each tab uses. If you store a lookup-only login for the second account (see "Usage" above), the bridge records that account's values in this file.
 
 ### Keeping the Mac on an OpenVPN server
 

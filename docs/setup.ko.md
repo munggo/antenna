@@ -251,7 +251,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17                  # brew 로 깐 JD
 
 계정을 둘 쓰고(아래 'Claude 계정 둘') 둘째 계정의 토큰이 `claude setup-token` 으로 만든 것이면, 그 토큰은 사용량을 조회할 수 없다. 둘째 계정의 한도까지 보려면 조회 전용 로그인을 한 번 받아 둔다: `node deploy/usage-login.mjs work`(찍히는 주소를 열어 둘째 계정으로 승인하고 코드를 붙여넣는다. `~/.config/pi-remote/usage-auth.json` 에 본인만 읽게 저장된다. `status`·`logout` 도 있다). 추가 개인 계정도 같은 방법으로 `node deploy/usage-login.mjs personal2` 를 한 번 받아 두면 그 계정의 Fable 한도가 모든 모델과 따로 보인다(`status personal2`·`logout personal2`). 다른 계정(첫째 개인·회사)으로 승인하면 저장하지 않는다.
 
-Claude Code 만 쓰면 아직 그 값을 적어 주는 것이 없어서, 화면에 값이 없다고 나온다. 이를 위한 작은 상태 줄 도우미는 아직 이 저장소에 들어 있지 않다.
+pi 를 쓰지 않고 Claude Code 만 써도 된다: `install.sh` 가 Claude Code 설정에 작은 상태 줄 도우미(`claude-remote/statusline.mjs`)를 넣는다. Claude Code 가 상태 줄에 넘겨 주는 이 계정의 5시간·주간 사용률을 공유 파일(`~/.cache/pi-remote/claude-accounts.json`)에 적고, 브리지가 그 값을 보여 준다. 원래 쓰던 상태 줄이 있으면 도우미가 그대로 불러 화면은 전과 같고, 없으면 상태 줄에 아무것도 찍지 않는다. 이미 그 파일에 사용량을 적는 상태 줄이면 건드리지 않는다. 값은 Claude Code 를 쓸 때(구독 계정, 그 대화의 첫 응답 뒤) 새로워지고, 모델별 한도와 요금제 이름은 pi 로그인 조회로만 알 수 있다. 빼려면 `sh claude-remote/install.sh --remove`(원래 상태 줄로 되돌린다).
 
 ## 단축어
 
@@ -345,7 +345,7 @@ Claude 구독이 둘이면(예: 개인과 회사) 폴더에 따라 하나를 고
 
   메인 계정과 같은 계정으로 로그인됐으면 `ready` 가 표식을 두지 않는다. 되돌리려면 `login-dir personal2 off`(토큰으로 켜던 방식으로, 폴더와 로그인은 남는다). 키체인의 토큰은 그대로 둔다(사용량 조회와 예비). 크롬 확장은 그 계정으로 로그인한 크롬 프로필의 창이 열려 있어야 붙는다.
 - pi: 확장을 깐다. `sh pi-extension/install.sh --with claude-accounts`
-- 한도를 보고 물으려면 계정별 사용량이 있어야 하는데, 지금은 pi 확장 `claude-accounts` 만 그 값을 적는다(`~/.cache/pi-remote/claude-accounts.json`). Claude Code 만 쓰는 맥에서는 폴더에 따라 고르는 것까지만 된다. 둘째 계정에 조회 전용 로그인을 받아 두면(위 '사용량') 브리지가 둘째 계정의 값은 이 파일에 적는다.
+- 한도를 보고 물으려면 계정별 사용량이 있어야 하는데, pi 확장 `claude-accounts` 와 Claude Code 상태 줄 도우미(위 '사용량')가 그 값을 적는다(`~/.cache/pi-remote/claude-accounts.json`). 상태 줄 도우미는 탭마다 그 탭이 쓰는 계정에 5시간·주간 값을 적는다. 둘째 계정에 조회 전용 로그인을 받아 두면(위 '사용량') 브리지가 둘째 계정의 값은 이 파일에 적는다.
 
 ### 맥을 OpenVPN 서버에 늘 붙여 두기
 
