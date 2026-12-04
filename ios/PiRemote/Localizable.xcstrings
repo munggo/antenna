@@ -1266,6 +1266,22 @@
         }
       }
     },
+    "글자 크기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text Size"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "글자 크기"
+          }
+        }
+      }
+    },
     "금" : {
       "localizations" : {
         "en" : {
@@ -1294,6 +1310,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "기록을 모으는 중이에요. 맥이 10분마다 사용량을 기록해요."
+          }
+        }
+      }
+    },
+    "기본" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Default"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기본"
           }
         }
       }
@@ -4362,6 +4394,22 @@
         }
       }
     },
+    "아주 작게" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Extra Small"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "아주 작게"
+          }
+        }
+      }
+    },
     "아직 없음 · %@" : {
       "localizations" : {
         "en" : {
@@ -5342,6 +5390,22 @@
         }
       }
     },
+    "작게" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Small"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "작게"
+          }
+        }
+      }
+    },
     "작성 중" : {
       "localizations" : {
         "en" : {
@@ -6250,6 +6314,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "코드 복사"
+          }
+        }
+      }
+    },
+    "크게" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Large"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "크게"
           }
         }
       }

@@ -56,19 +56,28 @@ enum Theme {
 }
 
 /// 글자 크기. Claude 앱 화면을 재서 맞춘 값(본문 17pt, 줄 높이 약 27pt).
+/// 대화 글(본문~안내 문구)은 메뉴 › 글자 크기에서 고른 배율을 곱한다(12-04 '글자가 크다'는 의견, 기본 100% 는 원래 크기).
+/// 칩·상단 제목·탭 이름은 높이가 정해진 자리에 있어 배율을 곱하지 않는다.
 enum Typo {
-    static let body: CGFloat = 17           // 답변 본문·내 메시지·목록·입력창
-    static let bodyLineSpacing: CGFloat = 7
-    static let quote: CGFloat = 16
-    static let h1: CGFloat = 22
-    static let h2: CGFloat = 20
-    static let h3: CGFloat = 18
-    static let inlineCode: CGFloat = 15.5
-    static let code: CGFloat = 14            // 코드 블록·도구 명령
-    static let codeSmall: CGFloat = 13       // 도구 출력
-    static let table: CGFloat = 15
-    static let row: CGFloat = 16             // "명령어 N개 실행함"·작업 중 줄
-    static let caption: CGFloat = 13         // 안내·보조 문구
+    static let scaleKey = "pi-remote.textScale"
+    /// 화면은 배율이 바뀌면 다시 그려야 따라온다(TerminalScreen 이 대화·입력창을 새로 그림)
+    static var scale: CGFloat = {
+        let v = UserDefaults.standard.double(forKey: scaleKey)
+        return v > 0 ? CGFloat(v) : 1
+    }()
+
+    static var body: CGFloat { 17 * scale }           // 답변 본문·내 메시지·목록·입력창
+    static var bodyLineSpacing: CGFloat { 7 * scale }
+    static var quote: CGFloat { 16 * scale }
+    static var h1: CGFloat { 22 * scale }
+    static var h2: CGFloat { 20 * scale }
+    static var h3: CGFloat { 18 * scale }
+    static var inlineCode: CGFloat { 15.5 * scale }
+    static var code: CGFloat { 14 * scale }            // 코드 블록·도구 명령
+    static var codeSmall: CGFloat { 13 * scale }       // 도구 출력
+    static var table: CGFloat { 15 * scale }
+    static var row: CGFloat { 16 * scale }             // "명령어 N개 실행함"·작업 중 줄
+    static var caption: CGFloat { 13 * scale }         // 안내·보조 문구
     static let chip: CGFloat = 15            // 모델·생각 깊이 칩
     static let title: CGFloat = 17           // 상단 제목
     static let subtitle: CGFloat = 14        // 상단 연결 상태

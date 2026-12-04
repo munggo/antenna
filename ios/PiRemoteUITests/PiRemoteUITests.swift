@@ -2854,6 +2854,52 @@ final class PiRemoteUITests: XCTestCase {
         XCTAssertTrue(waitGone(app.keyboards.firstMatch), "답 글을 눌러도 키보드가 내려가야 함")
     }
 
+    /// AAG. 글자 크기(12-04 '글자가 크다'는 의견: 메뉴 › 글자 크기, 기본은 원래 크기). 그림 시험 탭(test/fake-feed.mjs --image)의 답 제목 높이로 잰다.
+    ///      ① '아주 작게'는 작아지고 '크게'는 커짐  ② 앱을 다시 켜도 고른 크기 그대로  ③ '기본'으로 돌리면 원래 크기
+    ///      처음과 끝에 '기본'으로 맞춰 다른 시험에 남기지 않는다
+    func testAAG_TextSize() throws {
+        guard let text = try? String(contentsOfFile: "/tmp/ptest/img-win", encoding: .utf8),
+              let win = Int(text.trimmingCharacters(in: .whitespacesAndNewlines)) else { throw XCTSkip("그림 시험 탭 준비 안 됨") }
+        relaunch(test: "")
+        openTab(win)
+        let title = { self.app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "고르기 시험 제목")).firstMatch }
+        XCTAssertTrue(title().waitForExistence(timeout: 20), "답이 보여야 함")
+        func pick(_ label: String) {
+            el("moreMenu").tap()
+            let sub = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "글자 크기")).firstMatch
+            XCTAssertTrue(sub.waitForExistence(timeout: 5), "메뉴에 '글자 크기'가 있어야 함")
+            sub.tap()
+            let item = menuItem(label)
+            XCTAssertTrue(item.waitForExistence(timeout: 5), "글자 크기에 '\(label)'가 있어야 함")
+            item.tap()
+            XCTAssertTrue(title().waitForExistence(timeout: 10), "바꾼 뒤에도 답이 보여야 함")
+            sleep(1)
+        }
+        pick("기본")
+        let base = title().frame.height
+        shot("aag-default")
+        pick("아주 작게")
+        let small = title().frame.height
+        shot("aag-small")
+        XCTAssertLessThan(small, base * 0.9, "아주 작게: 제목 높이가 줄어야 함(기본 \(base), 아주 작게 \(small))")
+
+        // ② 다시 켜도 그대로
+        relaunch(test: "")
+        openTab(win)
+        XCTAssertTrue(title().waitForExistence(timeout: 20), "다시 켠 뒤 답이 보여야 함")
+        sleep(1)
+        XCTAssertEqual(title().frame.height, small, accuracy: 1.5, "다시 켜도 고른 크기 그대로여야 함")
+
+        pick("크게")
+        let large = title().frame.height
+        shot("aag-large")
+        XCTAssertGreaterThan(large, base * 1.05, "크게: 제목 높이가 늘어야 함(기본 \(base), 크게 \(large))")
+
+        // ③ 기본으로 돌리면 원래 크기
+        pick("기본")
+        XCTAssertEqual(title().frame.height, base, accuracy: 1.5, "기본으로 돌리면 원래 크기여야 함")
+    }
+
     /// AAE. 탭마다 저장해 둔 대화(11-25 사용자 보고 '다른 탭 전환 시 가끔 느리다': 바꿀 때마다 긴 대화를 통째로 다시 받고 한꺼번에 다 그렸음).
     ///     가짜 피드 둘(cache1: 메시지 70개, cache2: 4개, test/fake-feed.mjs --tabcache):
     ///     ① 긴 대화는 최근 것만 그리고 맨 위에 '이전 대화 더 보기' → 누르면 맨 처음 질문까지

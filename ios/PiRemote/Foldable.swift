@@ -9,7 +9,7 @@ enum Fold {
     static var folded: CGFloat { page * 0.5 }    // 접힌 높이
 
     /// 코드 블록은 줄이 넘어가지 않아(옆으로 밀어 봄) 높이를 재지 않고 줄 수로 센다
-    static let codeLineHeight = UIFont.monospacedSystemFont(ofSize: Typo.code, weight: .regular).lineHeight
+    static var codeLineHeight: CGFloat { UIFont.monospacedSystemFont(ofSize: Typo.code, weight: .regular).lineHeight }
     static var codeLimitLines: Int { Int(limit / codeLineHeight) }
     static var codeFoldedLines: Int { Int(folded / codeLineHeight) }
 

@@ -24,6 +24,8 @@
 #   AAE 탭마다 저장해 둔 대화(긴 대화는 최근 것부터 그리고 '이전 대화 더 보기', 맥이 늦게 줘도 저장해 둔 대화가 바로 보이고 '받는 중' 표시,
 #       다른 탭을 보는 사이 끝난 탭은 미리 받아 둠. 대화는 test/fake-feed.mjs --tabcache 가 줌) ·
 #   AAF 답 글 고르기(꾹 눌러 고른 영역을 아래 문단까지 넓혀 복사하면 사이의 목록까지 복사되는지, 답 글을 눌러도 키보드가 내려가는지.
+#       대화는 test/fake-feed.mjs --image 가 줌) ·
+#   AAG 글자 크기(메뉴 › 글자 크기: '아주 작게'·'크게'로 답 제목 높이가 바뀌고, 다시 켜도 그대로, '기본'으로 원래 크기.
 #       대화는 test/fake-feed.mjs --image 가 줌)
 # 쓰기: sh test/app.sh [시험 이름 일부…]   예) sh test/app.sh QQ     (sh test.sh --app 으로도 부름)
 # 하는 일: 시험용 tmux 세션과 시험 브리지(이 맥 안에서만 닿는 127.0.0.1)를 띄우고, 시뮬레이터를 켜서 시험한 뒤 모두 치운다.
@@ -213,7 +215,7 @@ xcrun simctl keychain "$SIM" reset
 echo $! > "$D/pb.pid"
 
 ONLY=""
-for t in testLL_TokenScreenQR testPP_PairLinkHosts testQQ_SecretInput testQQ_PasswordTab testRR_PairCode testSS_BackgroundDrawer testTT_PhotoPicker testUU_MacBattery testVV_UpdatesAndTildes testWW_ShortcutTask testXX_ClaudeContext testYY_FoldLongMessages testZZ_NewTabTool testAAA_UsageRings testAAB_WorkingDotsStay testAAC_AccountChip testAAD_MacImagePath testAAE_TabCache testAAF_SelectAcrossParagraphs testB_RemoveAttachment; do
+for t in testLL_TokenScreenQR testPP_PairLinkHosts testQQ_SecretInput testQQ_PasswordTab testRR_PairCode testSS_BackgroundDrawer testTT_PhotoPicker testUU_MacBattery testVV_UpdatesAndTildes testWW_ShortcutTask testXX_ClaudeContext testYY_FoldLongMessages testZZ_NewTabTool testAAA_UsageRings testAAB_WorkingDotsStay testAAC_AccountChip testAAD_MacImagePath testAAE_TabCache testAAF_SelectAcrossParagraphs testAAG_TextSize testB_RemoveAttachment; do
   if [ $# -eq 0 ]; then ONLY="$ONLY -only-testing:PiRemoteUITests/PiRemoteUITests/$t"; continue; fi
   for want in "$@"; do case "$t" in *"$want"*) ONLY="$ONLY -only-testing:PiRemoteUITests/PiRemoteUITests/$t" ;; esac; done
 done

@@ -12,6 +12,8 @@ struct TerminalScreen: View {
     let onClose: () -> Void
     /// 보기 방식(chat | terminal). 채팅이 가능할 때만 chat 이 적용된다.
     @AppStorage("pi-remote.viewMode") private var viewMode = "chat"
+    /// 메뉴 › 글자 크기(대화 글의 배율, Typo.scale)
+    @AppStorage(Typo.scaleKey) private var textScale: Double = 1
     @State private var showUsage = false
     @State private var showMemory = false
     @State private var renameTarget: TmuxWindow?   // 이름 바꿀 창
@@ -45,7 +47,9 @@ struct TerminalScreen: View {
                     .opacity(showChat ? 0 : 1)
                     .allowsHitTesting(!showChat)
                 if showChat {
+                    // 글자 크기를 바꾸면 새로 그려야 바뀐 크기로 다시 잰다(대화 기록·입력 중인 글은 앱에 저장돼 있어 그대로)
                     ChatView(store: session.chat, session: session, thumbs: session.thumbs, meta: session.chat.meta)
+                        .id(textScale)
                 }
             }
             // 왼쪽 끝에서 오른쪽으로 밀면 서랍 열기(누르기·위아래 스크롤은 그대로)
@@ -53,6 +57,7 @@ struct TerminalScreen: View {
                 if v.startLocation.x < 28, v.translation.width > 50, abs(v.translation.height) < 60 { setDrawer(true) }
             })
             InputBar(session: session, chat: session.chat, meta: session.chat.meta)
+                .id(textScale)
                 // 자리가 모자라면(키보드) 위 채팅이 먼저 줄고, 입력창 위 카드는 그 안에서 스크롤 칸만 줄어든다
                 .layoutPriority(1)
         }
@@ -275,6 +280,16 @@ struct TerminalScreen: View {
                     } label: {
                         Label(session.pushOnMac ? "알림" : "알림(맥 설정 없음)", systemImage: "bell")
                     }
+                    Picker(selection: Binding(get: { textScale }, set: { Typo.scale = CGFloat($0); textScale = $0 })) {
+                        Text("아주 작게").tag(0.8)
+                        Text("작게").tag(0.9)
+                        Text("기본").tag(1.0)
+                        Text("크게").tag(1.15)
+                    } label: {
+                        Label("글자 크기", systemImage: "textformat.size")
+                    }
+                    .pickerStyle(.menu)
+                    .accessibilityIdentifier("menuTextSize")
                     if session.newTabTools.isEmpty {
                         Button { session.newWindow() } label: {
                             Label("새 창 열기", systemImage: "plus.square.on.square")

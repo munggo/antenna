@@ -740,7 +740,7 @@ struct ToolImageInline: View {
 struct BashRow: View {
     let message: ChatMessage
     /// 출력 12줄의 높이
-    private static let outputHeight = UIFont.monospacedSystemFont(ofSize: Typo.codeSmall, weight: .regular).lineHeight * 12
+    private static var outputHeight: CGFloat { UIFont.monospacedSystemFont(ofSize: Typo.codeSmall, weight: .regular).lineHeight * 12 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
