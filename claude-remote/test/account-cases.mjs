@@ -35,7 +35,10 @@ ok(d(P, { anthropic: { "7d:oi": c(1), 429: c(1) } }) === "personal", "모델 전
 ok(d(P, { anthropic: { "7d": c(0.97) } }, { away: "personal" }) === "personal2", "떠난 개인 97% → 추가 개인");
 ok(d(P, { anthropic: { "7d": c(0.95) } }, { away: "personal" }) === "personal2", "떠난 개인 95%(경계) → 추가 개인");
 ok(d(P, { anthropic: { "5h": c(0.96), "7d": c(0.5) } }, { away: "personal" }) === "personal2", "떠난 개인 5시간 한도 96% → 추가 개인");
-ok(d(P, { anthropic: { "7d": c(0.94) } }, { away: "personal" }) === "personal", "떠난 개인이 94% 로 내려옴 → 돌아옴");
+// 95% 언저리에서 94·95 가 오가는 것(여러 탭이 조금 옛 값을 늦게 씀)은 풀린 것이 아님: 풀렸다고 보는 것은 85% 아래(12-01)
+ok(d(P, { anthropic: { "7d": c(0.94) } }, { away: "personal" }) === "personal2", "떠난 개인이 94% 로 읽힘(깜빡임) → 아직 추가 개인");
+ok(d(P, { anthropic: { "7d": c(0.85) } }, { away: "personal" }) === "personal2", "떠난 개인 85%(경계) → 아직 추가 개인");
+ok(d(P, { anthropic: { "7d": c(0.84) } }, { away: "personal" }) === "personal", "떠난 개인이 84% 로 내려옴(풀림) → 돌아옴");
 ok(d(P, { anthropic: { "7d": c(0.99, past) } }, { away: "personal" }) === "personal", "초기화 시각이 지난 값은 무시 → 돌아옴");
 ok(d(P, { anthropic: { "7d": c(0.5), "7d:oi": c(1) } }, { away: "personal" }) === "personal", "모델 전용 한도는 전체 한도가 아님 → 돌아옴");
 ok(d(P, { anthropic: { "7d": c(0.97) } }, { away: "work" }) === "personal", "떠난 계정이 돌아올 곳이 아니면 무시");
@@ -124,17 +127,20 @@ if (process.env.ACC_PATH) {
   const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
   const pick = (a) => a[Math.floor(rnd() * a.length)];
   const KEYS = ["5h", "7d", "7d:fable", "7d:oi", "7d:opus", "429"];
+  const ACC = { anthropic: "personal", "anthropic-work": "work", "anthropic-personal2": "personal2" };
+  const PROV = Object.fromEntries(Object.entries(ACC).map(([p, a]) => [a, p]));
   let diff = 0;
   for (let i = 0; i < 2000; i++) {
     const usage = {};
     for (const p of ["anthropic", "anthropic-work"]) {
-      for (const k of KEYS) if (rnd() < 0.4) (usage[p] ??= {})[k] = { util: pick([0, 0.5, 0.9, 0.94, 0.95, 0.96, 1]), reset: pick([fut, past, undefined]), at: now };
+      for (const k of KEYS) if (rnd() < 0.4) (usage[p] ??= {})[k] = { util: pick([0, 0.5, 0.84, 0.85, 0.9, 0.94, 0.95, 0.96, 1]), reset: pick([fut, past, undefined]), at: now };
     }
     const cwd = pick([P, W]), modelId = pick(["", "claude-opus-5-5", "claude-fable-5-2", "claude-haiku-4-5"]), hasWork = rnd() < 0.9;
-    const mine = decideAccount({ cwd, modelId, usage, hasWork, now });
-    const theirs = pi.decide({ reason: "new", modelId, cwd, usage, now, hasAuth: (p) => (p === "anthropic-work" ? hasWork : true) }).provider;
-    if (mine !== (theirs === "anthropic-work" ? "work" : "personal")) {
-      if (diff++ < 3) console.log(`다름: ${JSON.stringify({ cwd, modelId, hasWork, usage })} → 이것 ${mine}, pi ${theirs}`);
+    const away = pick(["", "", "personal", "work"]);   // 물어서 떠난 계정(돌아오는 기준도 같아야 함)
+    const mine = decideAccount({ cwd, modelId, usage, hasWork, now, away });
+    const theirs = pi.decide({ reason: "new", modelId, cwd, usage, now, away: PROV[away] ?? "", hasAuth: (p) => (p === "anthropic-work" ? hasWork : true) }).provider;
+    if (mine !== ACC[theirs]) {
+      if (diff++ < 3) console.log(`다름: ${JSON.stringify({ cwd, modelId, hasWork, away, usage })} → 이것 ${mine}, pi ${theirs}`);
     }
   }
   ok(diff === 0, `pi 규칙과 무작위 2000가지 대조(다름 ${diff})`);

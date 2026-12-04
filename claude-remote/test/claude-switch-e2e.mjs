@@ -420,6 +420,15 @@ const n11 = accountCards(ev11()).length;
 await sendOnce(8, "Reply with exactly one word: lime");
 const lime = await waitFor(() => answeredAfter(k0?.sid, "Reply with exactly one word: lime", "lime"), 60000);
 ok(lime && accountCards(ev11()).length === n11, "11) 다음 글은 묻지 않고 그대로(lime)");
+// 다른 탭이 조금 옛 값(94%)을 늦게 써도 풀린 것이 아님: 기록이 남고, 다시 97% 가 되어 글을 보내도 묻지 않음(12-01 '그대로'를 골라도 21초 만에 또 물음)
+setPersonal11(0.94);
+await sleep(4000);
+ok(tm("show-options", "-w", "-v", "-t", `${S}:8`, "@ai_account_keep").trim() === "personal", "11) 94% 로 잠깐 읽혀도 '그대로 쓰기' 기록이 남음");
+setPersonal11(0.97);
+await settle(8);
+await sendOnce(8, "Reply with exactly one word: plum");
+const plum = await waitFor(() => answeredAfter(k0?.sid, "Reply with exactly one word: plum", "plum"), 60000);
+ok(plum && accountCards(ev11()).length === n11, "11) 다시 97% 가 되어도 묻지 않고 그대로(plum)");
 setPersonal11(0.5);
 ok(await waitFor(() => tm("show-options", "-w", "-v", "-t", `${S}:8`, "@ai_account_keep").trim() === "", 15000), "11) 한도가 내려오면 '그대로 쓰기' 기록을 지움(다음에 넘으면 다시 물음)");
 

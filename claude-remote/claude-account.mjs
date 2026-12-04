@@ -5,7 +5,7 @@
  *   그 파일이 없으면 어디서나 개인 계정(계정을 하나만 쓰는 사람은 아무것도 하지 않아도 됨)
  * - 한도가 95%를 넘어도 저절로 바꾸지 않는다(사용자 결정 11-24: 멈추고 그대로 쓸지·어느 계정으로 바꿀지 묻는다.
  *   묻기는 claude-feed.mjs). 95%는 계정 전체 한도(5시간·주간, 모든 모델)만 본다. 모델 전용 한도(Fable 등)는 모델 한도 카드가 맡음
- * - 물어서 다른 계정으로 바꾼 탭(away: 떠난 계정)은 떠난 계정의 전체 한도가 95% 아래로 내려오면(초기화) 돌아옴(사용자 결정 11-24)
+ * - 물어서 다른 계정으로 바꾼 탭(away: 떠난 계정)은 떠난 계정의 전체 한도가 풀리면(초기화, RESET_BELOW 아래) 돌아옴(사용자 결정 11-24)
  * - 계정 셋(사용자 결정 11-25): 개인(메인) · 추가 개인 · 회사. 바꿀 곳은 개인 → 추가 개인, 추가 개인 → 개인, 회사 → 개인(SWITCH_TO)
  * - 사용량은 pi·Claude Code 상태줄이 함께 쓰는 공유 파일(~/.cache/pi-remote/claude-accounts.json)
  * 쓰는 곳: ~/.zshrc 의 claude() (켤 때), claude-feed.mjs (실행 중인 탭을 쉬는 동안 다시 켬), pi 의 claude-artifact 스킬(올릴 계정)
@@ -19,6 +19,10 @@ import { fileURLToPath } from "node:url";
 
 const HOME = process.env.HOME ?? "";
 export const THRESHOLD = 0.95;   // pi 와 같은 값(사용자가 고른 값)
+/** 95%를 넘어 고른 답('그대로'·떠남)이 끝났다고(한도가 풀렸다고) 보는 사용률. 여러 탭의 상태줄이 조금 옛 값을 늦게 써서
+ *  95% 언저리에서 94·95 가 오가므로, 95% 아래로 한 번 읽힌 것으로는 풀렸다고 보지 않는다(12-01 '그대로'를 골라도 21초 만에 또 물음).
+ *  실제로 풀리면 0 근처로 떨어진다. pi 와 같은 값 */
+export const RESET_BELOW = 0.85;
 /** 회사 계정을 기본으로 쓸 폴더 목록 파일: 한 줄에 폴더 하나(~ 가능, # 뒤는 주석). pi 확장(claude-accounts.ts)과 같이 씀 */
 export const WORK_DIRS_FILE = process.env.PI_REMOTE_WORK_DIRS_FILE || `${HOME}/.config/pi-remote/work-dirs`;
 export function readWorkDirs(file = WORK_DIRS_FILE) {
@@ -105,14 +109,14 @@ export function totalLimit(usage, account, now = Date.now()) {
 
 /** 계정 고르기(순수 함수). pin: 앱에서 이 탭에 직접 고른 계정(없으면 폴더 기본).
  *  한도로는 바꾸지 않는다(사용자 결정 11-24). away: 95%를 넘어 물었을 때 사용자가 떠나기로 한 계정 —
- *  그 계정의 전체 한도가 아직 95% 이상이면 바꿀 곳(SWITCH_TO), 내려오면(초기화) 그 계정으로 돌아옴.
+ *  그 계정의 전체 한도가 풀리기 전(RESET_BELOW 이상)이면 바꿀 곳(SWITCH_TO), 풀리면(초기화) 그 계정으로 돌아옴.
  *  토큰이 없는 계정(hasWork·hasPersonal2 거짓)은 쓰지 않고 개인으로 */
 export function decideAccount({ cwd, usage = {}, hasWork = true, hasPersonal2 = true, now = Date.now(), workDirs = WORK_DIRS, pin = "", away = "" }) {
   const usable = (a) => a === "personal" || (a === "work" ? hasWork : hasPersonal2);
   const base = baseAccount(cwd, pin, workDirs);
   if (!usable(base)) return "personal";
   const to = SWITCH_TO[base];
-  if (away === base && totalLimit(usage, base, now).util >= THRESHOLD && usable(to)) return to;
+  if (away === base && totalLimit(usage, base, now).util >= RESET_BELOW && usable(to)) return to;
   return base;
 }
 

@@ -48,6 +48,8 @@ ok(!D({ reason: "continuation", previous: W, usage: U({ [P]: { "7d": 0.97 } }) }
 const aw = D({ usage: U({ [P]: { "7d": 0.97 } }), away: P });
 ok(aw.provider === P2 && aw.why === "away" && !aw.ask, "떠난 개인 97% → 추가 개인(묻지 않음)");
 ok(D({ usage: U({ [P]: { "7d": 0.5 } }), away: P }).provider === P, "떠난 개인이 50% 로 내려옴 → 돌아옴");
+ok(D({ usage: U({ [P]: { "7d": 0.94 } }), away: P }).provider === P2, "떠난 개인이 94% 로 읽힘(깜빡임, 12-01) → 아직 추가 개인");
+ok(D({ usage: U({ [P]: { "7d": 0.84 } }), away: P }).provider === P, "떠난 개인 84%(풀림) → 돌아옴");
 const a2 = D({ usage: U({ [P]: { "7d": 0.97 }, [P2]: { "7d": 0.96 } }), away: P });
 ok(a2.ask?.account === P2 && a2.ask.other === P, "떠나 온 추가 개인도 96% → 물음(바꿀 곳은 원래 개인, 회사 아님)");
 ok(D({ cwd: `${H}/works/company`, hasAuth: (p) => p === P }).provider === P, "회사 로그인이 없으면 개인");
@@ -125,6 +127,13 @@ ok(r.model.provider === P && asked.length === 1 && /^개인 계정 사용량이 
   && JSON.stringify(asked[0].opts) === JSON.stringify(["개인 계정 그대로", "추가 개인 계정으로 바꾸기"]), `96% → 물음(${asked[0]?.title}) → 그대로 개인`);
 r = await opus.route(req({ previous: { model: { provider: P } }, state: { mode: "home" } }), ctx("/tmp"));
 ok(r.model.provider === P && asked.length === 1, "그대로 쓰기로 했으면 다음 메시지에 다시 묻지 않음");
+// 다른 탭이 조금 옛 값(94%)을 늦게 쓰고 곧 다시 96%: 풀린 것이 아니니 다시 묻지 않음(12-01 '그대로'를 골라도 또 물음)
+const hdr = async (u) => { for (const fn of handlers.after_provider_response) await fn({ status: 200, headers: { "anthropic-ratelimit-unified-7d-utilization": String(u), "anthropic-ratelimit-unified-7d-reset": String(future) } }, { model: { provider: P } }); };
+await hdr(0.94);
+r = await opus.route(req({ previous: { model: { provider: P } }, state: { mode: "home" } }), ctx("/tmp"));
+await hdr(0.96);
+r = await opus.route(req({ previous: { model: { provider: P } }, state: { mode: "home" } }), ctx("/tmp"));
+ok(r.model.provider === P && asked.length === 1, "94% 가 잠깐 읽힌 뒤 다시 96% → '그대로'가 남아 묻지 않음");
 // 꽉 차 멈춤(429): 다시 물음. 멈추기 → 이번 요청은 오류로 멈춤
 let err = "";
 try { await opus.route(req({ reason: "retry", failed: { model: { provider: P }, message: { errorMessage: "429 rate_limit_error" } } }), ctx("/tmp")); } catch (e) { err = String(e?.message ?? e); }
@@ -139,6 +148,10 @@ ok(r.model.provider === P2 && r.state?.mode === "away" && notices.at(-1) === "�
 ok(events.some(([ch, d]) => ch === "claude-accounts:switch" && d.to === P2), "계정 바뀜 이벤트(폰 알림용)");
 r = await opus2.route(req({ previous: { model: { provider: P2 } }, state: { mode: "away" } }), ctx("/tmp"));
 ok(r.model.provider === P2 && asked.length === 3, "떠난 개인이 아직 96% → 다음 메시지도 추가 개인(묻지 않음)");
+await hdr(0.94);
+r = await opus2.route(req({ previous: { model: { provider: P2 } }, state: { mode: "away" } }), ctx("/tmp"));
+ok(r.model.provider === P2 && asked.length === 3, "떠난 개인이 94% 로 읽혀도(깜빡임) 추가 개인 그대로");
+await hdr(0.96);
 // 화면이 없으면(하위 에이전트 등) 묻지 못해 그대로 둠(저절로 바꾸지 않음)
 const opus3 = (() => { const vs = []; m.default({ ...fakePi, registerProvider: () => {}, registerVirtualModel: (v) => vs.push(v), on: () => {} }); return vs.find((v) => v.id === "claude-opus-5-5"); })();
 r = await opus3.route(req({}), { ...ctx("/tmp"), hasUI: false });

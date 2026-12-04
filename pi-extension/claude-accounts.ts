@@ -30,6 +30,9 @@ export const WORK = "anthropic-work";
 export const PERSONAL2 = "anthropic-personal2";
 export const VIRTUAL = "claude";
 export const THRESHOLD = 0.95;   // 사용자가 고른 값: 전체 한도가 95% 이상이면 묻는다(11-24)
+/** 고른 답('그대로'·떠남)이 끝났다고(한도가 풀렸다고) 보는 사용률. 여러 탭이 조금 옛 값을 늦게 써서 95% 언저리에서 94·95 가 오가므로
+ *  95% 아래로 한 번 읽힌 것으로는 풀렸다고 보지 않는다(12-01). 실제로 풀리면 0 근처로 떨어진다. claude-account.mjs 와 같은 값 */
+export const RESET_BELOW = 0.85;
 /** 회사 계정을 기본으로 쓸 폴더 목록 파일: 한 줄에 폴더 하나(~ 가능, # 뒤는 주석). Claude Code 쪽(claude-account.mjs)과 같이 씀 */
 export const WORK_DIRS_FILE = process.env.PI_REMOTE_WORK_DIRS_FILE || `${homedir()}/.config/pi-remote/work-dirs`;
 export function readWorkDirs(file = WORK_DIRS_FILE): string[] {
@@ -99,7 +102,7 @@ export function totalLimit(usage: Usage, provider: string, now = Date.now()): { 
 export type Ask = { account: string; other: string; util: number; reset?: number; limitHit: boolean };
 
 /** 계정 고르기(순수 함수). 한도로는 저절로 바꾸지 않고 물을 것(ask)을 돌려준다(사용자 결정 11-24).
- *  away: 물어서 떠난 계정 — 그 계정의 전체 한도가 아직 95% 이상이면 다른 계정, 내려오면 돌아옴. keep: 그대로 쓰기로 한 계정들 */
+ *  away: 물어서 떠난 계정 — 그 계정의 전체 한도가 풀리기 전(RESET_BELOW 이상)이면 다른 계정, 풀리면 돌아옴. keep: 그대로 쓰기로 한 계정들 */
 export function decide(input: {
   reason: string;
   modelId: string;
@@ -139,7 +142,7 @@ export function decide(input: {
     const o = SWITCH_TO[home];
     // 기본 계정에 로그인이 없으면 로그인된 다른 계정(바꿀 곳이 먼저)
     if (!hasAuth(home)) [cur, why] = [[o, PERSONAL, PERSONAL2, WORK].find((p) => hasAuth(p)) ?? o, "no-auth"];
-    else if (input.away === home && totalLimit(usage, home, now).util >= THRESHOLD && hasAuth(o)) [cur, why] = [o, "away"];
+    else if (input.away === home && totalLimit(usage, home, now).util >= RESET_BELOW && hasAuth(o)) [cur, why] = [o, "away"];
     else [cur, why] = [home, "home"];
   }
   if (totalLimit(usage, cur, now).util >= THRESHOLD && !(input.keep ?? []).includes(cur)) {
@@ -354,7 +357,7 @@ export default function (pi: ExtensionAPI) {
         };
         if (req.reason !== "continuation") load();
         const cwd = ctx.cwd ?? process.cwd();
-        for (const p of [...keep]) if (totalLimit(usage, p).util < THRESHOLD) keep.delete(p);   // 초기화됨: 다음에 넘으면 다시 물음
+        for (const p of [...keep]) if (totalLimit(usage, p).util < RESET_BELOW) keep.delete(p);   // 풀림(초기화): 다음에 넘으면 다시 물음
         const base = decide({
           reason: req.reason,
           modelId: id,

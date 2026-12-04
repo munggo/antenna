@@ -17,7 +17,7 @@ import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync
 import { basename, dirname, join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { fileURLToPath } from "node:url";
-import { accountTotal, accountUsage, baseAccount, desiredAccount, hasToken, isAccount, LABEL as LABEL_KO, limitResetAt, procAccount, switchTarget, THRESHOLD } from "./claude-account.mjs";
+import { accountTotal, accountUsage, baseAccount, desiredAccount, hasToken, isAccount, LABEL as LABEL_KO, limitResetAt, procAccount, RESET_BELOW, switchTarget, THRESHOLD } from "./claude-account.mjs";
 import { bgInfo, bgLine, bgTabsFrom, prettyModel } from "./bg-launch.mjs";
 
 // 폰에 보내는 글의 언어(ko | en, PI_REMOTE_LANG). 설치본은 같은 폴더, 저장소에서는 pi-extension/lib/
@@ -2761,8 +2761,8 @@ export function runFeed(pane) {
   // ── 95%를 넘으면 묻기(사용자 결정 11-24: 저절로 바꾸지 않고, 하던 일을 멈춘 뒤 그대로 쓸지·어느 계정으로 바꿀지 폰에 묻는다) ──
   // 95%는 계정 전체 한도(5시간·주간)만 본다. 쉬는 탭은 다음 글을 보내 일이 시작될 때 묻는다(쓰지 않는 탭에 알림이 가지 않게).
   // 답은 탭 옵션에 적어 연결부가 새로 떠도 이어진다:
-  //   @ai_account_keep: 그대로 쓰기로 한 계정. 다시 묻지 않다가 한도가 꽉 차 멈추면 다시 묻는다. 그 계정이 95% 아래로 내려오면 지움
-  //   @ai_account_away: 바꾸기로 해 떠난 계정. 그 계정의 한도가 풀리면 쉴 때 저절로 돌아오고(사용자 결정 11-24) 돌아오면 지움
+  //   @ai_account_keep: 그대로 쓰기로 한 계정. 다시 묻지 않다가 한도가 꽉 차 멈추면 다시 묻는다. 그 계정의 한도가 풀리면(RESET_BELOW 아래) 지움
+  //   @ai_account_away: 바꾸기로 해 떠난 계정. 그 계정의 한도가 풀리면(RESET_BELOW 아래) 쉴 때 저절로 돌아오고(사용자 결정 11-24) 돌아오면 지움
   const tabOpt = (key) => String(tmux("show-options", "-w", "-v", "-t", pane, key) ?? "").trim();
   const setTabOpt = (key, v) => (v ? tmux("set-option", "-w", "-t", pane, key, v) : tmux("set-option", "-w", "-u", "-t", pane, key));
   let switchQueued = false;   // 카드에서 바꾸기를 골라 전환을 시작하는 중
@@ -2878,7 +2878,8 @@ export function runFeed(pane) {
     const keep = tabOpt("@ai_account_keep");
     const t = accountTotal(cur);
     if (t.util < THRESHOLD) {
-      if (keep === cur) setTabOpt("@ai_account_keep", "");   // 초기화됨: 다음에 넘으면 다시 물음
+      // 풀림(초기화): 다음에 넘으면 다시 물음. 95% 언저리에서 94·95 가 오가는 것은 풀린 것이 아님(RESET_BELOW, 12-01)
+      if (keep === cur && t.util < RESET_BELOW) setTabOpt("@ai_account_keep", "");
       return;
     }
     if (keep === cur) return;
