@@ -2,7 +2,7 @@
 // root 권한 없이 본다: 설치는 --print(채운 스크립트만 냄)로, 지킴이는 가짜 openvpn 으로 돌린다.
 // 진짜 VPN 과 설치된 지킴이는 건드리지 않는다(이 시험만의 설정 파일 이름을 씀). 실행: node test/vpn-guard.test.mjs
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -17,6 +17,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const pids = (pat = NAME) => { try { return execFileSync("pgrep", ["-f", pat], { encoding: "utf8" }).split("\n").filter(Boolean); } catch { return []; } };
 const calls = () => (existsSync(CALLS) ? readFileSync(CALLS, "utf8").split("\n").filter(Boolean) : []);
 const killAll = (pat = NAME) => { try { execFileSync("pkill", ["-f", pat]); } catch { /* 없음 */ } };
+// 지금 openvpn 을 10분 전에 띄운 것으로(번호 파일 시각): 기다려 주는 시간(2분)이 지난 경우
+const age = () => { const t = Date.now() / 1000 - 600; utimesSync(PIDF, t, t); };
 
 mkdirSync(D, { recursive: true });
 writeFileSync(CFG, "client\n");
@@ -82,23 +84,30 @@ try {
   const first = pids()[0];
   ok(guard("127.0.0.1", "ok") === 0 && calls().length === 1 && pids()[0] === first, "붙어 있고 건너편에 핑이 가면 그대로 둠");
   ok(guard(null, "nogw") === 0 && calls().length === 1 && pids()[0] === first, "게이트웨이를 안 적었으면 프로세스가 도는지만 봄(그대로 둠)");
-  ok(guard("192.0.2.1", "dead") === 0 && calls().length === 2 && pids().length === 1 && pids()[0] !== first, `프로세스는 있어도 건너편에 핑이 안 가면 정리하고 다시 띄움(프로세스 ${pids().length}개)`);
+  ok(guard("192.0.2.1", "dead") === 0 && calls().length === 1 && pids()[0] === first, "막 띄운 것은 건너편에 핑이 안 가도 끄지 않고 붙을 때까지 둠(느린 망에서 연결에 30초 넘게 걸림)");
+  age();
+  ok(guard("192.0.2.1", "dead") === 0 && calls().length === 2 && pids().length === 1 && pids()[0] !== first, `띄운 지 2분이 지났는데 건너편에 핑이 안 가면 정리하고 다시 띄움(프로세스 ${pids().length}개)`);
+  const second = pids()[0];
+  rmSync(PIDF);
+  ok(guard("192.0.2.1", "dead") === 0 && calls().length === 3 && pids().length === 1 && pids()[0] !== second, "번호 파일이 없으면(언제 띄웠는지 모름) 기다리지 않고 다시 띄움");
   // 중복: 같은 설정으로 하나 더 떠 있음
   spawnSync("/bin/sh", ["-c", `nohup /bin/sh ${D}/vpn-proc.sh ${CFG} > /dev/null 2>&1 &`]);
   await sleep(300);
   ok(pids().length === 2, "준비: 같은 설정의 프로세스가 둘");
+  age();
   ok(guard("192.0.2.1", "dead") === 0 && pids().length === 1, `겹쳐 떠 있던 것까지 정리하고 하나만 남김(프로세스 ${pids().length}개)`);
   // 다른 VPN(다른 설정 파일 이름)은 건드리지 않음
   const OTHER = `other-${NAME}`.replace("guardcase", "elsewhere");
   spawnSync("/bin/sh", ["-c", `nohup /bin/sh ${D}/vpn-proc.sh ${D}/${OTHER} > /dev/null 2>&1 &`]);
   await sleep(300);
   const other = pids(OTHER)[0];
+  age();
   ok(Boolean(other) && guard("192.0.2.1", "dead") === 0 && pids(OTHER)[0] === other, "다른 설정으로 도는 VPN 은 건드리지 않음");
   killAll(OTHER);
   killAll();
   await sleep(1200);
   const before = calls().length;
-  ok(pids().length === 0 && guard("127.0.0.1", "ok") === 0 && calls().length === before + 1 && pids().length === 1, "프로세스가 죽어 있으면 다시 띄움");
+  ok(pids().length === 0 && guard("127.0.0.1", "ok") === 0 && calls().length === before + 1 && pids().length === 1, "프로세스가 죽어 있으면 막 띄운 것이라도 바로 다시 띄움");
   killAll();
   await sleep(1200);
   writeFileSync(`${D}/fail-next`, "");

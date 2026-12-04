@@ -15,10 +15,20 @@ VPN_GW="__VPN_GATEWAY__"      # 터널 건너편 주소(PI_REMOTE_VPN_GATEWAY). 
 PIDF="${PI_REMOTE_VPN_PIDFILE:-/var/run/pi-remote-vpn.pid}"
 LOG="${PI_REMOTE_VPN_LOG:-/tmp/pi-remote-vpn.log}"
 
+# 새로 띄운 openvpn 은 이 시간(초) 동안 끄지 않는다. 느린 망에서는 연결에 30초 넘게 걸려,
+# 30초마다 핑 한 번으로 끄면 영영 못 붙었다(12-04 IPv6 전용 Wi-Fi). 그 사이 끊김은 openvpn 이 스스로 다시 붙는다(keepalive)
+GRACE="${PI_REMOTE_VPN_GRACE:-120}"
+
 # 이 설정 파일을 쓰는 openvpn 프로세스만 보고 정리한다(다른 VPN 은 건드리지 않음) → 중복 실행 방지
 PATTERN="$(basename "$CFG")"
 running() { pgrep -f "$PATTERN" >/dev/null 2>&1; }
-tunnel_ok() { running && { [ -z "$VPN_GW" ] || ping -c1 -t3 "$VPN_GW" >/dev/null 2>&1; }; }
+# 핑은 세 번까지 보내 하나라도 답이 오면 정상(느린 망에서 한 번 놓친 것으로 멀쩡한 터널을 끄지 않게)
+tunnel_ok() { running && { [ -z "$VPN_GW" ] || ping -c3 -o -t6 "$VPN_GW" >/dev/null 2>&1; }; }
+# 띄운 지 GRACE 초가 안 됐는지(띄울 때 쓰는 pid 파일의 시각으로 봄)
+young() {
+  [ -f "$PIDF" ] || return 1
+  [ $(( $(date +%s) - $(stat -f %m "$PIDF" 2>/dev/null || echo 0) )) -lt "$GRACE" ]
+}
 # 중복까지 이 설정의 openvpn 을 모두 끝냄
 stop_vpn() { pkill -f "$PATTERN" 2>/dev/null; rm -f "$PIDF"; sleep 1; }
 # 항상 깨끗이 정리한 뒤 하나만 띄움
@@ -26,6 +36,9 @@ start_vpn() { stop_vpn; "$OVPN" --config "$CFG" --daemon --writepid "$PIDF" --lo
 
 # 터널이 안 통하면(죽었거나 아직 안 붙음) 정리하고 다시 띄움
 if ! tunnel_ok; then
-  start_vpn
+  # 떠 있고 막 띄운 것이면 붙을 때까지 둔다. 프로세스가 죽었으면 바로 다시 띄운다
+  if ! { running && young; }; then
+    start_vpn
+  fi
 fi
 exit 0
