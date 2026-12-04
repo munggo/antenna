@@ -290,7 +290,7 @@ sh deploy/install-agents.sh --all               # everything
 
 | Name | What it does |
 |---|---|
-| `claude-auto-update` | Updates Claude Code every day at 05:00, then restarts idle sessions that still run the old version, resuming the same conversation. |
+| `claude-auto-update` | Updates Claude Code every day at 05:00, then restarts idle sessions that still run the old version, resuming the same conversation on the same account. A session whose quit shows "Background work is running" (scheduled tasks such as `/loop`) is kept as is: the prompt is closed at once and the session is left alone for a day. |
 | `claude-reload` | Every 30 minutes does the same restart for sessions left on an old version after Claude Code updated itself. Only sessions idle for 30 minutes with an empty input box and no background work are touched. |
 | `pi-auto-update` | Updates pi and its extensions every day at 05:00. |
 | `antenna-attach` | At login opens iTerm2 attached to the tmux session. |

@@ -12,8 +12,12 @@ Claude Code가 세션마다 남기는 ~/.claude/sessions/<프로세스 번호>.j
   4. 입력창이 비어 있음(쓰다 만 글이 있으면 건드리지 않음)
   5. 그냥 끄면 안 되는 것이 없음: 뒤에서 도는 작업(실행 중인 명령, 모드 줄의 '· 1 shell' 같은 표시, 그 아래 하위 에이전트 목록)과
      보내지 않은 피드백 초안('· 1 feedback draft'. /exit 가 보낼지 버릴지 묻는 화면에서 멈춘다)
-방법: 그 창에 /exit → 셸로 돌아오면 `cd <폴더> && claude --resume <대화 번호>` 입력.
-셸의 claude 함수를 거치므로 폴더별 계정(회사·개인)도 그대로 적용된다.
+방법: 그 창에 /exit → 셸로 돌아오면 `cd <폴더> && claude-as.sh <계정> --resume <대화 번호>` 입력.
+계정은 그 세션이 쓰던 것 그대로(claude-as.sh 가 넣은 PI_CLAUDE_ACCOUNT 등). 예전에는 셸의 claude 함수를 거쳐 폴더 기준 계정으로
+켜는 바람에, 탭에서 따로 고른 계정(추가 개인)이 개인으로 바뀌고 연결부가 다시 계정을 바꾸며 대화가 인수인계로 넘어갔다(2026-12-02).
+예약 작업(/loop·CronCreate)은 화면에 보이지 않아 /exit 뒤 '끄면 멈추는 작업이 있다' 창으로만 드러난다. 그 창이 뜨면 바로
+'그대로 있기'(Esc)로 닫고 그 대화는 하루 동안 다시 끄지 않는다(그 창을 남겨 두었더니 폰 카드로 가서 '뒤로 옮기고 끄기'가 골라져
+탭이 셸에 남았다, 2026-12-02).
 """
 import argparse
 import fcntl
@@ -42,7 +46,11 @@ BACKGROUND = re.compile(r"·\s*(\d+\s+[A-Za-z]+(?:\s+drafts?)?)")
 MODE_LINE = re.compile(r"⏸ manual mode on|⏵⏵ accept edits on|⏸ plan mode on|⏵⏵ auto mode on|bypass permissions on|\? for shortcuts")
 PANEL_ITEM = re.compile(r"^\s*[⏺◯○●◉]\s+(\S+)")
 PANEL_MORE = re.compile(r"^\s*([↓↑])\s*(\d+)\s+more\b")
-LOCK = os.path.expanduser("~/.cache/claude-auto-update/reload.lock")
+STATE_DIR = os.environ.get("CLAUDE_RELOAD_DIR") or os.path.expanduser("~/.cache/claude-auto-update")   # 시험할 때 바꿈
+LOCK = os.path.join(STATE_DIR, "reload.lock")
+KEEP = os.path.join(STATE_DIR, "reload-keep.json")  # 끄기 창 때문에 그대로 둔 대화: {대화 번호: 그때(초)}
+KEEP_SECS = 24 * 3600
+AS = os.path.expanduser("~/.claude/pi-remote/claude-as.sh")
 
 
 def log(msg):
@@ -126,8 +134,39 @@ def background_work(pid, pane):
     return f"화면 표시 '{shown}'" if shown else None
 
 
+def exit_dialog(lines):
+    """/exit 뒤에 뜬 '끄면 멈추는 작업이 있다' 창(Background work is running)이면 작업 줄 목록, 아니면 None.
+
+    예약 작업은 모드 줄에 표시가 없어 끄기 전에는 알 수 없다. 창 모양(2.1.33x):
+      Background work is running / The following will stop when you exit: / 작업 줄들 / ❯ 1. Exit and stop tasks / 2. Move … / 3. Stay
+    좁은 폭에서는 작업 줄이 두 칸 표처럼 접혀 여러 줄이 되는데, 기록용이라 줄을 그대로 이어 붙인다
+    """
+    plain = [l.strip() for l in lines]
+    try:
+        top = max(i for i, l in enumerate(plain) if l == "Background work is running")
+    except ValueError:
+        return None
+    first = next((i for i in range(top + 1, len(plain)) if re.match(r"^(?:❯\s*)?\d+\.\s", plain[i])), None)
+    if first is None or not re.match(r"^(?:❯\s*)?1\.\s+Exit and stop", plain[first]):
+        return None
+    head = next((i for i in range(top + 1, first) if "will stop when you exit" in plain[i]), top)
+    return [re.sub(r"\s{2,}", " ", l) for l in plain[head + 1:first] if l]
+
+
+def proc_account(env_text):
+    """Claude Code 프로세스의 환경(ps eww 의 명령 줄) → 계정. 연결부 claude-account.mjs 의 procAccount 와 같은 규칙"""
+    token = re.search(r"(^|\s)CLAUDE_CODE_OAUTH_TOKEN=\S", env_text)
+    own_dir = re.search(r"(^|\s)CLAUDE_CONFIG_DIR=\S", env_text)
+    if not token and not own_dir:
+        return "personal"
+    m = re.search(r"(?:^|\s)PI_CLAUDE_ACCOUNT=(personal2|work)(?=\s|$)", env_text)
+    if m:
+        return m.group(1)
+    return "work" if token else "personal"
+
+
 def resume_command(pid, cwd, session_id):
-    """원래 실행 옵션 중 모델·권한 관련만 이어서 같은 대화를 여는 명령"""
+    """원래 실행 옵션 중 모델·권한 관련만 이어서, 쓰던 계정으로 같은 대화를 여는 명령"""
     args = run("ps", "-o", "command=", "-p", str(pid)).stdout.split()[1:]
     keep = []
     for i, a in enumerate(args):
@@ -135,7 +174,37 @@ def resume_command(pid, cwd, session_id):
             keep.append(a)
         elif a in KEEP_FLAGS and i + 1 < len(args):
             keep += [a, args[i + 1]]
-    return " ".join(["cd", shlex.quote(cwd), "&&", "claude", *map(shlex.quote, keep), "--resume", session_id])
+    launch = ["claude"]
+    if os.access(AS, os.X_OK):
+        launch = [AS, proc_account(run("ps", "eww", "-o", "command=", "-p", str(pid)).stdout)]
+    return " ".join(["cd", shlex.quote(cwd), "&&", *map(shlex.quote, launch), *map(shlex.quote, keep), "--resume", session_id])
+
+
+def kept(session_id, now=None):
+    """끄기 창 때문에 그대로 둔 지 하루가 안 된 대화인지"""
+    try:
+        with open(KEEP) as fh:
+            at = json.load(fh).get(session_id)
+    except (OSError, ValueError):
+        return False
+    return bool(at) and (now or time.time()) - at < KEEP_SECS
+
+
+def keep_session(session_id):
+    try:
+        with open(KEEP) as fh:
+            d = json.load(fh)
+    except (OSError, ValueError):
+        d = {}
+    now = time.time()
+    d = {k: v for k, v in d.items() if now - v < KEEP_SECS}
+    d[session_id] = now
+    with open(KEEP, "w") as fh:
+        json.dump(d, fh)
+
+
+def screen_lines(pane):
+    return run("tmux", "capture-pane", "-p", "-t", pane).stdout.splitlines()
 
 
 def send(pane, text):
@@ -167,11 +236,27 @@ def reload(d, pane, dry):
         log(f"[미리 보기] 다시 켤 창 {pane}: {cmd}")
         return True
     send(pane, "/exit")
-    for _ in range(60):  # 최대 30초 기다림
+    for _ in range(120):  # 최대 30초 기다림
         info = pane_info(pane)
         if not alive(pid) and info and info[1] in SHELLS:
             break
-        time.sleep(0.5)
+        tasks = exit_dialog(screen_lines(pane))
+        if tasks is not None:
+            # 끄면 멈추는 작업(예약 작업 등)이 있다는 창: 바로 '그대로 있기'(Esc). 연결부는 같은 창을 3초쯤 두 번 봐야 폰 카드로
+            # 보내므로 그 전에 닫힌다. '멈추고 끄기'는 예약 작업을 지우고, '뒤로 옮기고 끄기'는 탭을 셸에 남긴다
+            run("tmux", "send-keys", "-t", pane, "Escape")
+            for _ in range(20):
+                time.sleep(0.25)
+                if exit_dialog(screen_lines(pane)) is None:
+                    break
+            else:
+                log(f"창 {pane}: 끄면 멈추는 작업이 있다는 창을 닫지 못함(프로세스 {pid})")
+                tell_phone(pane, "Claude Code 다시 켜기가 멈췄어요", f"{os.path.basename(cwd)} 탭이 끝내기 전 확인 화면에서 기다리고 있어요")
+                return False
+            keep_session(sid)
+            log(f"창 {pane}: 끄면 멈추는 작업이 있어 그대로 둠(하루 동안 다시 끄지 않음): {' / '.join(tasks) or '목록 없음'}")
+            return True
+        time.sleep(0.25)
     else:
         # 종료를 되묻는 화면 등에서 멈춘 것: 그 화면에 무엇을 누를지는 사람이 정해야 하므로 더 건드리지 않고 폰에 알린다
         log(f"창 {pane}: 30초 안에 셸로 돌아오지 않아 멈춤(프로세스 {pid})")
@@ -201,6 +286,8 @@ def check(a, target):
         name = f"창 {pane}({d.get('cwd')})"
         if d.get("version") == target and not a.ignore_version:
             continue
+        if kept(d.get("sessionId")):
+            continue  # 끄기 창 때문에 그대로 둔 대화(그때 기록을 남김)
         info = pane_info(pane)
         if not info or info[0] != tty_of(pid):
             log(f"{name}: tmux 창과 프로세스가 맞지 않아 건너뜀")
@@ -235,7 +322,7 @@ def main():
     a = p.parse_args()
 
     # 한 번에 하나만: 새벽 확인이 기다리며 도는 동안 낮 확인이 같은 세션을 함께 건드리지 않게
-    os.makedirs(os.path.dirname(LOCK), exist_ok=True)
+    os.makedirs(STATE_DIR, exist_ok=True)
     lock = open(LOCK, "w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

@@ -56,5 +56,43 @@ for lines, want, name in CASES:
     if got != want:
         bad += 1
         print(f"틀림: {name} → {got!r} (바라는 값 {want!r})")
-print(f"전체 {len(CASES)}개 중 틀림 {bad}개")
+total = len(CASES)
+
+
+def eq(got, want, name):
+    global bad, total
+    total += 1
+    if got != want:
+        bad += 1
+        print(f"틀림: {name} → {got!r} (바라는 값 {want!r})")
+
+
+# /exit 뒤 '끄면 멈추는 작업이 있다' 창(2026-12-01 실제 화면 모양, 160칸·50칸)
+TAIL = ["", "  ❯ 1. Exit and stop tasks", "    2. Move to background and exit", "    3. Stay", "", "  Enter to confirm · Esc to cancel"]
+WIDE = ["⏺ tick", "", "❯ /exit", "", "─" * 160, "  Background work is running", "  The following will stop when you exit:", "",
+        "  scheduled task · every 30 minutes · reply with the single word tick", *TAIL]
+NARROW = ["❯ /exit", "─" * 50, "  Background work is running", "  The following will stop when you exit:", "",
+          "  scheduled   · every 30 minutes · reply with", "  task       the single word tick", *TAIL]
+eq(reload.exit_dialog(WIDE), ["scheduled task · every 30 minutes · reply with the single word tick"], "끄기 창: 작업 줄")
+eq(reload.exit_dialog(NARROW), ["scheduled · every 30 minutes · reply with", "task the single word tick"], "끄기 창(좁은 폭): 접힌 줄 그대로")
+eq(reload.exit_dialog(["  Do you want to proceed?", "  ❯ 1. Yes", "    2. No", "  Esc to cancel"]), None, "다른 창은 아님")
+eq(reload.exit_dialog(["  Background work is running", "  ❯ 1. Keep", "    2. Stop"]), None, "제목만 같고 '끄고 멈추기'가 아니면 아님")
+eq(reload.exit_dialog(["❯ ", "─" * 40, "  ⏵⏵ auto mode on"]), None, "창 없음")
+
+# 그 세션이 쓰던 계정(ps eww 의 명령 줄): 연결부 procAccount 와 같은 규칙
+eq(reload.proc_account("claude --resume x PATH=/bin HOME=/u"), "personal", "환경에 아무것도 없으면 개인")
+eq(reload.proc_account("claude CLAUDE_CONFIG_DIR=/u/.claude-personal2 PI_CLAUDE_ACCOUNT=personal2"), "personal2", "추가 개인(설정 폴더)")
+eq(reload.proc_account("claude CLAUDE_CODE_OAUTH_TOKEN=abc PI_CLAUDE_ACCOUNT=work"), "work", "회사(토큰)")
+eq(reload.proc_account("claude PI_CLAUDE_ACCOUNT=work"), "personal", "표시만 남고 토큰·설정 폴더가 없으면 개인")
+eq(reload.proc_account("claude CLAUDE_CONFIG_DIR=/x"), "personal", "표시 없이 설정 폴더만 있으면 개인")
+
+# 끄기 창 때문에 그대로 둔 대화는 하루 동안 다시 끄지 않음
+import tempfile  # noqa: E402
+reload.KEEP = os.path.join(tempfile.mkdtemp(), "keep.json")
+eq(reload.kept("s1"), False, "기록 없으면 끔")
+reload.keep_session("s1")
+eq([reload.kept("s1"), reload.kept("s2")], [True, False], "그대로 둔 대화만 건너뜀")
+eq(reload.kept("s1", now=reload.time.time() + reload.KEEP_SECS + 1), False, "하루가 지나면 다시 끔")
+
+print(f"전체 {total}개 중 틀림 {bad}개")
 sys.exit(1 if bad else 0)

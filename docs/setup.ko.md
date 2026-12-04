@@ -290,7 +290,7 @@ sh deploy/install-agents.sh --all               # 전부
 
 | 이름 | 하는 일 |
 |---|---|
-| `claude-auto-update` | 매일 05:00 에 Claude Code 를 업데이트하고, 옛 버전으로 쉬고 있는 세션을 같은 대화로 다시 켠다 |
+| `claude-auto-update` | 매일 05:00 에 Claude Code 를 업데이트하고, 옛 버전으로 쉬고 있는 세션을 같은 대화·같은 계정으로 다시 켠다. 예약 작업(`/loop` 등)이 있어 끌 때 '끄면 멈추는 작업이 있다' 창이 뜨는 세션은 바로 닫고 하루 동안 그대로 둔다 |
 | `claude-reload` | 30분마다, Claude Code 가 스스로 업데이트한 뒤 옛 버전으로 남은 세션을 같은 식으로 다시 켠다. 30분 넘게 쉬고, 입력창이 비어 있고, 뒤에서 도는 작업이 없는 세션만 건드린다 |
 | `pi-auto-update` | 매일 05:00 에 pi 와 확장을 업데이트한다 |
 | `antenna-attach` | 로그인하면 iTerm2 를 열어 tmux 세션에 붙는다 |
