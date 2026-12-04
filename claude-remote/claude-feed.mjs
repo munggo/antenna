@@ -11,7 +11,7 @@
  * 작성: 서문교
  */
 import { createConnection, createServer } from "node:net";
-import { execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -286,6 +286,45 @@ export function exitWorkCard({ tasks, cur, want, cleared = false }) {
       { label: tr("바꾸지 않기", "Don't switch"), description: tr(`Claude Code 를 그대로 두고 ${N(cur)} 계정을 계속 써요.${cleared ? " 비운 대화에는 인수인계 문서를 읽혀 이어 가요." : ""} 바꾸려면 앱에서 계정을 다시 고르세요`, `Leaves Claude Code running on the ${N(cur)} account.${cleared ? " The cleared conversation continues from the handoff note." : ""} Choose the account again in the app to switch`) },
     ],
   };
+}
+
+/** 대화 기록 끝 글 → 이 대화가 넘어간 뒤 작업의 대화 번호(마지막 'continued-in' 줄). 그 뒤에 이 대화의 말이 또 있으면(다시 이어 씀) null.
+ *  도구가 도는 중에 ctrl+b(tmux 안에서는 두 번)·ctrl+x ctrl+b 를 누르면 Claude Code 2.1.33x 가 대화를 뒤 작업으로 넘기며 남긴다(12-02) */
+export function continuedInOf(text) {
+  let sid = null;
+  for (const line of String(text ?? "").split("\n")) {
+    if (!line.trim()) continue;
+    let r;
+    try {
+      r = JSON.parse(line);
+    } catch {
+      continue;   // 끝만 읽어 잘린 첫 줄
+    }
+    if (r?.type === "continued-in" && /^[0-9a-f-]{36}$/i.test(String(r.continuedInSessionId ?? ""))) sid = String(r.continuedInSessionId);
+    else if (r?.type === "user" || r?.type === "assistant") sid = null;
+  }
+  return sid;
+}
+
+/** 대화가 뒤 작업으로 넘어갔을 때 탭으로 되돌릴지 묻는 폰 카드 */
+export function parkedCard() {
+  return {
+    question: tr("이 탭의 대화가 뒤 작업으로 넘어갔어요(맥에서 ctrl+b 를 누르면 이렇게 돼요). 이대로는 폰에서 답·질문을 이어 볼 수 없어요. 어떻게 할까요?",
+      "This tab's conversation moved to a background session (ctrl+b on the Mac does this). The phone can't follow its replies or questions this way. What should it do?"),
+    options: [
+      { label: tr("탭으로 되돌리기", "Bring it back to the tab"), description: tr("뒤 작업을 멈추고 같은 대화를 이 탭에서 같은 계정·모델로 다시 켜요. 예약 작업도 이어져요", "Stops the background session and resumes the same conversation in this tab on the same account and model. Scheduled tasks carry over") },
+      { label: tr("그대로 두기", "Leave it"), description: tr("맥 화면에서는 계속 쓸 수 있어요. 폰에는 이 탭의 답이 보이지 않아요", "It keeps working on the Mac screen, but its replies won't show on the phone") },
+    ],
+  };
+}
+
+/** 뒤 작업으로 넘어간 대화를 탭에서 다시 켤 옵션: 켤 때 옵션(relaunchArgs) + 쓰던 모델(켤 때 정하지 않았으면. 기본 모델이 그사이 바뀌어도 같은 모델로) + --resume */
+export function parkedResumeArgs(args, model, sid) {
+  const out = [...args];
+  const m = String(model ?? "");
+  if (/^[\w.-]+$/.test(m) && !out.some((t) => t === "--model" || t.startsWith("--model="))) out.push("--model", m);
+  out.push("--resume", sid);
+  return out;
 }
 
 /** 입력창 아래의 모드 줄('⏵⏵ auto mode on · 1 shell · ↓ to manage' 등) */
@@ -1275,6 +1314,8 @@ export function runFeed(pane) {
   let limitAsk = null;           // 모델 전용 한도(예: Fable)에 걸려 멈춤 → 다른 모델로 이어 갈지 묻는 폰 카드: {id, errId, lim, item}
   let accountAsk = null;         // 계정 사용량 95% 넘음·한도 멈춤 → 그대로 쓸지·바꿀지 묻는 폰 카드(accountCard)
   let exitAsk = null;            // 계정 전환의 /exit 에 '끄면 멈추는 작업' 창이 뜸 → 멈추고 바꿀지 묻는 폰 카드(exitWorkCard, 12-01)
+  let parkAsk = null;            // 대화가 뒤 작업으로 넘어감 → 탭으로 되돌릴지 묻는 폰 카드(parkedCard, 12-02): {id, sid, job, item}
+  let parkedJob = "";            // 지금 이 탭 대화가 넘어가 있는 뒤 작업 번호(없으면 ""). 그동안 온 알림 훅으로 보라가 되지 않게
   // 지금 열린 승인·질문 카드의 맥 창을 화면에서 본 적이 있는지. 훅은 창을 그리기 전에 와서, 맥이 바쁘면 창이 몇 초 늦게 그려진다.
   // 본 뒤에 사라져야 '맥에서 닫힘'으로 카드를 지운다(11-27 사용자 보고: 부하가 클 때 질문 4개 창이 폰 카드로 뜨지 않음)
   let dialogSeen = false;
@@ -1353,7 +1394,7 @@ export function runFeed(pane) {
     return {
       t: "snapshot", v: FEED_VERSION, agent: "claude", messages: msgs.slice(-MAX_MESSAGES), truncated: Math.max(0, msgs.length - MAX_MESSAGES),
       working, queue: q, canSend: true, notice: null, context: contextNow(), compacting: !!compactSince, since: working ? workSince : null,
-      approvals: [...approvals.values()], questions: [...[...questions.values()].map((q) => q.item), ...(screenAsk ? [screenAsk.item] : []), ...(accountAsk?.item ? [accountAsk.item] : []), ...(limitAsk ? [limitAsk.item] : []), ...(exitAsk ? [exitAsk.item] : [])], todos: visibleTodos(), planMode: permMode === "plan", compactSince: compactSince || null,
+      approvals: [...approvals.values()], questions: [...[...questions.values()].map((q) => q.item), ...(screenAsk ? [screenAsk.item] : []), ...(accountAsk?.item ? [accountAsk.item] : []), ...(limitAsk ? [limitAsk.item] : []), ...(exitAsk ? [exitAsk.item] : []), ...(parkAsk ? [parkAsk.item] : [])], todos: visibleTodos(), planMode: permMode === "plan", compactSince: compactSince || null,
       permMode, modelChoices: MODEL_CHOICES, rev: CODE_REV,
     };
   };
@@ -1881,7 +1922,7 @@ export function runFeed(pane) {
   const onHook = (ev) => {
     lastActivity = Date.now();
     lastHookAt = Date.now();
-    logHook(`${ev?.hook_event_name ?? "?"} ${ev?.tool_name ?? ""} ${String(ev?.session_id ?? "").slice(0, 8)} ${ev?.source ?? ev?.trigger ?? ""}${ev?.agent_id ? ` 에이전트=${ev.agent_type || String(ev.agent_id).slice(0, 6)}` : ""} 작업중=${working}`);
+    logHook(`${ev?.hook_event_name ?? "?"} ${ev?.tool_name ?? ""} ${String(ev?.session_id ?? "").slice(0, 8)} ${ev?.source ?? ev?.trigger ?? ev?.notification_type ?? ""}${ev?.agent_id ? ` 에이전트=${ev.agent_type || String(ev.agent_id).slice(0, 6)}` : ""} 작업중=${working}`);
     const key = `${ev?.hook_event_name}|${ev?.tool_use_id ?? ""}|${JSON.stringify(ev?.tool_input ?? ev?.prompt ?? ev?.message ?? "")}`;
     const now = Date.now();
     for (const [k, at] of seenHooks) if (now - at > 1500) seenHooks.delete(k);
@@ -1932,6 +1973,7 @@ export function runFeed(pane) {
     } else if (name === "Notification") {
       const type = String(ev.notification_type ?? "");
       if (type === "idle_prompt") return;   // 입력을 기다린다는 알림은 '끝남'으로 이미 표시
+      if (parkedJob) return;   // 대화가 뒤 작업으로 넘어간 동안: 되돌릴지 묻는 카드가 따로 있음(12-02 넘어간 뒤 보라가 남았다)
       setStatus("asking");
       // 폰에 질문·승인 카드가 떠 있으면 그 카드를 열 때 이미 알렸다. Claude Code 는 창이 뜨고 6~7초 뒤 같은 일로 이 알림을 또 보내서
       // 질문 하나에 알림이 둘씩 갔다('선택이 필요해요' 뒤 'Claude Code 가 물어봐요', 11-15 사용자 보고). 카드가 없을 때(연결부가 모르는 창)만 알림
@@ -2382,6 +2424,7 @@ export function runFeed(pane) {
         if (limitAsk?.id === id) return void answerLimitAsk(o);
         if (accountAsk?.id === id) return void answerAccountAsk(o);
         if (exitAsk?.id === id) return void answerExitAsk(o);
+        if (parkAsk?.id === id) return void answerParkAsk(o);
         const q = questions.get(id);
         if (!q) return;
         questionDone(id);
@@ -2592,7 +2635,8 @@ export function runFeed(pane) {
       if (!existsSync(f)) continue;
       const info = JSON.parse(readFileSync(f, "utf8"));
       const account = procAccount(sh("ps", ["eww", "-o", "command=", "-p", pid]));   // claude-as.sh 의 PI_CLAUDE_ACCOUNT, 없으면 토큰 유무(11-25)
-      return { pid, args: sh("ps", ["-ww", "-o", "args=", "-p", pid]).trim(), cwd: String(info.cwd ?? ""), sessionId: String(info.sessionId ?? ""), account };
+      return { pid, args: sh("ps", ["-ww", "-o", "args=", "-p", pid]).trim(), cwd: String(info.cwd ?? ""), sessionId: String(info.sessionId ?? ""), account,
+        parked: /^[0-9a-f]{6,}$/i.test(String(info.parkedJobId ?? "")) ? String(info.parkedJobId) : "" };   // 대화를 넘긴 뒤 작업 번호(12-02)
     }
     return null;
   };
@@ -3042,6 +3086,140 @@ export function runFeed(pane) {
       showAccount("@ai_account_phase", "");
     }
   };
+  // ── 대화가 뒤 작업으로 넘어감(사용자 결정 12-02 '보라를 지우고 폰에 되돌릴지 묻기') ──
+  // 도구가 도는 중에 ctrl+b(tmux 안에서는 두 번)·ctrl+x ctrl+b 를 누르면 Claude Code 2.1.33x 는 대화를 뒤 작업(데몬의 bg 세션)으로 넘기고
+  // 이 탭에는 그 작업을 보여 주는 화면·에이전트 목록만 남긴다. 훅은 뒤 작업에서 돌아 이 연결부에 오지 않아, 넘길 때 온 알림 훅의
+  // '답을 기다림'(보라)이 그대로 남고 그 뒤 답도 폰에 안 보였다(12-02 ajust 탭, 질문 창에 답하는 순간 눌림).
+  // 대화 기록 끝의 'continued-in' 줄과 이 칸 Claude Code 가 그대로 그 대화인지 보고 알아채면, 남은 카드·작업 중 표시를 지우고 폰에 묻는다.
+  // 되돌리기: 뒤 작업을 멈추고(claude stop) ctrl+c 두 번으로 끈 뒤 같은 계정·모델·권한 모드로 이어진 대화를 다시 켬(--resume 이 예약 작업도 되살림)
+  let parkSize = -1;
+  let parkLast = null;
+  /** 대화 기록 끝(넘긴 줄 뒤에 비용·기록 줄이 몇 개 붙어 64KB 를 읽음). 크기가 그대로면 앞 결과를 씀 */
+  const parkedSid = () => {
+    try {
+      const size = statSync(transcript).size;
+      if (size === parkSize) return parkLast;
+      const n = Math.min(size, 65536);
+      const buf = Buffer.alloc(n);
+      const fd = openSync(transcript, "r");
+      try {
+        readSync(fd, buf, 0, n, size - n);
+      } finally {
+        closeSync(fd);
+      }
+      parkSize = size;
+      parkLast = continuedInOf(buf.toString("utf8"));
+      return parkLast;
+    } catch {
+      return null;
+    }
+  };
+  /** 넘어가 있으면 {sid(이어진 대화), job(뒤 작업 번호), proc}. 끄면서 넘긴 것(뒤로 옮기고 끄기)은 칸에 Claude Code 가 없어 아님(연결부도 곧 끝남) */
+  const parkedNow = () => {
+    if (!transcript) return null;
+    const sid = parkedSid();
+    if (!sid) return null;
+    let proc = null;
+    try {
+      proc = claudeProc();
+    } catch {
+      return null;
+    }
+    if (!proc || proc.sessionId !== basename(transcript).replace(/\.jsonl$/, "")) return null;
+    return { sid, job: proc.parked || sid.slice(0, 8), proc };
+  };
+  const parkAskDone = () => {
+    if (!parkAsk) return;
+    broadcast({ t: "question-done", id: parkAsk.id });
+    parkAsk = null;
+    if (!approvals.size && !questions.size && !screenAsk && !accountAsk && !exitAsk && tmux("show-options", "-w", "-v", "-t", pane, "@pi_status") === "asking") setStatus(viewing() ? "" : "yourturn");
+  };
+  const openParkAsk = (p) => {
+    // 넘어간 대화의 카드·작업 중 표시는 이제 이 탭과 상관없음(그 질문·승인은 뒤 작업 화면에서만 답할 수 있음)
+    clearCards();
+    screenAskDone();
+    if (working) {
+      working = false;
+      workSince = null;
+      broadcast({ t: "working", value: false });
+    }
+    const id = `cc-p-${Date.now()}`;
+    const card = parkedCard();
+    parkAsk = { id, sid: p.sid, job: p.job, item: { id, question: card.question, options: card.options, multiSelect: false, since: Date.now() } };
+    broadcast({ t: "question", question: parkAsk.item });
+    setStatus("asking");
+    logHook(`대화가 뒤 작업으로 넘어감(${p.job}, 이어진 대화 ${p.sid.slice(0, 8)}): 탭으로 되돌릴지 폰에 물음`);
+    askNotify("choice", tr("대화가 뒤 작업으로 넘어갔어요", "The conversation moved to the background"), tr("탭으로 되돌릴지 골라 주세요", "Choose whether to bring it back to the tab"));
+  };
+  /** claude-as.sh <계정> <claude 하위 명령…>(뒤 작업 멈추기 등). 연결부를 띄운 곳에 따라 PATH 에 claude 가 없을 수 있어 기본 설치 자리를 앞에 둠 */
+  const runAs = (account, args, ms) => new Promise((resolve) => {
+    execFile("/bin/sh", [join(dirname(SELF_PATH), "claude-as.sh"), account, ...args],
+      { encoding: "utf8", timeout: ms, env: { ...process.env, PATH: `${HOME}/.local/bin:${process.env.PATH ?? "/usr/bin:/bin"}` } },
+      (err, out, errOut) => resolve({ ok: !err, out: String(out ?? "").trim(), err: String(errOut || err?.message || "").trim() }));
+  });
+  const restoreParked = async (a) => {
+    const hint = tr(`맥에서 ctrl+c 두 번으로 끈 뒤 claude --resume ${a.sid} 로 켜 주세요`, `On the Mac, press ctrl+c twice, then start claude --resume ${a.sid}`);
+    const fail = (why, text) => {
+      logHook(`뒤 작업 되돌리기 실패: ${why}`);
+      broadcast({ t: "notice", text });
+      notifyPhone("error", tr("대화를 탭으로 되돌리지 못했어요", "Couldn't bring the conversation back"), tr(`'${tabName()}' 탭: ${text}`, `'${tabName()}' tab: ${text}`));
+    };
+    const p = parkedNow();
+    if (!p || p.sid !== a.sid) return void logHook("뒤 작업 되돌리기: 이미 넘어간 상태가 아님(맥에서 되돌림)");
+    const args = relaunchArgs(p.proc.args, permMode);
+    if (!args) return void fail("켤 때 옵션을 모름", tr(`켤 때 옵션을 알 수 없어 되돌리지 못했어요. ${hint}`, `The launch options are unknown, so it wasn't brought back. ${hint}`));
+    const launch = parkedResumeArgs(args, conv.model(), a.sid);
+    switching = true;   // 끌 때 오는 대화 끝 훅으로 연결부가 끝나지 않게(계정 전환과 같음)
+    try {
+      logHook(`뒤 작업 되돌리기: ${a.job} 멈춤 → 끄고 ${p.proc.account} 로 ${a.sid.slice(0, 8)} 다시 켬`);
+      broadcast({ t: "notice", text: tr("뒤 작업을 멈추고 대화를 이 탭으로 되돌리는 중이에요", "Stopping the background session and bringing the conversation back to this tab") });
+      const st = await runAs(p.proc.account, ["stop", a.job], 30_000);
+      if (!st.ok) return void fail(`claude stop ${a.job}: ${st.err.slice(0, 160)}`, tr(`뒤 작업을 멈추지 못해 그대로 뒀어요. 맥 화면에서는 계속 쓸 수 있어요`, `Couldn't stop the background session, so it was left as is. It keeps working on the Mac screen`));
+      await sleepMs(1500);
+      tmux("send-keys", "-t", pane, "C-c");
+      await sleepMs(400);
+      tmux("send-keys", "-t", pane, "C-c");
+      if (!(await waitFor(() => SHELL_RE.test(paneCmd()), 15_000))) {
+        return void fail(`15초 안에 끄지 못함(화면 끝 '${screenNow().split("\n").filter((l) => l.trim()).slice(-2).join(" / ").slice(0, 160)}')`,
+          tr(`뒤 작업은 멈췄는데 탭의 Claude Code 를 끄지 못했어요. ${hint}`, `Stopped the background session, but couldn't quit Claude Code in the tab. ${hint}`));
+      }
+      await sleepMs(400);
+      const { typed, up, now } = await launchAs(p.proc.account, launch);
+      if (!typed || !up) return void fail(typed ? "다시 켠 Claude Code 가 뜨지 않음" : "다시 켜는 명령을 넣지 못함", tr(`Claude Code 를 끈 뒤 다시 켜지 못했어요. 맥에서 claude --resume ${a.sid} 로 켜 주세요`, `Quit Claude Code but couldn't restart it. On the Mac, start claude --resume ${a.sid}`));
+      const same = now?.sessionId === a.sid;
+      logHook(`뒤 작업 되돌리기: ${same ? "됨" : `다른 대화로 켜짐(${String(now?.sessionId ?? "모름").slice(0, 8)})`}`);
+      broadcast({ t: "notice", text: same ? tr("대화를 이 탭으로 되돌렸어요", "The conversation is back in this tab")
+        : tr(`다시 켰는데 다른 대화로 켜졌어요. 맥에서 /resume 으로 ${a.sid} 를 골라 주세요`, `Restarted, but a different conversation opened. On the Mac, pick ${a.sid} with /resume`) });
+    } finally {
+      switching = false;
+      lastActivity = Date.now();
+    }
+  };
+  const answerParkAsk = (o) => {
+    const a = parkAsk;
+    if (!a) return;
+    parkAskDone();
+    const pick = String((Array.isArray(o.answers) ? o.answers : [])[0] ?? "");
+    if (o.cancel !== true && pick === a.item.options[0].label) return void restoreParked(a);
+    logHook(`뒤 작업 카드: ${o.cancel === true ? "취소" : "그대로 둠"}`);
+  };
+  setInterval(() => {
+    if (switching) return;
+    const p = parkedNow();
+    if (!p) {
+      if (!parkedJob) return;
+      parkedJob = "";
+      if (parkAsk) {
+        logHook("뒤 작업으로 넘어간 대화가 탭에 돌아옴(맥에서)");
+        parkAskDone();
+      }
+      return;
+    }
+    if (p.job === parkedJob) return;   // 이미 물음('그대로 두기'면 다시 묻지 않음)
+    parkedJob = p.job;
+    openParkAsk(p);
+  }, Number(process.env.PI_REMOTE_PARK_TICK_MS ?? 10_000));
+
   /** 계정 판정에 쓸 모델: 대화 기록의 모델, 아직 없으면(막 켬·첫 답이 한도 오류) 켤 때 준 --model, 그것도 없으면 판정이 설정의 기본 모델을 씀 */
   const modelNow = (proc) => conv.model() ?? (String(proc?.args ?? "").match(/(?:^|\s)--model[= ](\S+)/) ?? [])[1] ?? "";
   // ── 95%를 넘으면 묻기(사용자 결정 11-24: 저절로 바꾸지 않고, 하던 일을 멈춘 뒤 그대로 쓸지·어느 계정으로 바꿀지 폰에 묻는다) ──
@@ -3178,7 +3356,7 @@ export function runFeed(pane) {
 
   let waitNoted = "";   // 마지막으로 기록한, 전환을 기다리는 까닭
   const accountTick = () => {
-    if (switching || switchQueued || accountAsk) return;
+    if (switching || switchQueued || accountAsk || parkedJob) return;   // 뒤 작업으로 넘어간 동안은 탭 화면이 에이전트 목록이라 끄고 켤 수 없음
     let proc;
     try {
       proc = claudeProc();

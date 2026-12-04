@@ -151,5 +151,31 @@ eq(limitStopped("⏺ # 인수인계\n지금까지 한 일…", null), false, "�
   eq(dropGhost(dlg), strip(dlg), "입력창이 아닌 '❯' 줄(질문 창)은 그대로");
   eq(dropGhost("\x1b[48;5;237m 셸 줄   \x1b[49m\n\x1b[39m❯  \x1b[2m제안\x1b[0m\n" + B), " 셸 줄\n❯ \n" + "─".repeat(40), "줄 끝 빈칸은 글로 읽을 때처럼 뺌");
 }
+{
+  // 대화가 뒤 작업으로 넘어감(12-02 실제 대화 기록 끝 모양. 글은 지어냄)
+  const { continuedInOf, parkedResumeArgs, parkedCard } = await import(new URL("../claude-feed.mjs", import.meta.url).pathname);
+  const S = "668f63b5-fbd7-4ad7-aa38-6dcfb0f6885e";
+  const J = (o) => JSON.stringify(o);
+  const tail = [
+    '"cut":"잘린 앞줄"}',
+    J({ type: "user", message: { role: "user", content: [{ type: "tool_result", content: "답함" }] } }),
+    J({ type: "attachment", attachment: { type: "session_cron_carry", tasks: [{ id: "2b74d146" }] } }),
+    J({ type: "cost-state", sessionId: "a6a2a900" }),
+    J({ type: "continued-in", timestamp: "2026-12-02T03:15:28.832Z", sessionId: "a6a2a900", continuedInSessionId: S }),
+    "",
+  ].join("\n");
+  eq(continuedInOf(tail), S, "넘긴 줄이 끝에 있음 → 이어진 대화 번호");
+  eq(continuedInOf(tail + J({ type: "user", message: { role: "user", content: "다시 씀" } }) + "\n"), null, "넘긴 뒤 이 대화에 말이 더 있으면 아님");
+  eq(continuedInOf(tail + J({ type: "cost-state" }) + "\n"), S, "넘긴 뒤 기록 줄만 붙으면 그대로");
+  eq(continuedInOf(J({ type: "continued-in", continuedInSessionId: "not-a-uuid" })), null, "번호 모양이 아니면 아님");
+  eq(continuedInOf(""), null, "빈 글");
+  eq(parkedResumeArgs(["--permission-mode", "auto"], "claude-opus-5-5", S), ["--permission-mode", "auto", "--model", "claude-opus-5-5", "--resume", S], "쓰던 모델을 붙여 이어 켬");
+  eq(parkedResumeArgs(["--model", "haiku", "--permission-mode", "auto"], "claude-opus-5-5", S), ["--model", "haiku", "--permission-mode", "auto", "--resume", S], "켤 때 정한 모델은 그대로");
+  eq(parkedResumeArgs(["--model=haiku"], "claude-opus-5-5", S), ["--model=haiku", "--resume", S], "--model=값 형태도 그대로");
+  eq(parkedResumeArgs([], null, S), ["--resume", S], "모델을 모르면 넣지 않음");
+  eq(parkedResumeArgs([], "claude-opus-4-6[1m]", S), ["--resume", S], "셸에서 글롭이 되는 글자가 있으면 넣지 않음");
+  const c = parkedCard();
+  eq([c.options.length, c.options[0].label, c.question.includes("ctrl+b")], [2, "탭으로 되돌리기", true], "카드: 되돌리기가 첫째, 까닭(ctrl+b)을 적음");
+}
 console.log(`전체 ${total}개 중 틀림 ${fail}개`);
 process.exit(fail ? 1 : 0);
