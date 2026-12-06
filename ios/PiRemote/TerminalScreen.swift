@@ -16,6 +16,7 @@ struct TerminalScreen: View {
     @AppStorage(Typo.scaleKey) private var textScale: Double = 1
     @State private var showUsage = false
     @State private var showMemory = false
+    @State private var showMacScreen = false
     @State private var renameTarget: TmuxWindow?   // 이름 바꿀 창
     @State private var renameText = ""
     @State private var closeTarget: TmuxWindow?    // 닫을 창(확인 대기)
@@ -117,6 +118,7 @@ struct TerminalScreen: View {
             }
         }) { ArtifactListSheet(refs: session.chat.artifacts) }
         .fullScreenCover(item: $artifacts.open) { ArtifactViewer(ref: $0) }
+        .fullScreenCover(isPresented: $showMacScreen) { MacScreenView(session: session) }
         .onAppear { ArtifactCenter.shared.request = { [weak session] in session?.requestArtifact($0, offset: $1) } }
         .saveSupport(host: "main")
         .onChange(of: scenePhase) { phase in
@@ -310,6 +312,14 @@ struct TerminalScreen: View {
                     }
                     Button(role: .destructive) { session.interrupt() } label: {
                         Label("실행 중지", systemImage: "stop.circle")
+                    }
+                    // 맥 화면: 맥 설정에서 켠 맥에 붙어 있을 때만
+                    if session.macScreenOn {
+                        Button { afterMenuCloses { showMacScreen = true } } label: {
+                            Label("맥 화면", systemImage: "display")
+                        }
+                        .accessibilityIdentifier("menuMacScreen")
+                        .disabled(session.status != .connected)
                     }
                 } label: {
                     Image(systemName: "ellipsis")

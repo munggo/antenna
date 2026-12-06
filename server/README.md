@@ -30,6 +30,8 @@ PI_TMUX_SESSION=antenna node bridge.mjs
 - `windows.mjs` — turning the tmux window list into the tab list the app shows
 - `tasks.mjs` — starting a task sent by the app's Shortcuts action in a new background tab
 - `battery.mjs` — the MacBook's battery and charger state
+- `screen.mjs` — Mac Screen (`/screen`, off unless `PI_REMOTE_SCREEN=1`): starts the screen helper while the app shows the Mac screen, relays frames on the app's acknowledgement and filters the app's input commands
+- `screen/antenna-screen.swift` — the screen helper, compiled on the Mac on first use: captures the main display as JPEG (ScreenCaptureKit) and posts clicks, drags, scrolls, text and shortcuts (CGEvent)
 - `deps.mjs` — guarding `node_modules`: if it is deleted (a disk cleanup did this once), the bridge reinstalls it from the lock file while it keeps running
 
 ## Modules

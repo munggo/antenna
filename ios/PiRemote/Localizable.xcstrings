@@ -1250,6 +1250,22 @@
         }
       }
     },
+    "권한 창 띄우기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Permission Prompt"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "권한 창 띄우기"
+          }
+        }
+      }
+    },
     "글" : {
       "localizations" : {
         "en" : {
@@ -1262,6 +1278,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "글"
+          }
+        }
+      }
+    },
+    "글 가리기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide Text"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "글 가리기"
+          }
+        }
+      }
+    },
+    "글 보이기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Text"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "글 보이기"
+          }
+        }
+      }
+    },
+    "글 입력" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type Text"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "글 입력"
           }
         }
       }
@@ -1406,6 +1470,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "끄기"
+          }
+        }
+      }
+    },
+    "끊김" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disconnected"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "끊김"
           }
         }
       }
@@ -1754,6 +1834,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "다시 시도"
+          }
+        }
+      }
+    },
+    "다시 연결" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconnect"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다시 연결"
           }
         }
       }
@@ -2346,6 +2442,22 @@
         }
       }
     },
+    "맥 설정(~/.config/pi-remote/env)에 PI_REMOTE_SCREEN=1 을 넣고 브리지를 다시 켜면 쓸 수 있어요." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add PI_REMOTE_SCREEN=1 to the Mac settings (~/.config/pi-remote/env) and restart the bridge to use it."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맥 설정(~/.config/pi-remote/env)에 PI_REMOTE_SCREEN=1 을 넣고 브리지를 다시 켜면 쓸 수 있어요."
+          }
+        }
+      }
+    },
     "맥 터미널 등 다른 곳에서 아직 열려 있다면 같은 대화를 두 곳에서 쓰게 돼요." : {
       "localizations" : {
         "en" : {
@@ -2374,6 +2486,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "맥 파일 첨부"
+          }
+        }
+      }
+    },
+    "맥 화면" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac Screen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맥 화면"
+          }
+        }
+      }
+    },
+    "맥 화면 도우미가 멈췄어요." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Mac screen helper stopped."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맥 화면 도우미가 멈췄어요."
+          }
+        }
+      }
+    },
+    "맥 화면을 기다리는 중이에요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for the Mac screen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맥 화면을 기다리는 중이에요"
+          }
+        }
+      }
+    },
+    "맥 화면을 찍지 못했어요." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't capture the Mac screen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맥 화면을 찍지 못했어요."
           }
         }
       }
@@ -2410,6 +2586,22 @@
         }
       }
     },
+    "맥 화면이 꺼져 있으면 깨워 보세요." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If the Mac's display is off, try waking it."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맥 화면이 꺼져 있으면 깨워 보세요."
+          }
+        }
+      }
+    },
     "맥과 짝짓는 중…" : {
       "localizations" : {
         "en" : {
@@ -2422,6 +2614,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "맥과 짝짓는 중…"
+          }
+        }
+      }
+    },
+    "맥에 권한 창 띄우기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Permission Prompt on Mac"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맥에 권한 창 띄우기"
           }
         }
       }
@@ -2442,6 +2650,22 @@
         }
       }
     },
+    "맥에 연결돼 있지 않아요." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not connected to the Mac."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맥에 연결돼 있지 않아요."
+          }
+        }
+      }
+    },
     "맥에 연결되면 목록을 불러와요" : {
       "localizations" : {
         "en" : {
@@ -2454,6 +2678,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "맥에 연결되면 목록을 불러와요"
+          }
+        }
+      }
+    },
+    "맥에 연결하는 중" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connecting to the Mac"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맥에 연결하는 중"
+          }
+        }
+      }
+    },
+    "맥에 입력" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type on Mac"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맥에 입력"
+          }
+        }
+      }
+    },
+    "맥에 입력할 글" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text to type on the Mac"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맥에 입력할 글"
           }
         }
       }
@@ -2618,6 +2890,54 @@
         }
       }
     },
+    "맥에서 화면 기록 권한을 켜야 해요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on Screen Recording on the Mac"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맥에서 화면 기록 권한을 켜야 해요"
+          }
+        }
+      }
+    },
+    "맥에서 화면 도우미를 준비하는 중이에요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing the screen helper on the Mac"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맥에서 화면 도우미를 준비하는 중이에요"
+          }
+        }
+      }
+    },
+    "맥에서 화면 도우미를 컴파일하지 못했어요. 맥에 Xcode 가 있어야 해요." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't compile the screen helper on the Mac. The Mac needs Xcode."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맥에서 화면 도우미를 컴파일하지 못했어요. 맥에 Xcode 가 있어야 해요."
+          }
+        }
+      }
+    },
     "맥의 AI 에게 일 시키기" : {
       "localizations" : {
         "en" : {
@@ -2678,6 +2998,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "맥의 pi·Claude Code를 어디서나 이어서"
+          }
+        }
+      }
+    },
+    "맥의 시스템 설정 › 개인정보 보호 및 보안 › 화면 및 시스템 오디오 기록에서 'Antenna 연결부'를 켜 주세요. 맥 앞에서 해야 해요." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On the Mac, turn on 'Antenna 연결부' in System Settings › Privacy & Security › Screen & System Audio Recording. This has to be done at the Mac."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맥의 시스템 설정 › 개인정보 보호 및 보안 › 화면 및 시스템 오디오 기록에서 'Antenna 연결부'를 켜 주세요. 맥 앞에서 해야 해요."
           }
         }
       }
@@ -3274,6 +3610,22 @@
         }
       }
     },
+    "보기만 가능(조작 권한 없음)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View only (no control permission)"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "보기만 가능(조작 권한 없음)"
+          }
+        }
+      }
+    },
     "보내기" : {
       "localizations" : {
         "en" : {
@@ -3542,6 +3894,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "비밀번호를 물을 때만 넣어 주세요"
+          }
+        }
+      }
+    },
+    "비밀번호처럼 가려서 입력" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type hidden, like a password"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "비밀번호처럼 가려서 입력"
           }
         }
       }
@@ -4646,6 +5014,22 @@
         }
       }
     },
+    "연결 안 됨" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not connected"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "연결 안 됨"
+          }
+        }
+      }
+    },
     "연결 정보를 저장했어요" : {
       "localizations" : {
         "en" : {
@@ -4758,6 +5142,22 @@
         }
       }
     },
+    "연결 토큰이 맞지 않아요. 앱을 다시 짝지어 주세요." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The connection token doesn't match. Pair the app again."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "연결 토큰이 맞지 않아요. 앱을 다시 짝지어 주세요."
+          }
+        }
+      }
+    },
     "연결됨" : {
       "localizations" : {
         "en" : {
@@ -4770,6 +5170,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "연결됨"
+          }
+        }
+      }
+    },
+    "연결이 끊겼어요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The connection was lost"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "연결이 끊겼어요"
+          }
+        }
+      }
+    },
+    "연결하는 중" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connecting"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "연결하는 중"
           }
         }
       }
@@ -4962,6 +5394,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "웹페이지"
+          }
+        }
+      }
+    },
+    "이 맥은 맥 화면이 꺼져 있어요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac Screen is off on this Mac"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 맥은 맥 화면이 꺼져 있어요"
           }
         }
       }
@@ -5662,6 +6110,22 @@
         }
       }
     },
+    "조작 권한(손쉬운 사용)이 없어 보기만 돼요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View only: no Accessibility permission"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "조작 권한(손쉬운 사용)이 없어 보기만 돼요"
+          }
+        }
+      }
+    },
     "종료" : {
       "localizations" : {
         "en" : {
@@ -5754,6 +6218,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "주간 한도 대비 %p"
+          }
+        }
+      }
+    },
+    "준비하는 중" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "준비하는 중"
           }
         }
       }
@@ -6094,6 +6574,22 @@
         }
       }
     },
+    "처음 한 번만 컴파일해요. 1분 안쪽이면 끝나요." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It's compiled only the first time and takes under a minute."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "처음 한 번만 컴파일해요. 1분 안쪽이면 끝나요."
+          }
+        }
+      }
+    },
     "최대" : {
       "localizations" : {
         "en" : {
@@ -6378,6 +6874,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "탭 목록, 다른 탭: "
+          }
+        }
+      }
+    },
+    "탭: 클릭 · 길게 눌러 끌기 · 두 손가락 탭: 오른쪽 클릭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap: click · Long-press: drag · Two-finger tap: right-click"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "탭: 클릭 · 길게 눌러 끌기 · 두 손가락 탭: 오른쪽 클릭"
           }
         }
       }
@@ -6934,6 +7446,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "화"
+          }
+        }
+      }
+    },
+    "화면 깨우기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wake Screen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "화면 깨우기"
           }
         }
       }

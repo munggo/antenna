@@ -29,6 +29,7 @@ Everything lives in one file, `~/.config/pi-remote/env` (mode 600), read by the 
 | `PI_REMOTE_NODE` | found by `install.sh` | The Node binary that runs the bridge. Background jobs do not have your shell's `PATH`, so the path is written down. |
 | `PI_REMOTE_HOSTS` | empty | IP addresses the phone uses outside your Wi-Fi, comma-separated, no spaces. Goes into the pairing QR. |
 | `PI_REMOTE_FCM_KEY` | none | Path to your own Firebase service account key (JSON) for Android app notifications ([Android notifications](#android-notifications)) |
+| `PI_REMOTE_SCREEN` | none (off) | `1` lets the phone view and control the Mac screen ([Mac screen](#mac-screen)) |
 | `PI_REMOTE_LANG` | your Mac's first language (`ko` if Korean, otherwise `en`) | Language of the Mac side's text on the phone: tool steps, cards, notices and notifications. `install.sh` writes it when it creates the file. After changing it, restart the bridge; Claude Code and pi tabs pick it up when they start next. The app's own screens follow the iPhone's language (Korean, or English for every other language). |
 
 After editing the file, restart the bridge. If the port or addresses changed, pair the phone again.
@@ -369,7 +370,29 @@ sh deploy/install-vpn-guard.sh --print   # show the script that would be install
 sudo sh deploy/install-vpn-guard.sh      # install it as a root background job
 ```
 
-The guard runs OpenVPN as root with your profile. Keep that file writable only by you; the installer refuses a profile other users can modify. To remove: `sudo launchctl bootout system/com.munggo.pi-remote-vpn-guard`, then delete `/usr/local/bin/pi-remote-vpn-guard.sh` and `/Library/LaunchDaemons/com.munggo.pi-remote-vpn-guard.plist`.
+The guard gives a freshly started OpenVPN two minutes to connect, and sends up to three pings, counting any reply as up, so it does not kill a connection that is still coming up on a slow network. The guard runs OpenVPN as root with your profile. Keep that file writable only by you; the installer refuses a profile other users can modify. To remove: `sudo launchctl bootout system/com.munggo.pi-remote-vpn-guard`, then delete `/usr/local/bin/pi-remote-vpn-guard.sh` and `/Library/LaunchDaemons/com.munggo.pi-remote-vpn-guard.plist`.
+
+### Mac screen
+
+View and control the Mac screen from the phone (app ⋯ › Mac Screen): click, drag, scroll, type text (any language) and send shortcuts. It is off by default.
+
+1. Add `PI_REMOTE_SCREEN=1` to `~/.config/pi-remote/env` and restart the bridge. The bridge compiles the screen helper (`server/screen/antenna-screen.swift`) on this Mac (needs Xcode, first time only).
+2. At the Mac, turn on `Antenna 연결부` in System Settings › Privacy & Security under **Screen & System Audio Recording** and **Accessibility**. If it is not in the list, tap 'Show Permission Prompt on Mac' in the app's Mac Screen to add it. Restart the bridge after granting.
+
+| Gesture | On the Mac |
+|---|---|
+| Tap · double tap · two-finger tap | Click · double-click · right-click |
+| One-finger drag | Scroll |
+| Long-press, then drag | Mouse drag (select text, move windows) |
+| Pinch · two-finger drag (while zoomed) | Zoom · pan |
+
+The keyboard button opens a field whose text is typed on the Mac. The eye button hides it like a password, and iPhone password AutoFill works there. The bottom row has special keys (esc, Tab, Return, Delete, arrows, ⌘Tab, ⌘Space and more).
+
+- The screen is captured only while Mac Screen is open in the app, and sent only when it changes. The Mac's menu bar shows the screen recording indicator meanwhile.
+- Typed text is never logged.
+- Typing the password on a locked Mac's lock screen may be blocked.
+- macOS occasionally asks again on the Mac screen whether to keep allowing screen recording. That prompt cannot be approved from the phone.
+- Only the main display (the MacBook screen) is shown.
 
 ### More pi extensions
 

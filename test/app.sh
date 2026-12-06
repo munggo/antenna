@@ -26,7 +26,9 @@
 #   AAF 답 글 고르기(꾹 눌러 고른 영역을 아래 문단까지 넓혀 복사하면 사이의 목록까지 복사되는지, 답 글을 눌러도 키보드가 내려가는지.
 #       대화는 test/fake-feed.mjs --image 가 줌) ·
 #   AAG 글자 크기(메뉴 › 글자 크기: '아주 작게'·'크게'로 답 제목 높이가 바뀌고, 다시 켜도 그대로, '기본'으로 원래 크기.
-#       대화는 test/fake-feed.mjs --image 가 줌)
+#       대화는 test/fake-feed.mjs --image 가 줌) ·
+#   AAH 맥 화면(메뉴 › 맥 화면: 장면이 보이고, 탭하면 그 위치로 클릭·특수 키·입력한 글이 맥 쪽에 가고, 닫으면 도우미가 끝남.
+#       가짜 도우미 test/fake-screen-helper.mjs 를 씀: 맥 화면을 찍거나 클릭하지 않음)
 # 쓰기: sh test/app.sh [시험 이름 일부…]   예) sh test/app.sh QQ     (sh test.sh --app 으로도 부름)
 # 하는 일: 시험용 tmux 세션과 시험 브리지(이 맥 안에서만 닿는 127.0.0.1)를 띄우고, 시뮬레이터를 켜서 시험한 뒤 모두 치운다.
 #          쓰는 tmux 세션(antenna)·쓰는 브리지·켜져 있는 다른 시뮬레이터는 건드리지 않는다.
@@ -106,7 +108,12 @@ printf "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1234567)\t94%%
 "$NODE" -e 'const fs = require("fs"); const now = Date.now(); const lim = (percent, model) => ({ kind: model ? "weekly_scoped" : "weekly_all", group: "weekly", percent, severity: "normal", resets_at: new Date(now + 5 * 86400e3).toISOString(), scope: model ? { model: { display_name: model } } : null });
 fs.writeFileSync(process.argv[1], JSON.stringify({ limits: [lim(43), lim(74, "Fable")] }));
 fs.writeFileSync(process.argv[2], JSON.stringify({ "anthropic-work": { "7d": { util: 0.06, reset: Math.floor(now / 1000) + 3 * 86400, at: now } } }));' "$W/usage.json" "$W/accounts.json"
-tmux new-session -d -s "$B" -c "$REPO/server" "env PI_REMOTE_ENV=$D/conf/env PI_REMOTE_TOKEN=$TOKEN HOST=127.0.0.1 PORT=$PORT PI_TMUX_SESSION=$S PI_REMOTE_SESSION_DIR=$D/sessions PI_REMOTE_PUSH_FILE=$D/push.json PI_REMOTE_PUSH_DRYRUN=1 PI_REMOTE_FAKE_LOCKED_FILE=$D/locked PI_REMOTE_FAKE_BATTERY_FILE=$W/battery PI_REMOTE_BATTERY_SEC=1 PI_REMOTE_TABS_FILE=$D/tabs.json PI_REMOTE_USAGE_DIR=$D/usage PI_REMOTE_FAKE_USAGE_FILE=$W/usage.json PI_ACCOUNTS_CACHE=$W/accounts.json PI_REMOTE_CRASH_LOG=$D/crash.log PI_BG_CLAUDE_CMD=true PI_BG_PI_CMD=true PI_NEW_TAB_PREFIX='echo started:' $NODE bridge.mjs > $D/bridge.log 2>&1"
+# AAH: 맥 화면은 진짜 도우미 대신 가짜 도우미(test/fake-screen-helper.mjs)를 띄운다: 정해 둔 그림을 보내고 받은 명령을 $W/screen.log 에 적음
+sips -s format jpeg -z 520 800 "$REPO/ios/PiRemote/Assets.xcassets/AppIcon.appiconset/icon.png" --out "$W/screen.jpg" >/dev/null 2>&1
+: > "$W/screen.log"
+printf '#!/bin/sh\nexec "%s" "%s" "$@"\n' "$NODE" "$REPO/test/fake-screen-helper.mjs" > "$D/fake-screen.sh"
+chmod +x "$D/fake-screen.sh"
+tmux new-session -d -s "$B" -c "$REPO/server" "env PI_REMOTE_SCREEN=1 PI_REMOTE_SCREEN_HELPER=$D/fake-screen.sh FAKE_SCREEN_JPEG=$W/screen.jpg FAKE_SCREEN_LOG=$W/screen.log PI_REMOTE_ENV=$D/conf/env PI_REMOTE_TOKEN=$TOKEN HOST=127.0.0.1 PORT=$PORT PI_TMUX_SESSION=$S PI_REMOTE_SESSION_DIR=$D/sessions PI_REMOTE_PUSH_FILE=$D/push.json PI_REMOTE_PUSH_DRYRUN=1 PI_REMOTE_FAKE_LOCKED_FILE=$D/locked PI_REMOTE_FAKE_BATTERY_FILE=$W/battery PI_REMOTE_BATTERY_SEC=1 PI_REMOTE_TABS_FILE=$D/tabs.json PI_REMOTE_USAGE_DIR=$D/usage PI_REMOTE_FAKE_USAGE_FILE=$W/usage.json PI_ACCOUNTS_CACHE=$W/accounts.json PI_REMOTE_CRASH_LOG=$D/crash.log PI_BG_CLAUDE_CMD=true PI_BG_PI_CMD=true PI_NEW_TAB_PREFIX='echo started:' $NODE bridge.mjs > $D/bridge.log 2>&1"
 i=0
 while [ $i -lt 40 ] && ! nc -z 127.0.0.1 "$PORT" >/dev/null 2>&1; do sleep 0.5; i=$((i + 1)); done
 nc -z 127.0.0.1 "$PORT" >/dev/null 2>&1 || { echo "시험 브리지가 뜨지 않았어요:"; tail -5 "$D/bridge.log"; exit 1; }
@@ -215,7 +222,7 @@ xcrun simctl keychain "$SIM" reset
 echo $! > "$D/pb.pid"
 
 ONLY=""
-for t in testLL_TokenScreenQR testPP_PairLinkHosts testQQ_SecretInput testQQ_PasswordTab testRR_PairCode testSS_BackgroundDrawer testTT_PhotoPicker testUU_MacBattery testVV_UpdatesAndTildes testWW_ShortcutTask testXX_ClaudeContext testYY_FoldLongMessages testZZ_NewTabTool testAAA_UsageRings testAAB_WorkingDotsStay testAAC_AccountChip testAAD_MacImagePath testAAE_TabCache testAAF_SelectAcrossParagraphs testAAG_TextSize testB_RemoveAttachment; do
+for t in testLL_TokenScreenQR testPP_PairLinkHosts testQQ_SecretInput testQQ_PasswordTab testRR_PairCode testSS_BackgroundDrawer testTT_PhotoPicker testUU_MacBattery testVV_UpdatesAndTildes testWW_ShortcutTask testXX_ClaudeContext testYY_FoldLongMessages testZZ_NewTabTool testAAA_UsageRings testAAB_WorkingDotsStay testAAC_AccountChip testAAD_MacImagePath testAAE_TabCache testAAF_SelectAcrossParagraphs testAAG_TextSize testAAH_MacScreen testB_RemoveAttachment; do
   if [ $# -eq 0 ]; then ONLY="$ONLY -only-testing:PiRemoteUITests/PiRemoteUITests/$t"; continue; fi
   for want in "$@"; do case "$t" in *"$want"*) ONLY="$ONLY -only-testing:PiRemoteUITests/PiRemoteUITests/$t" ;; esac; done
 done

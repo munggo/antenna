@@ -2900,6 +2900,74 @@ final class PiRemoteUITests: XCTestCase {
         XCTAssertEqual(title().frame.height, base, accuracy: 1.5, "기본으로 돌리면 원래 크기여야 함")
     }
 
+    /// AAH. 맥 화면(메뉴 › 맥 화면). 시험 브리지는 진짜 도우미 대신 가짜 도우미(test/fake-screen-helper.mjs)를 띄운다:
+    ///      정해 둔 그림을 보내고 받은 명령을 /tmp/ptest/screen.log 에 적음(맥 화면을 찍거나 클릭하지 않음)
+    ///      ① 맥 설정에서 켠 맥이라 메뉴에 보이고, 열면 장면이 보임  ② 가운데를 탭하면 가운데(0.5, 0.5)를 한 번 클릭
+    ///      ③ 특수 키(Return)  ④ 입력창에 쓴 글(한글 포함)이 그대로  ⑤ 닫으면 도우미가 끝남
+    func testAAH_MacScreen() throws {
+        let log = "/tmp/ptest/screen.log"
+        try? "".write(toFile: log, atomically: true, encoding: .utf8)
+        func waitLog(_ match: @escaping ([String: Any]) -> Bool) -> [String: Any]? {
+            let end = Date().addingTimeInterval(10)
+            while Date() < end {
+                let lines = ((try? String(contentsOfFile: log, encoding: .utf8)) ?? "").split(separator: "\n")
+                if let m = lines.compactMap({ (try? JSONSerialization.jsonObject(with: Data($0.utf8))) as? [String: Any] }).first(where: match) {
+                    return m
+                }
+                usleep(200_000)
+            }
+            return nil
+        }
+        relaunch(test: "")
+        // 탭 목록을 받아야(맥 화면 켜짐 표시) 메뉴에 보인다
+        var opened = false
+        for _ in 0..<10 {
+            el("moreMenu").tap()
+            let item = el("menuMacScreen")
+            if item.waitForExistence(timeout: 2), item.isEnabled {
+                item.tap()
+                opened = true
+                break
+            }
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()   // 메뉴 닫기
+            sleep(1)
+        }
+        XCTAssertTrue(opened, "맥 설정에서 켠 맥이면 메뉴에 '맥 화면'이 있어야 함")
+        let canvas = el("macScreenCanvas")
+        XCTAssertTrue(canvas.waitForExistence(timeout: 15), "맥 화면 장면이 보여야 함")
+        XCTAssertNotNil(waitLog { $0["t"] as? String == "start" }, "열면 맥 화면 도우미가 시작돼야 함")
+        shot("aah-screen")
+
+        // ② 가운데 탭 → 가운데를 한 번 클릭
+        canvas.tap()
+        let click = waitLog { $0["t"] as? String == "click" }
+        XCTAssertNotNil(click, "탭하면 클릭이 맥 쪽에 가야 함")
+        if let c = click {
+            XCTAssertEqual((c["x"] as? NSNumber)?.doubleValue ?? -1, 0.5, accuracy: 0.03, "클릭 위치 x")
+            XCTAssertEqual((c["y"] as? NSNumber)?.doubleValue ?? -1, 0.5, accuracy: 0.03, "클릭 위치 y")
+            XCTAssertEqual(c["button"] as? String, "left")
+            XCTAssertEqual((c["count"] as? NSNumber)?.intValue, 1)
+        }
+
+        // ③ 특수 키
+        el("macScreenKey-return").tap()
+        XCTAssertNotNil(waitLog { $0["t"] as? String == "key" && $0["key"] as? String == "return" }, "Return 키가 맥 쪽에 가야 함")
+
+        // ④ 글 입력
+        el("macScreenKeyboard").tap()
+        let field = el("macScreenText")
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "입력창이 보여야 함")
+        field.typeText("hello 세상")
+        el("macScreenSend").tap()
+        XCTAssertNotNil(waitLog { $0["t"] as? String == "text" && $0["s"] as? String == "hello 세상" }, "입력창에 쓴 글이 그대로 맥 쪽에 가야 함")
+        shot("aah-typing")
+
+        // ⑤ 닫으면 도우미가 끝남
+        el("macScreenClose").tap()
+        XCTAssertNotNil(waitLog { $0["t"] as? String == "end" }, "닫으면 맥 화면 도우미가 끝나야 함")
+        XCTAssertTrue(el("moreMenu").waitForExistence(timeout: 5), "닫으면 원래 화면으로 돌아와야 함")
+    }
+
     /// AAE. 탭마다 저장해 둔 대화(11-25 사용자 보고 '다른 탭 전환 시 가끔 느리다': 바꿀 때마다 긴 대화를 통째로 다시 받고 한꺼번에 다 그렸음).
     ///     가짜 피드 둘(cache1: 메시지 70개, cache2: 4개, test/fake-feed.mjs --tabcache):
     ///     ① 긴 대화는 최근 것만 그리고 맨 위에 '이전 대화 더 보기' → 누르면 맨 처음 질문까지

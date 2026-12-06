@@ -158,6 +158,8 @@ final class TerminalSession: NSObject, ObservableObject {
     @Published var showSessions = false
     /// 폰 알림: 맥에 알림 설정이 있는지, '작업이 끝났을 때도 알림' 켜짐 여부
     @Published var pushOnMac = false
+    /// 이 맥이 맥 화면(폰에서 맥 화면 보기·조작)을 켰는지(맥 설정 PI_REMOTE_SCREEN=1). 켠 맥에서만 메뉴에 보인다
+    @Published var macScreenOn = false
     @Published var pushDone = true
     /// 이보다 오래 걸린 작업이 끝났을 때만 알림(초, 맥 브리지 설정)
     @Published var pushDoneMinSec = 3600
@@ -255,6 +257,12 @@ final class TerminalSession: NSObject, ObservableObject {
 
     /// 연결 토큰 새로 바꾸기(브리지가 만들어 이 폰에만 보냄)
     func rotateToken() { sendControl(["type": "rotate-token"]) }
+
+    /// 맥 화면('/screen') 연결 요청: 지금 붙어 있는 맥 주소로, 같은 토큰·인증서 지문. 아직 안 붙었으면 nil
+    func screenRequest() -> (URLRequest, String)? {
+        guard let s = settings, let host = activeHost, let req = s.request(host: host, path: "/screen") else { return nil }
+        return (req, s.fingerprint)
+    }
 
     func connect(using settings: ConnectionSettings) {
         self.settings = settings
@@ -737,9 +745,11 @@ final class TerminalSession: NSObject, ObservableObject {
             }
             // 앱이 아는 이름만(브리지가 보낸 순서대로)
             let tools = (obj["newTabTools"] as? [String] ?? []).compactMap(TabTool.init(rawValue:))
+            let screenOn = obj["screen"] as? Bool ?? false
             DispatchQueue.main.async {
                 self.windows = wins
                 if self.newTabTools != tools { self.newTabTools = tools }
+                if self.macScreenOn != screenOn { self.macScreenOn = screenOn }
                 if self.macBattery != battery { self.macBattery = battery }
                 PushManager.shared.currentWindow = wins.first(where: \.active)?.index
                 self.chat.setWindow(wins.first(where: \.active)?.index)

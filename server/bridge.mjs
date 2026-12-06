@@ -36,6 +36,7 @@ import { createFeedReviver } from "./feed-revive.mjs";
 import { accountsState, claimsFromUsage, dailyUsage, MIXED_TEXT, mixedDirection, readUsageHistory, recordSharedClaims, recordUsage, recordWorkUsage, sharedLimits, usageHistoryForApp, workUsageForApp } from "./usage-history.mjs";
 import { loadPiAuth, PI_AUTH_FILE, USAGE_AUTH_FILE, usageToken } from "./usage-auth.mjs";
 import { acceptFolderTrust } from "./folder-trust.mjs";
+import { ensureHelper, handleScreen, screenEnabled } from "./screen.mjs";
 import { tr } from "../pi-extension/lib/lang.mjs";   // 폰에 보내는 글의 언어(PI_REMOTE_LANG)
 
 // launchd 로 실행되면 언어 설정이 없어 tmux 가 한글(창 이름 등)을 "_" 로 바꿔 출력한다 → UTF-8 지정.
@@ -55,6 +56,15 @@ const LEGACY_TOKEN = process.env.PI_REMOTE_TOKEN || "";
 const SESSION = process.env.PI_TMUX_SESSION || "antenna";
 const CONFIG_DIR = dirname(process.env.PI_REMOTE_ENV || `${process.env.HOME}/.config/pi-remote/env`);
 const devices = createDeviceStore(CONFIG_DIR);
+// 맥 화면(폰에서 맥 화면 보기·조작, screen.mjs): 맥 설정에서 켠 맥만. 도우미는 Antenna 연결부 옆에 컴파일해 둔다
+const SCREEN_ON = screenEnabled(process.env);
+const SCREEN_DIR = `${process.env.HOME}/Library/Application Support/Antenna`;
+const SCREEN_HELPER = process.env.PI_REMOTE_SCREEN_HELPER || "";   // 시험용: 진짜 도우미 대신 이것을 띄움(맥 화면을 찍거나 클릭하지 않게)
+if (SCREEN_ON && !SCREEN_HELPER) {
+  ensureHelper({ dir: SCREEN_DIR }).then(
+    () => console.log("[pi-remote] 맥 화면: 켜짐(도우미 준비됨)"),
+    (e) => console.warn(`[pi-remote] 맥 화면 도우미를 준비하지 못함: ${e.message}`));
+}
 
 /**
  * 이 연결이 누구인지: 기기 토큰이면 { device }, 예전 공유 토큰이면 { legacy: true }, 아니면 null.
@@ -970,6 +980,12 @@ wss.on("connection", (ws, req) => {
     ws.on("close", () => clearInterval(stillOk));
   }
 
+  // 맥 화면: 앱이 화면을 열어 둔 동안만. tmux 를 붙이지 않음
+  if (url.pathname === "/screen") {
+    handleScreen(ws, { enabled: SCREEN_ON, dir: SCREEN_DIR, helper: SCREEN_HELPER, log: (t) => console.log(`[pi-remote] ${t}: ${peer}${who.device ? ` 기기 ${who.device.id}` : ""}`) });
+    return;
+  }
+
   // 짧은 접속: 앱이 백그라운드로 깨어났을 때도 잠깐 붙어 요청 하나를 낸다. tmux 를 붙이지 않음
   // - 작업 표시(Live Activity) 토큰 등록  - 단축어로 시킨 일(새 백그라운드 탭에서 시작하고 답을 돌려줌. tasks.mjs)
   if (url.pathname === "/push") {
@@ -1121,7 +1137,7 @@ wss.on("connection", (ws, req) => {
     if (ws.readyState !== ws.OPEN) return;
     // 맥북 배터리는 이 메시지에 얹는다(새 종류의 메시지를 만들면 예전 앱이 그 글자를 터미널 화면에 그림). 값이 바뀌어도 다시 보냄
     // 새 탭에서 고를 수 있는 도구(newTabTools)도 같은 까닭으로 여기에 얹는다
-    const json = JSON.stringify({ type: "windows", windows: forApp(listWindows()), newTabTools: Object.keys(NEW_TAB_TOOLS), ...(battery ? { battery } : {}) });
+    const json = JSON.stringify({ type: "windows", windows: forApp(listWindows()), newTabTools: Object.keys(NEW_TAB_TOOLS), ...(battery ? { battery } : {}), ...(SCREEN_ON ? { screen: true } : {}) });
     if (json !== lastWindowsJson) {
       lastWindowsJson = json;
       ws.send(json);

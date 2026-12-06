@@ -29,6 +29,7 @@
 | `PI_REMOTE_NODE` | `install.sh` 가 찾음 | 브리지를 돌릴 node. 자동 실행에서는 셸의 `PATH` 가 없어 경로를 적어 둔다 |
 | `PI_REMOTE_HOSTS` | 없음 | 폰이 같은 Wi-Fi 밖에서 쓸 맥의 IP 주소. 쉼표로 여러 개, 빈칸 없이. 짝짓기 QR 에 들어간다 |
 | `PI_REMOTE_FCM_KEY` | 없음 | 안드로이드 앱 알림에 쓰는 내 Firebase 서비스 계정 키(JSON) 경로([안드로이드 알림](#안드로이드-알림)) |
+| `PI_REMOTE_SCREEN` | 없음(꺼짐) | `1` 이면 폰에서 맥 화면을 보고 조작할 수 있다([맥 화면](#맥-화면)) |
 | `PI_REMOTE_LANG` | 맥의 첫 언어(한국어면 `ko`, 아니면 `en`) | 폰에 보이는 맥 쪽 글(도구 단계 설명·카드·안내·알림)의 언어. `install.sh` 가 이 파일을 처음 만들 때 적는다. 바꾼 뒤에는 브리지를 다시 시작한다(Claude Code·pi 탭은 새로 켤 때부터). 앱 자체의 화면은 아이폰 언어를 따른다(한국어, 그 밖의 언어는 영어) |
 
 파일을 고친 뒤에는 브리지를 다시 시작한다. 포트·주소가 바뀌었으면 폰을 다시 짝짓는다.
@@ -369,7 +370,29 @@ sh deploy/install-vpn-guard.sh --print   # 설치될 스크립트를 미리 보�
 sudo sh deploy/install-vpn-guard.sh      # root 로 도는 자동 실행으로 설치
 ```
 
-지킴이는 내 설정 파일로 OpenVPN 을 root 권한으로 띄운다. 그 파일은 나만 고칠 수 있게 둔다(다른 사용자가 고칠 수 있는 파일이면 설치하지 않는다). 빼기: `sudo launchctl bootout system/com.munggo.pi-remote-vpn-guard` 를 한 뒤 `/usr/local/bin/pi-remote-vpn-guard.sh` 와 `/Library/LaunchDaemons/com.munggo.pi-remote-vpn-guard.plist` 를 지운다.
+지킴이는 새로 띄운 OpenVPN 이 붙을 때까지 2분은 기다려 주고, 핑은 세 번까지 보내 하나라도 답이 오면 정상으로 본다(느린 망에서 연결 중인 것을 끄지 않게). 지킴이는 내 설정 파일로 OpenVPN 을 root 권한으로 띄운다. 그 파일은 나만 고칠 수 있게 둔다(다른 사용자가 고칠 수 있는 파일이면 설치하지 않는다). 빼기: `sudo launchctl bootout system/com.munggo.pi-remote-vpn-guard` 를 한 뒤 `/usr/local/bin/pi-remote-vpn-guard.sh` 와 `/Library/LaunchDaemons/com.munggo.pi-remote-vpn-guard.plist` 를 지운다.
+
+### 맥 화면
+
+폰에서 맥 화면을 보고 조작한다(앱 ⋯ › 맥 화면). 클릭·끌기·스크롤·글 입력(한글 포함)·단축키를 쓸 수 있다. 기본은 꺼져 있다.
+
+1. `~/.config/pi-remote/env` 에 `PI_REMOTE_SCREEN=1` 을 더하고 브리지를 다시 시작한다. 브리지가 맥 화면 도우미(`server/screen/antenna-screen.swift`)를 이 맥에서 컴파일해 둔다(Xcode 필요, 처음 한 번).
+2. 맥 앞에서 시스템 설정 › 개인정보 보호 및 보안의 **화면 및 시스템 오디오 기록**과 **손쉬운 사용**에서 `Antenna 연결부` 를 켠다. 목록에 없으면 앱의 맥 화면에서 '맥에 권한 창 띄우기'를 누르면 올라온다. 권한을 켠 뒤에는 브리지를 다시 시작한다.
+
+| 손동작 | 맥에서 |
+|---|---|
+| 탭 · 두 번 탭 · 두 손가락 탭 | 클릭 · 더블 클릭 · 오른쪽 클릭 |
+| 한 손가락으로 끌기 | 스크롤 |
+| 길게 누른 뒤 끌기 | 마우스로 끌기(글자 고르기, 창 옮기기) |
+| 두 손가락 벌리기 · (확대한 채) 두 손가락 끌기 | 확대 · 화면 이동 |
+
+키보드 단추로 입력창을 열어 쓴 글을 맥에 보낸다. 눈 단추를 누르면 비밀번호처럼 가려지고, 아이폰 암호 자동 채우기도 쓸 수 있다. 맨 아래 줄은 특수 키(esc·Tab·Return·지우기·화살표·⌘Tab·⌘Space 등)다.
+
+- 앱에서 맥 화면을 열어 둔 동안만 화면을 찍고, 화면이 바뀔 때만 보낸다. 쓰는 동안 맥 메뉴 막대에 화면 기록 표시가 뜬다.
+- 입력한 글은 어디에도 기록하지 않는다.
+- 맥이 잠겨 있으면 잠금 화면에 비밀번호를 넣는 것은 막힐 수 있다.
+- macOS 가 화면 기록 권한을 가끔 다시 묻는 창을 맥 화면에 띄운다. 이 창은 폰에서 허용할 수 없다.
+- 주 화면(맥북 화면) 하나만 보인다.
 
 ### 그 밖의 pi 확장
 
