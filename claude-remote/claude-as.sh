@@ -10,9 +10,25 @@
 #      장기 토큰을 이 claude 에만 넘긴다. 값은 출력하지 않는다.
 # 어느 계정으로 켰는지 PI_CLAUDE_ACCOUNT 로 남긴다(토큰·설정 폴더만으로는 회사·추가 개인을 가릴 수 없어서. 연결부·상태 줄·아티팩트 훅이 봄)
 # 개인(personal)은 Claude Code 기본 로그인(메인 개인 계정)
+# 계정별 모델·생각 깊이(12-05): ${PI_ACCOUNT_ENV_DIR:-~/.config/pi-remote/account-env}/<계정> 파일에서 'ANTHROPIC_MODEL=…'·
+# 'CLAUDE_CODE_EFFORT_LEVEL=…' 두 가지 줄만 읽어 이 claude 에만 넘긴다(파일을 실행하지 않고 다른 줄은 무시. 생각 깊이는 low~max 만).
+# 예: personal 파일에 ANTHROPIC_MODEL=claude-fable-5-2, CLAUDE_CODE_EFFORT_LEVEL=max → 개인 계정은 Fable 5.2·생각 깊이 max 로 켜짐.
+# 실행 옵션(--model)이 아니라 환경 변수로 넘기는 까닭: 연결부가 계정을 바꿔 다시 켤 때 실행 옵션은 그대로 넘어가 앞 계정의 값이 따라간다
 # 작성: 서문교
 acct="${1:-}"
 [ "$#" -gt 0 ] && shift
+account_env() {
+  f="${PI_ACCOUNT_ENV_DIR:-$HOME/.config/pi-remote/account-env}/$1"
+  [ -f "$f" ] || return 0
+  while IFS= read -r line || [ -n "$line" ]; do
+    v="${line#*=}"
+    case "$line" in
+      ANTHROPIC_MODEL=?*) ANTHROPIC_MODEL="$v"; export ANTHROPIC_MODEL ;;
+      CLAUDE_CODE_EFFORT_LEVEL=low|CLAUDE_CODE_EFFORT_LEVEL=medium|CLAUDE_CODE_EFFORT_LEVEL=high|CLAUDE_CODE_EFFORT_LEVEL=xhigh|CLAUDE_CODE_EFFORT_LEVEL=max)
+        CLAUDE_CODE_EFFORT_LEVEL="$v"; export CLAUDE_CODE_EFFORT_LEVEL ;;
+    esac
+  done < "$f"
+}
 case "$acct" in
   work|personal2)
     if [ "$acct" = work ]; then
@@ -28,6 +44,7 @@ case "$acct" in
       unset CLAUDE_CODE_OAUTH_TOKEN
       CLAUDE_CONFIG_DIR="$dir"
       export CLAUDE_CONFIG_DIR PI_CLAUDE_ACCOUNT
+      account_env "$acct"
       exec claude "$@"
     fi
     # ② 장기 토큰
@@ -38,11 +55,13 @@ case "$acct" in
       exit 1
     fi
     export CLAUDE_CODE_OAUTH_TOKEN PI_CLAUDE_ACCOUNT
+    account_env "$acct"
     exec claude "$@"
     ;;
   personal)
     # 다른 계정 탭 안에서 불려도 메인 로그인으로 켜지게 그 계정의 토큰·표시·설정 폴더를 모두 뺀다
     unset CLAUDE_CODE_OAUTH_TOKEN PI_CLAUDE_ACCOUNT CLAUDE_CONFIG_DIR
+    account_env "$acct"
     exec claude "$@"
     ;;
   *)
