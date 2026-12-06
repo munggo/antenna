@@ -2,11 +2,11 @@
 // 도우미 컴파일(한 번만·소스가 바뀌면 다시·실패), 진짜 Swift 도우미와 끝까지(맥에 넣지 않는 --dry-run).
 // 맥 화면을 찍거나 클릭하지 않는다. 실행: node server/test/screen.test.mjs
 import { EventEmitter } from "node:events";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { attachScreen, createFrameReader, ensureHelper, forApp, handleScreen, HELPER_SOURCE, screenEnabled, toHelper } from "../screen.mjs";
+import { attachScreen, createFrameReader, ensureHelper, forApp, handleScreen, HELPER_SOURCE, openSettings, screenEnabled, toHelper } from "../screen.mjs";
 
 const T = mkdtempSync(join(tmpdir(), "antenna-screen-"));
 let total = 0, fail = 0;
@@ -57,7 +57,8 @@ ok(toHelper({ type: "text", text: "가".repeat(5000) })?.s.length === 4000 && to
 ok(toHelper({ type: "text", text: "😀".repeat(4001) })?.s === "😀".repeat(4000), "글자를 반으로 자르지 않음(이모지)");
 ok(JSON.stringify(toHelper({ type: "key", key: "Tab", mods: ["cmd", "fn", "shift"] })) === '{"t":"key","key":"tab","mods":["cmd","shift"]}', "키 이름은 소문자로, 모르는 보조 키는 뺌");
 ok(toHelper({ type: "key", key: "f13" }) === null && toHelper({ type: "key", key: "../x" }) === null, "모르는 키는 버림");
-ok(toHelper({ type: "wake" })?.t === "wake" && toHelper({ type: "request-perm" })?.t === "request-perm", "깨우기·권한 창");
+ok(toHelper({ type: "wake" })?.t === "wake", "깨우기");
+ok(toHelper({ type: "request-perm" }) === null, "권한 단추는 도우미에 넘기지 않음(권한 창은 띄우지 않고 브리지가 설정 창을 엶)");
 ok(toHelper({ type: "shell", cmd: "rm" }) === null && toHelper(null) === null, "모르는 명령은 버림");
 
 // ③ 도우미 출력 자르기: 조각나 와도, 한 번에 여러 개 와도
@@ -136,6 +137,38 @@ ws.close();
 await until(() => helpers() === 0);
 ok(helpers() === 0 && !logs.some((l) => l.includes("도우미가 끝남")), "앱이 닫으면 도우미를 끔(먼저 끝난 것으로 알리지 않음)");
 ok(logs.includes("맥 화면 시작") && logs.includes("맥 화면 끝"), "시작·끝만 기록");
+
+// ⑤-2 권한 단추: 빠진 권한의 설정 창을 열고 폴더 경로를 클립보드에(맥에 실제로 열지 않게 run 을 흉내)
+{
+  const calls = [];
+  const run = (cmd, args) => {
+    const c = new EventEmitter();
+    c.stdin = { on() {}, end: (t) => calls.push([cmd, "입력", t]) };
+    calls.push([cmd, ...args]);
+    return c;
+  };
+  const folder = openSettings("input", { exec: "/x/Application Support/Antenna/Antenna 연결부", run });
+  ok(folder === "/x/Application Support/Antenna/", "돌려주는 값은 권한을 받을 프로그램이 든 폴더");
+  ok(calls.some((c) => c[0] === "/usr/bin/open" && c[1].endsWith("Privacy_Accessibility")), "손쉬운 사용 설정 창을 엶");
+  ok(calls.some((c) => c[0] === "/usr/bin/pbcopy" && c[1] === "입력" && c[2] === folder), "폴더 경로를 클립보드에 넣음");
+  calls.length = 0;
+  openSettings("screen", { exec: "/a/b", run });
+  ok(calls.some((c) => c[0] === "/usr/bin/open" && c[1].endsWith("Privacy_ScreenCapture")), "화면 기록 설정 창을 엶");
+}
+for (const [perm, want] of [[{ screen: false, input: false }, "screen"], [{ screen: true, input: false }, "input"], [{ screen: false, input: true }, "screen"]]) {
+  const PH = join(T, `perm-${want}-${perm.screen}.cjs`);
+  writeFileSync(PH, `const b = Buffer.from(JSON.stringify(${JSON.stringify({ t: "perm", ...perm })})); const h = Buffer.alloc(5); h.writeUInt32BE(b.length + 1); h[4] = 1;
+process.stdout.write(Buffer.concat([h, b])); process.stdin.on("data", (d) => process.stdout.write("")); process.stdin.on("end", () => process.exit(0));`);
+  const asked = [];
+  ws = new FakeWs();
+  attachScreen(ws, { spawnHelper: () => spawn(NODE, [PH], { stdio: ["pipe", "pipe", "ignore"] }), settings: (pane) => { asked.push(pane); return "/f/"; } });
+  await until(() => ws.types().includes("screen-perm"));
+  ws.app({ type: "request-perm" });
+  await until(() => ws.types().includes("screen-settings"));
+  const m = ws.sent.find((x) => x.type === "screen-settings");
+  ok(asked.join() === want && m?.pane === want && m?.folder === "/f/", `권한(화면 ${perm.screen}·조작 ${perm.input})이면 ${want} 설정 창을 열고 앱에 알림`);
+  ws.close();
+}
 
 // ⑥ 두 번째부터는 컴파일하지 않음, 도우미가 먼저 끝나면 앱에 알리고 닫음
 ws = new FakeWs();

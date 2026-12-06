@@ -1250,22 +1250,6 @@
         }
       }
     },
-    "권한 창 띄우기" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show Permission Prompt"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "권한 창 띄우기"
-          }
-        }
-      }
-    },
     "글" : {
       "localizations" : {
         "en" : {
@@ -2458,6 +2442,22 @@
         }
       }
     },
+    "맥 앞에서 해야 해요. 단추를 누르면 맥에 설정 창이 열려요." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This has to be done at the Mac. The button opens the setting on the Mac."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맥 앞에서 해야 해요. 단추를 누르면 맥에 설정 창이 열려요."
+          }
+        }
+      }
+    },
     "맥 터미널 등 다른 곳에서 아직 열려 있다면 같은 대화를 두 곳에서 쓰게 돼요." : {
       "localizations" : {
         "en" : {
@@ -2618,22 +2618,6 @@
         }
       }
     },
-    "맥에 권한 창 띄우기" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show Permission Prompt on Mac"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "맥에 권한 창 띄우기"
-          }
-        }
-      }
-    },
     "맥에 닿지 못했어요. 같은 Wi-Fi 인지, VPN 이 켜져 있는지 확인해 주세요" : {
       "localizations" : {
         "en" : {
@@ -2646,6 +2630,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "맥에 닿지 못했어요. 같은 Wi-Fi 인지, VPN 이 켜져 있는지 확인해 주세요"
+          }
+        }
+      }
+    },
+    "맥에 설정 창 열기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Setting on Mac"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맥에 설정 창 열기"
+          }
+        }
+      }
+    },
+    "맥에 설정 창을 열고 폴더 경로를 복사해 두었어요. 목록에 'Antenna 연결부'가 있으면 골라서 − 로 지우고, + → Command+Shift+G → Command+V → Return → 'Antenna 연결부' → 열기. 켠 뒤 다시 연결해 주세요." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The setting is open on the Mac and the folder path is copied. If 'Antenna 연결부' is in the list, select it and remove it with −, then + → Command+Shift+G → Command+V → Return → 'Antenna 연결부' → Open. Then reconnect."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맥에 설정 창을 열고 폴더 경로를 복사해 두었어요. 목록에 'Antenna 연결부'가 있으면 골라서 − 로 지우고, + → Command+Shift+G → Command+V → Return → 'Antenna 연결부' → 열기. 켠 뒤 다시 연결해 주세요."
           }
         }
       }
@@ -2998,22 +3014,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "맥의 pi·Claude Code를 어디서나 이어서"
-          }
-        }
-      }
-    },
-    "맥의 시스템 설정 › 개인정보 보호 및 보안 › 화면 및 시스템 오디오 기록에서 'Antenna 연결부'를 켜 주세요. 맥 앞에서 해야 해요." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "On the Mac, turn on 'Antenna 연결부' in System Settings › Privacy & Security › Screen & System Audio Recording. This has to be done at the Mac."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "맥의 시스템 설정 › 개인정보 보호 및 보안 › 화면 및 시스템 오디오 기록에서 'Antenna 연결부'를 켜 주세요. 맥 앞에서 해야 해요."
           }
         }
       }
@@ -4454,6 +4454,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "설정 › Antenna › 카메라를 허용하거나,\n아이폰 카메라 앱으로 QR을 찍어도 돼요."
+          }
+        }
+      }
+    },
+    "설정 열기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Setting"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설정 열기"
           }
         }
       }

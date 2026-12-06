@@ -3,6 +3,9 @@
  * - 맥 설정(~/.config/pi-remote/env)에 PI_REMOTE_SCREEN=1 이 있는 맥에서만 동작한다(기본 꺼짐)
  * - 앱이 '/screen' 으로 따로 붙는다(터미널 연결과 같은 기기 토큰·암호화 연결). 붙어 있는 동안만 화면 도우미
  *   (screen/antenna-screen.swift)를 띄우고, 끊기면 끈다. 맥 권한(화면 기록·손쉬운 사용)은 브리지(Antenna 연결부)의 것을 따른다
+ * - 앱의 권한 단추(request-perm)는 macOS 권한 창을 띄우지 않고, 빠진 권한의 설정 창을 열고 'Antenna 연결부'가 든 폴더 경로를
+ *   클립보드에 넣는다(사용자가 설정의 + 로 넣음). 권한 창(CGRequestScreenCaptureAccess·AXIsProcessTrustedWithOptions)으로
+ *   목록에 올리면 macOS 가 이름의 한글을 풀어쓴 자모로 저장해, 스위치를 켜도 권한을 찾지 못한다(12-06 확인). + 로 넣으면 된다
  * - 장면은 앱이 앞 장면을 받았다고 알려 와야(ack) 다음 것을 보낸다: 느린 망에서도 밀리지 않고, 화면이 그대로면 보내지 않는다
  * - 앱이 보낸 명령은 여기서 걸러 도우미에 넘긴다. 입력한 글(비밀번호일 수 있음)은 어디에도 적지 않는다
  * - 도우미는 처음 쓸 때 이 맥에서 컴파일한다(Xcode 의 swiftc). 소스가 바뀌면 다시 컴파일한다
@@ -10,7 +13,7 @@
  * 앱 → 브리지(글): {type:"ack"} · {type:"click",x,y,button,count} · {type:"drag",phase,x,y} · {type:"scroll",x,y,dx,dy}
  *                  · {type:"text",text} · {type:"key",key,mods} · {type:"wake"} · {type:"request-perm"}   (x·y 는 0~1)
  * 브리지 → 앱: 바이너리 = JPEG 장면. 글 = {type:"screen-off"} · {type:"screen-building"} · {type:"screen-perm",screen,input}
- *              · {type:"screen-info",w,h,sw,sh} · {type:"screen-error",reason}
+ *              · {type:"screen-info",w,h,sw,sh} · {type:"screen-error",reason} · {type:"screen-settings",pane,folder}
  * 작성: 서문교
  */
 import { spawn } from "node:child_process";
@@ -69,8 +72,6 @@ export function toHelper(m) {
     }
     case "wake":
       return { t: "wake" };
-    case "request-perm":
-      return { t: "request-perm" };
     default:
       return null;
   }
@@ -92,6 +93,25 @@ export function createFrameReader(onMessage) {
       buf = buf.subarray(4 + n);
     }
   };
+}
+
+const PANES = {
+  screen: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ScreenCapture",
+  input: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility",
+};
+
+/**
+ * 맥에 권한 설정 창(pane: "screen" 화면 기록 | "input" 손쉬운 사용)을 열고, 권한을 받을 프로그램(브리지)이 든 폴더 경로를
+ * 클립보드에 넣는다(설정의 + → Command+Shift+G → Command+V). 돌려주는 값: 그 폴더 경로
+ */
+export function openSettings(pane, { exec = process.execPath, run = spawn } = {}) {
+  const folder = `${dirname(exec)}/`;
+  run("/usr/bin/open", [PANES[pane] ?? PANES.screen], { stdio: "ignore" }).on("error", () => {});
+  const copy = run("/usr/bin/pbcopy", [], { stdio: ["pipe", "ignore", "ignore"] });
+  copy.on("error", () => {});
+  copy.stdin?.on("error", () => {});
+  copy.stdin?.end(folder);
+  return folder;
 }
 
 /** 도우미가 알린 것(JSON) → 앱에 보낼 글. 앱이 몰라도 되는 것은 null */
@@ -153,9 +173,10 @@ export function ensureHelper({ dir, source = HELPER_SOURCE, compiler = ["xcrun",
 }
 
 /** 열린 /screen 연결에 도우미 하나를 붙인다. spawnHelper() → 자식 프로세스 */
-export function attachScreen(ws, { spawnHelper, log = () => {} }) {
+export function attachScreen(ws, { spawnHelper, log = () => {}, settings = openSettings }) {
   const child = spawnHelper();
   let closed = false;
+  let perm = null;   // 도우미가 마지막으로 알린 권한
   const sendJSON = (o) => {
     if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(o));
   };
@@ -171,6 +192,7 @@ export function attachScreen(ws, { spawnHelper, log = () => {} }) {
         return;
       }
       const m = forApp(o);
+      if (m?.type === "screen-perm") perm = m;
       if (m) sendJSON(m);
     }
   }));
@@ -194,6 +216,17 @@ export function attachScreen(ws, { spawnHelper, log = () => {} }) {
     } catch {
       return;
     }
+    if (m?.type === "request-perm") {
+      const pane = perm && perm.screen && !perm.input ? "input" : "screen";
+      try {
+        const folder = settings(pane);
+        log(`맥 화면: 권한 설정 창을 엶(${pane})`);
+        sendJSON({ type: "screen-settings", pane, folder });
+      } catch (e) {
+        log(`맥 화면: 설정 창을 열지 못함: ${e.message}`);
+      }
+      return;
+    }
     const cmd = toHelper(m);
     if (cmd && child.stdin.writable) child.stdin.write(`${JSON.stringify(cmd)}\n`);
   });
@@ -207,9 +240,10 @@ export function attachScreen(ws, { spawnHelper, log = () => {} }) {
 
 /**
  * /screen 연결 받기: 꺼져 있으면 알리고 닫음, 도우미를 준비해(처음이면 컴파일) 붙인다
- * opts: { enabled, dir, log, source?, compiler?, args?, helper? }  helper: 컴파일하지 않고 이 실행 파일을 씀(시험용)
+ * opts: { enabled, dir, log, source?, compiler?, args?, helper?, settings? }  helper: 컴파일하지 않고 이 실행 파일을 씀(시험용),
+ *       settings: 권한 단추를 눌렀을 때 부름(pane) → 폴더 경로(시험용, 기본 openSettings)
  */
-export async function handleScreen(ws, { enabled, dir, log = () => {}, source, compiler, args = [], helper = "" }) {
+export async function handleScreen(ws, { enabled, dir, log = () => {}, source, compiler, args = [], helper = "", settings }) {
   if (!enabled) {
     ws.send(JSON.stringify({ type: "screen-off" }));
     setTimeout(() => ws.close(1000, "off"), 300);
@@ -233,5 +267,5 @@ export async function handleScreen(ws, { enabled, dir, log = () => {}, source, c
   if (ws.readyState !== ws.OPEN) return;   // 준비하는 사이에 앱이 닫음
   log("맥 화면 시작");
   ws.on("close", () => log("맥 화면 끝"));
-  attachScreen(ws, { spawnHelper: () => spawn(bin, args, { stdio: ["pipe", "pipe", "ignore"] }), log });
+  attachScreen(ws, { spawnHelper: () => spawn(bin, args, { stdio: ["pipe", "pipe", "ignore"] }), log, ...(settings ? { settings } : {}) });
 }

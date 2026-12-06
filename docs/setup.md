@@ -377,7 +377,8 @@ The guard gives a freshly started OpenVPN two minutes to connect, and sends up t
 View and control the Mac screen from the phone (app ⋯ › Mac Screen): click, drag, scroll, type text (any language) and send shortcuts. It is off by default.
 
 1. Add `PI_REMOTE_SCREEN=1` to `~/.config/pi-remote/env` and restart the bridge. The bridge compiles the screen helper (`server/screen/antenna-screen.swift`) on this Mac (needs Xcode, first time only).
-2. At the Mac, turn on `Antenna 연결부` in System Settings › Privacy & Security under **Screen & System Audio Recording** and **Accessibility**. If it is not in the list, tap 'Show Permission Prompt on Mac' in the app's Mac Screen to add it. Restart the bridge after granting.
+2. At the Mac, turn on `Antenna 연결부` in System Settings › Privacy & Security under **Screen & System Audio Recording** and **Accessibility**. If it is not in the list, click + below the list, press Command+Shift+G, go to `~/Library/Application Support/Antenna/` and choose `Antenna 연결부`. 'Open Setting on Mac' in the app's Mac Screen opens that setting on the Mac and copies the folder path to the clipboard. Reconnect in the app after granting (restart the bridge if it still does not work).
+   - If the switch is on but it still does not work, remove `Antenna 연결부` from the list with − and add it again with +. An entry added through macOS's permission prompt stores the Korean letters of the name in a different byte form, so macOS cannot find it even when switched on (which is why Antenna does not show that prompt).
 
 | Gesture | On the Mac |
 |---|---|

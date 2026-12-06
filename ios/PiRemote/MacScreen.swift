@@ -16,6 +16,8 @@ final class MacScreenModel: NSObject, ObservableObject {
     @Published var canSee = true
     /// 맥이 손쉬운 사용(조작)을 허락했는지(없으면 보기만)
     @Published var canControl = true
+    /// 권한 단추를 눌러 맥에 연 설정 창("screen" 화면 기록 | "input" 손쉬운 사용). 열었으면 넣는 방법을 보여 준다
+    @Published var settingsPane: String?
     /// 맥 화면 크기(점). 스크롤 양을 맥 기준으로 바꿀 때 쓴다
     private(set) var screenSize = CGSize(width: 1512, height: 982)
 
@@ -28,6 +30,7 @@ final class MacScreenModel: NSObject, ObservableObject {
         generation += 1
         let gen = generation
         state = .connecting
+        settingsPane = nil
         let s = URLSession(configuration: .ephemeral,
                            delegate: fingerprint.isEmpty ? nil : PinnedDelegate(fingerprint: fingerprint),
                            delegateQueue: nil)
@@ -101,6 +104,8 @@ final class MacScreenModel: NSObject, ObservableObject {
             canSee = o["screen"] as? Bool ?? false
             canControl = o["input"] as? Bool ?? false
             if state == .connecting || state == .building { state = .live }
+        case "screen-settings":
+            settingsPane = o["pane"] as? String ?? "screen"
         case "screen-info":
             if let w = (o["sw"] as? NSNumber)?.doubleValue, let h = (o["sh"] as? NSNumber)?.doubleValue, w > 0, h > 0 {
                 screenSize = CGSize(width: w, height: h)
@@ -266,21 +271,33 @@ struct MacScreenView: View {
             notice(icon: "wifi.slash", title: String(localized: "연결이 끊겼어요"), detail: nil, action: (String(localized: "다시 연결"), connect))
         case .live:
             if !model.canSee {
-                notice(icon: "lock.display", title: String(localized: "맥에서 화면 기록 권한을 켜야 해요"),
-                       detail: String(localized: "맥의 시스템 설정 › 개인정보 보호 및 보안 › 화면 및 시스템 오디오 기록에서 'Antenna 연결부'를 켜 주세요. 맥 앞에서 해야 해요."),
-                       action: (String(localized: "맥에 권한 창 띄우기"), model.requestPermission))
+                if model.settingsPane == nil {
+                    notice(icon: "lock.display", title: String(localized: "맥에서 화면 기록 권한을 켜야 해요"),
+                           detail: String(localized: "맥 앞에서 해야 해요. 단추를 누르면 맥에 설정 창이 열려요."),
+                           action: (String(localized: "맥에 설정 창 열기"), model.requestPermission))
+                } else {
+                    notice(icon: "lock.display", title: String(localized: "맥에서 화면 기록 권한을 켜야 해요"),
+                           detail: String(localized: "맥에 설정 창을 열고 폴더 경로를 복사해 두었어요. 목록에 'Antenna 연결부'가 있으면 골라서 − 로 지우고, + → Command+Shift+G → Command+V → Return → 'Antenna 연결부' → 열기. 켠 뒤 다시 연결해 주세요."),
+                           action: (String(localized: "다시 연결"), connect))
+                }
             } else if model.image == nil {
                 notice(icon: "moon.zzz", title: String(localized: "맥 화면을 기다리는 중이에요"),
                        detail: String(localized: "맥 화면이 꺼져 있으면 깨워 보세요."), action: (String(localized: "화면 깨우기"), model.wake))
             } else if !model.canControl {
                 VStack {
                     HStack(spacing: 8) {
-                        Text("조작 권한(손쉬운 사용)이 없어 보기만 돼요").font(.system(size: 13))
-                        Button("권한 창 띄우기", action: model.requestPermission).font(.system(size: 13, weight: .semibold))
+                        if model.settingsPane == "input" {
+                            Text(String(localized: "맥에 설정 창을 열고 폴더 경로를 복사해 두었어요. 목록에 'Antenna 연결부'가 있으면 골라서 − 로 지우고, + → Command+Shift+G → Command+V → Return → 'Antenna 연결부' → 열기. 켠 뒤 다시 연결해 주세요.")).font(.system(size: 12))
+                            Button("다시 연결", action: connect).font(.system(size: 13, weight: .semibold))
+                        } else {
+                            Text("조작 권한(손쉬운 사용)이 없어 보기만 돼요").font(.system(size: 13))
+                            Button("설정 열기", action: model.requestPermission).font(.system(size: 13, weight: .semibold))
+                        }
                     }
                     .padding(.horizontal, 12).padding(.vertical, 8)
-                    .background(Capsule().fill(Color.black.opacity(0.75)))
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.black.opacity(0.75)))
                     .foregroundColor(.white)
+                    .padding(.horizontal, 12)
                     .padding(.top, 8)
                     Spacer()
                 }

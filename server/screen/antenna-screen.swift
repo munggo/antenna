@@ -10,7 +10,6 @@
 //   {"t":"text","s":"글"}                          글자 그대로(한글 포함). 줄바꿈은 Return
 //   {"t":"key","key":"return"|"tab"|…|"a"~"z","mods":["cmd","shift","option","control"]}
 //   {"t":"wake"}                                   꺼진 화면 깨우기
-//   {"t":"request-perm"}                           맥 화면에 권한 창을 띄우고 설정 목록에 올림
 // 출력(표준 출력): [길이 4바이트(빅엔디언, 종류 포함)][종류 1바이트][내용]. 종류 1 = JSON, 2 = JPEG
 //   {"t":"perm","screen":bool,"input":bool} · {"t":"info","w":그림 폭,"h":높이,"sw":화면 폭(점),"sh":높이(점)} · {"t":"error",...}
 // 옵션: --max-edge 1600 --fps 8 --quality 0.6
@@ -62,12 +61,9 @@ func emitJSON(_ obj: [String: Any]) {
 
 // MARK: - 권한
 
-func permissions(request: Bool) -> [String: Any] {
-    var screen = CGPreflightScreenCaptureAccess()
-    if !screen, request { screen = CGRequestScreenCaptureAccess() }
-    let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: request] as CFDictionary
-    let input = AXIsProcessTrustedWithOptions(opts)
-    return ["t": "perm", "screen": screen, "input": input]
+// 권한을 묻는 창은 띄우지 않는다: 그 창으로 목록에 오른 항목은 동작하지 않는다(screen.mjs 머리 주석). 설정 창 열기는 브리지가 한다
+func permissions() -> [String: Any] {
+    ["t": "perm", "screen": CGPreflightScreenCaptureAccess(), "input": AXIsProcessTrusted()]
 }
 
 // MARK: - 화면 찍기
@@ -82,8 +78,16 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
 
     func start() async {
         do {
-            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-            guard let display = content.displays.first(where: { $0.displayID == CGMainDisplayID() }) ?? content.displays.first else {
+            // 맥 화면이 꺼져(잠자기) 있으면 화면 목록이 비어 온다: 한 번 깨우고 6초까지 다시 찾는다
+            var found: SCDisplay?
+            for attempt in 0..<12 {
+                let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+                found = content.displays.first(where: { $0.displayID == CGMainDisplayID() }) ?? content.displays.first
+                if found != nil { break }
+                if attempt == 0 { wake() }
+                try await Task.sleep(nanoseconds: 500_000_000)
+            }
+            guard let display = found else {
                 emitJSON(["t": "error", "reason": "no-display"])
                 return
             }
@@ -291,8 +295,6 @@ func handle(_ m: [String: Any]) {
         press(k.lowercased(), mods: (m["mods"] as? [String]) ?? [])
     case "wake":
         wake()
-    case "request-perm":
-        emitJSON(permissions(request: true))
     default:
         break
     }
@@ -312,7 +314,7 @@ Thread {
     }
 }.start()
 
-let perm = permissions(request: false)
+let perm = permissions()
 emitJSON(perm)
 if !noCapture, perm["screen"] as? Bool == true {
     Task { await capture.start() }
