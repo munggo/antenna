@@ -37,10 +37,10 @@ let bridge = await startBridge();
 const log = () => readFileSync(LOG, "utf8");
 const sent = (kind, w) => log().includes(`알림(시험·안 보냄) ${kind} 탭 ${w}`);
 const held = (kind, w) => log().includes(`맥을 쓰는 중이라 알림 보류(${kind}, 탭 ${w})`);
-const send = async (kind, window) => {
+const send = async (kind, window, extra = {}) => {
   await new Promise((r) => {
     const c = createConnection(`${process.env.HOME}/.cache/pi-remote/notify-${S}.sock`, () => {
-      c.end(`${JSON.stringify({ kind, title: "t", body: "b", ...(window === undefined ? {} : { window }), durationSec: 99999 })}\n`);
+      c.end(`${JSON.stringify({ kind, title: "t", body: "b", ...(window === undefined ? {} : { window }), durationSec: 99999, ...extra })}\n`);
       r();
     });
     c.on("error", r);
@@ -80,6 +80,12 @@ ok(sent("question", 1), "8) 잠금 상태를 모르면 → 보냄(놓치지 않�
 writeFileSync(LOCKED, "0"); writeFileSync(IDLE, "x"); reset(); await send("question", 1);
 ok(sent("question", 1), "9) 입력 시간을 모르면 → 보냄");
 writeFileSync(IDLE, "5");
+
+// 맥 화면을 여는 알림(맥이 비밀번호를 물음, Claude 의 맥 화면 도구): 맥을 쓰는 중으로 보여도 바로 보냄
+reset(); await send("prompt", 2, { open: "screen-secret" });
+ok(sent("prompt", 2) && !held("prompt", 2), "9-2) 맥 화면 열기 알림 → 방금 만졌어도 바로 보냄");
+reset(); await send("prompt", 2, { open: "other" });
+ok(held("prompt", 2), "9-2) 모르는 열기 값은 여느 알림처럼 보류");
 
 // 탭 번호 없는 알림(앱의 알림 시험 등)은 항상 보냄
 reset(); await send("test");

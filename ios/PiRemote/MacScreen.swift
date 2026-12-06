@@ -156,6 +156,8 @@ final class MacScreenModel: NSObject, ObservableObject {
 
 struct MacScreenView: View {
     @ObservedObject var session: TerminalSession
+    /// 가려진 입력창을 연 채로 시작(맥이 비밀번호를 물어 온 알림으로 연 때): 키보드 위 '암호'에서 Face ID 로 고르면 됨
+    var startSecret = false
     @StateObject private var model = MacScreenModel()
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -189,7 +191,15 @@ struct MacScreenView: View {
         }
         .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
-        .onAppear(perform: connect)
+        .onAppear {
+            connect()
+            if startSecret {
+                typing = true
+                secure = true
+                // 화면이 다 뜬 뒤에 초점을 줘야 키보드가 올라온다
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { focused = true }
+            }
+        }
         .onDisappear { model.disconnect() }
         .onChange(of: scenePhase) { phase in
             if phase == .active, model.state == .closed { connect() }

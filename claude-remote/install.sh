@@ -41,9 +41,23 @@ argument-hint: <할 일>
 ---
 The /bgtab hook (pi-remote) did not run, so no background tab was opened. Tell the user in one short Korean sentence that the background tab could not be started, and do nothing else.
 MDEOF
+  # Claude 의 맥 화면 도구(스킬 mac-screen): 맥 화면 기능을 켠 맥(PI_REMOTE_SCREEN=1)에서만 넣는다.
+  # 저장소의 브리지 모듈(ws·기기 토큰)을 쓰므로 실행 파일에 저장소 경로를 박아 둔다
+  ENV_FILE="${PI_REMOTE_ENV:-$HOME/.config/pi-remote/env}"
+  if grep -qiE '^[[:space:]]*(export[[:space:]]+)?PI_REMOTE_SCREEN[[:space:]]*=[[:space:]]*["'"'"']?[[:space:]]*(1|true|on|yes)' "$ENV_FILE" 2>/dev/null; then
+    printf '#!/bin/sh\nexec "%s" "%s/mac-screen.mjs" "$@"\n' "$NODE" "$HERE" > "$DEST/mac-screen"
+    chmod +x "$DEST/mac-screen"
+    mkdir -p "$HOME/.claude/skills/mac-screen"
+    cp "$HERE/skills/mac-screen/SKILL.md" "$HOME/.claude/skills/mac-screen/SKILL.md"
+    echo "설치: 맥 화면 도구 $DEST/mac-screen, 스킬 ~/.claude/skills/mac-screen"
+  else
+    rm -f "$DEST/mac-screen" "$HOME/.claude/skills/mac-screen/SKILL.md"
+    rmdir "$HOME/.claude/skills/mac-screen" 2>/dev/null || true
+  fi
   echo "설치: $DEST/{claude-feed.mjs,pi-remote-hook.mjs,claude-account.mjs,artifact-relay.mjs,bg-launch.mjs,sudo-check.mjs,sudo-run.mjs,claude-as.sh,password-run.mjs,password-tab.sh,secret-clip.js,sudo-tab.sh,statusline.mjs}, ~/.claude/commands/bgtab.md"
 else
-  rm -f "$HOME/.claude/commands/bgtab.md"
+  rm -f "$HOME/.claude/commands/bgtab.md" "$DEST/mac-screen" "$HOME/.claude/skills/mac-screen/SKILL.md"
+  rmdir "$HOME/.claude/skills/mac-screen" 2>/dev/null || true
 fi
 cp "$SETTINGS" "$SETTINGS.bak-pi-remote" && chmod 600 "$SETTINGS.bak-pi-remote"
 

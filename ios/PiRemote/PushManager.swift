@@ -14,6 +14,8 @@ final class PushManager: NSObject, ObservableObject, UNUserNotificationCenterDel
     @Published private(set) var token: String?
     /// 알림을 눌러 열어야 할 tmux 창 번호
     @Published var pendingWindow: Int?
+    /// 알림을 눌러 맥 화면을 가려진 입력창과 함께 열어야 함(맥이 비밀번호를 물을 때 Claude 의 맥 화면 도구가 보냄)
+    @Published var pendingMacScreen = false
     /// 지금 화면에 보이는 tmux 창 번호(세션이 갱신)
     var currentWindow: Int?
 
@@ -68,8 +70,12 @@ final class PushManager: NSObject, ObservableObject, UNUserNotificationCenterDel
     /// 알림을 누름: 그 탭으로
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
-        if let window = response.notification.request.content.userInfo["window"] as? Int {
+        let info = response.notification.request.content.userInfo
+        if let window = info["window"] as? Int {
             DispatchQueue.main.async { self.pendingWindow = window }
+        }
+        if info["open"] as? String == "screen-secret" {
+            DispatchQueue.main.async { self.pendingMacScreen = true }
         }
         completionHandler()
     }

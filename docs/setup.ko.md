@@ -395,6 +395,8 @@ sudo sh deploy/install-vpn-guard.sh      # root 로 도는 자동 실행으로 �
 - macOS 가 화면 기록 권한을 가끔 다시 묻는 창을 맥 화면에 띄운다. 이 창은 폰에서 허용할 수 없다.
 - 주 화면(맥북 화면) 하나만 보인다.
 
+**Claude 가 직접 쓰기:** 맥 화면을 켠 뒤 `sh install.sh` 를 다시 돌리면 Claude Code 에 `mac-screen` 스킬이 들어간다. Claude 가 시스템 설정·앱 창·파일 창처럼 화면에서만 되는 일을 사용자에게 안내하는 대신 직접 보고 누른다(`~/.claude/pi-remote/mac-screen shot`·`do`·`notify`). 비밀번호·Touch ID·잠금 풀기는 하지 않고 폰에 알린 뒤 기다린다. 그 알림을 누르면 맥 화면이 가려진 입력창과 함께 바로 열려, 키보드 위 '암호'에서 Face ID 로 비밀번호를 골라 보내면 된다(Touch ID 창은 Claude 가 먼저 '암호 사용'을 누른다). 값은 폰에서 맥으로만 가고 Claude 는 보지 않는다. 이 도구는 처음 쓸 때 'Claude(맥 화면 도구)'라는 기기로 짝지어지고, `sh deploy/pair.sh` 의 기기 목록에서 끊을 수 있다.
+
 ### 그 밖의 pi 확장
 
 ```sh

@@ -395,6 +395,8 @@ The keyboard button opens a field whose text is typed on the Mac. The eye button
 - macOS occasionally asks again on the Mac screen whether to keep allowing screen recording. That prompt cannot be approved from the phone.
 - Only the main display (the MacBook screen) is shown.
 
+**Claude using it directly:** after turning on Mac Screen, run `sh install.sh` again and Claude Code gets the `mac-screen` skill. Instead of telling you where to click, Claude looks at the screen and does GUI-only work itself (System Settings, app windows, file dialogs) with `~/.claude/pi-remote/mac-screen shot`, `do` and `notify`. It never types passwords, uses Touch ID or unlocks the Mac; it notifies your phone and waits. Tapping that notification opens Mac Screen with a masked field ready: pick the password from Passwords above the keyboard with Face ID and send it (for a Touch ID prompt Claude first clicks "Use Password…"). The value goes from the phone to the Mac only; Claude never sees it. The tool pairs itself the first time as a device named 'Claude(맥 화면 도구)', which you can revoke from the device list of `sh deploy/pair.sh`.
+
 ### More pi extensions
 
 ```sh

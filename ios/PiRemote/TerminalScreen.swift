@@ -17,6 +17,8 @@ struct TerminalScreen: View {
     @State private var showUsage = false
     @State private var showMemory = false
     @State private var showMacScreen = false
+    /// 맥 화면을 가려진 입력창이 열린 채로 띄움(알림으로 연 때)
+    @State private var macScreenSecret = false
     @State private var renameTarget: TmuxWindow?   // 이름 바꿀 창
     @State private var renameText = ""
     @State private var closeTarget: TmuxWindow?    // 닫을 창(확인 대기)
@@ -118,7 +120,12 @@ struct TerminalScreen: View {
             }
         }) { ArtifactListSheet(refs: session.chat.artifacts) }
         .fullScreenCover(item: $artifacts.open) { ArtifactViewer(ref: $0) }
-        .fullScreenCover(isPresented: $showMacScreen) { MacScreenView(session: session) }
+        .fullScreenCover(isPresented: $showMacScreen, onDismiss: { macScreenSecret = false }) {
+            MacScreenView(session: session, startSecret: macScreenSecret)
+        }
+        // 맥이 비밀번호를 물어 온 알림을 누름: 연결되어 맥 화면이 켜진 것을 안 뒤 띄운다(앱을 새로 켠 때는 연결을 기다림)
+        .onReceive(PushManager.shared.$pendingMacScreen) { _ in openPendingMacScreen() }
+        .onChange(of: session.macScreenOn) { _ in openPendingMacScreen() }
         .onAppear { ArtifactCenter.shared.request = { [weak session] in session?.requestArtifact($0, offset: $1) } }
         .saveSupport(host: "main")
         .onChange(of: scenePhase) { phase in
@@ -138,6 +145,10 @@ struct TerminalScreen: View {
             if let action = ProcessInfo.processInfo.environment["PI_REMOTE_TEST"], action.hasPrefix("notif:"),
                let n = Int(action.dropFirst(6)) {
                 PushManager.shared.pendingWindow = n
+            }
+            // 맥이 비밀번호를 물어 온 알림을 누른 것처럼(PI_REMOTE_TEST=notif:screen)
+            if ProcessInfo.processInfo.environment["PI_REMOTE_TEST"] == "notif:screen" {
+                PushManager.shared.pendingMacScreen = true
             }
             // 시뮬레이터 시험용: 실행 환경변수로 사용량 화면 자동 열기
             // 시뮬레이터 시험용: 실행 환경변수로 화면 자동 열기(usage | rename | close)
@@ -202,6 +213,14 @@ struct TerminalScreen: View {
                 }
             }
             .animation(.easeOut(duration: 0.15), value: session.scrolledUp)
+    }
+
+    private func openPendingMacScreen() {
+        guard PushManager.shared.pendingMacScreen, session.macScreenOn else { return }
+        PushManager.shared.pendingMacScreen = false
+        guard !showMacScreen else { return }
+        macScreenSecret = true
+        showMacScreen = true
     }
 
     // MARK: - 상단바

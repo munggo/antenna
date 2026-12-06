@@ -253,8 +253,11 @@ export function setFcmSenderForTest(fn) {
 /**
  * 등록된 모든 기기에 알림.
  * kind: approval(승인) | prompt(확인 창) | choice(고르는 질문) | question(질문) | done(작업 끝) | error(멈춤) | test
+ * open: 누르면 앱이 열 화면. "screen-secret" = 맥 화면을 가려진 입력창과 함께(맥이 비밀번호를 물을 때, Claude 의 맥 화면 도구).
+ *       Apple 푸시로 바로 보낼 때만 담는다(알림 중계·안드로이드는 그 탭만 엶)
  */
-export async function notify({ title, subtitle, body, kind = "done", window, durationSec, background = false }) {
+export const OPEN_SCREENS = new Set(["screen-secret"]);
+export async function notify({ title, subtitle, body, kind = "done", window, durationSec, background = false, open }) {
   if (!shouldNotify(kind, durationSec, store.prefs, background === true)) return [];
   // 시험: Apple 로 보내지 않고 기록만(PI_REMOTE_PUSH_DRYRUN=1)
   if (process.env.PI_REMOTE_PUSH_DRYRUN === "1") {
@@ -273,6 +276,7 @@ export async function notify({ title, subtitle, body, kind = "done", window, dur
     },
     kind,
     window: Number.isInteger(window) ? window : null,
+    ...(OPEN_SCREENS.has(open) ? { open } : {}),
   };
   const results = [];
   for (const t of [...store.tokens]) {

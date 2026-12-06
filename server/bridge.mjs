@@ -752,6 +752,8 @@ function windowStatus(window) {
 
 /** 알림 보내기 전 확인: false 면 보류 */
 function gateNotify(m) {
+  // 맥 화면을 여는 알림(맥이 비밀번호를 물음)은 보류하지 않는다: Claude 의 맥 화면 도구가 누르면 맥을 쓰는 중으로 보여 사라지므로
+  if (m?.open === "screen-secret") return true;
   const window = Number.isInteger(m?.window) ? m.window : null;
   if (window === null || !macInUse()) return true;
   console.log(`[pi-remote] 맥을 쓰는 중이라 알림 보류(${m.kind}, 탭 ${window})`);

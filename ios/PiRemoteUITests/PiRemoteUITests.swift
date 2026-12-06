@@ -2966,6 +2966,20 @@ final class PiRemoteUITests: XCTestCase {
         el("macScreenClose").tap()
         XCTAssertNotNil(waitLog { $0["t"] as? String == "end" }, "닫으면 맥 화면 도우미가 끝나야 함")
         XCTAssertTrue(el("moreMenu").waitForExistence(timeout: 5), "닫으면 원래 화면으로 돌아와야 함")
+
+        // ⑥ 맥이 비밀번호를 물어 온 알림을 누름: 메뉴 없이 맥 화면이 열리고, 가려진 입력창에 초점(키보드)이 가 있어야 함
+        try? "".write(toFile: log, atomically: true, encoding: .utf8)
+        relaunch(test: "notif:screen")
+        XCTAssertTrue(el("macScreenCanvas").waitForExistence(timeout: 20), "알림을 누르면 맥 화면이 바로 열려야 함")
+        let secret = app.secureTextFields["macScreenText"]
+        XCTAssertTrue(secret.waitForExistence(timeout: 5), "가려진 입력창이 열려 있어야 함")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "입력창에 초점이 가 키보드가 올라와 있어야 함")
+        shot("aah-secret")
+        secret.typeText("pw-test")
+        el("macScreenSend").tap()
+        XCTAssertNotNil(waitLog { $0["t"] as? String == "text" && $0["s"] as? String == "pw-test" }, "가려진 입력창의 글도 맥 쪽에 가야 함")
+        el("macScreenClose").tap()
+        XCTAssertNotNil(waitLog { $0["t"] as? String == "end" }, "닫으면 맥 화면 도우미가 끝나야 함")
     }
 
     /// AAE. 탭마다 저장해 둔 대화(11-25 사용자 보고 '다른 탭 전환 시 가끔 느리다': 바꿀 때마다 긴 대화를 통째로 다시 받고 한꺼번에 다 그렸음).
