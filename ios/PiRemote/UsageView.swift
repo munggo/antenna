@@ -55,6 +55,15 @@ struct AccountUsage: Decodable, Equatable, Identifiable {
     }
 }
 
+// 사용량 창 위 단추 자리: 폰은 제목 줄 왼쪽(새로고침)·오른쪽(닫기), 맥은 주요 동작·닫기 자리(맥에는 제목 줄 왼쪽·오른쪽이 없음)
+#if os(iOS)
+private let usageRefreshPlacement = ToolbarItemPlacement.navigationBarLeading
+private let usageClosePlacement = ToolbarItemPlacement.navigationBarTrailing
+#else
+private let usageRefreshPlacement = ToolbarItemPlacement.primaryAction
+private let usageClosePlacement = ToolbarItemPlacement.cancellationAction
+#endif
+
 /// 사용량 화면(Claude 앱 사용량 화면처럼 막대로 표시). … 메뉴 → 사용량.
 struct UsageSheet: View {
     @ObservedObject var session: TerminalSession
@@ -100,16 +109,18 @@ struct UsageSheet: View {
             }
             .background(Theme.bg)
             .navigationTitle("사용량")
+            #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
+            #endif
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
+                ToolbarItem(placement: usageRefreshPlacement) {
                     Button { session.requestUsage(force: true) } label: {
                         Image(systemName: "arrow.clockwise")
                     }
                     .disabled(session.usageLoading)
                     .accessibilityIdentifier("usageRefresh")
                 }
-                ToolbarItem(placement: .navigationBarTrailing) {
+                ToolbarItem(placement: usageClosePlacement) {
                     Button("닫기") { dismiss() }
                 }
             }
@@ -304,6 +315,6 @@ struct UsageBar: View {
 /// 시트 바탕색(iOS 16.4 이상에서만 지정 가능)
 private struct SheetBackground: ViewModifier {
     func body(content: Content) -> some View {
-        if #available(iOS 16.4, *) { content.presentationBackground(Theme.bg) } else { content }
+        if #available(iOS 16.4, macOS 13.3, *) { content.presentationBackground(Theme.bg) } else { content }
     }
 }

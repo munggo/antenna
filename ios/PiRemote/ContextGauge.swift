@@ -89,6 +89,7 @@ struct ContextGauge: View {
     }
 }
 
+#if os(iOS) // 이 창은 아직 폰에서만 쓴다(단계 창의 닫기 단추·모양을 함께 씀)
 /// 게이지를 누르면 뜨는 사용량 창: 큰 원 · 사용 중 토큰 · 자동 압축 지점 · 지금 압축하기
 struct ContextSheet: View {
     @ObservedObject var meta: ChatMeta
@@ -176,3 +177,4 @@ struct ContextSheet: View {
         .font(.system(size: Typo.row))
     }
 }
+#endif

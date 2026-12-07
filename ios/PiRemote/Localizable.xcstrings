@@ -742,6 +742,22 @@
         }
       }
     },
+    "Antenna 맥 앱" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antenna for Mac"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antenna 맥 앱"
+          }
+        }
+      }
+    },
     "Antenna 연결 QR이 아니에요. 맥에서 sh deploy/pair.sh 로 띄운 QR을 찍어 주세요." : {
       "localizations" : {
         "en" : {
@@ -754,6 +770,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Antenna 연결 QR이 아니에요. 맥에서 sh deploy/pair.sh 로 띄운 QR을 찍어 주세요."
+          }
+        }
+      }
+    },
+    "Antenna 종료" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quit Antenna"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antenna 종료"
           }
         }
       }
@@ -2262,6 +2294,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "뒤에서 도는 작업이 없어요"
+          }
+        }
+      }
+    },
+    "로그인할 때 열기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open at Login"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "로그인할 때 열기"
           }
         }
       }
@@ -3866,6 +3914,38 @@
         }
       }
     },
+    "브리지가 이 앱을 받지 않아요. 브리지 기기 목록을 확인해 주세요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The bridge isn't accepting this app. Check the bridge's device list."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "브리지가 이 앱을 받지 않아요. 브리지 기기 목록을 확인해 주세요"
+          }
+        }
+      }
+    },
+    "브리지와 짝짓지 못했어요. 브리지가 켜져 있는지 확인해 주세요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't pair with the bridge. Make sure the bridge is running."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "브리지와 짝짓지 못했어요. 브리지가 켜져 있는지 확인해 주세요"
+          }
+        }
+      }
+    },
     "비밀번호를 물으면 여기에(가려서 보내요)" : {
       "localizations" : {
         "en" : {
@@ -5430,6 +5510,22 @@
         }
       }
     },
+    "이 맥의 브리지 인증서를 찾지 못했어요. 브리지를 설치했는지 확인해 주세요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't find this Mac's bridge certificate. Make sure the bridge is installed."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 맥의 브리지 인증서를 찾지 못했어요. 브리지를 설치했는지 확인해 주세요"
+          }
+        }
+      }
+    },
     "이 창에서 실행 중인 작업도 함께 종료돼요." : {
       "localizations" : {
         "en" : {
@@ -6538,6 +6634,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "창 닫기"
+          }
+        }
+      }
+    },
+    "창 열기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Window"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "창 열기"
           }
         }
       }

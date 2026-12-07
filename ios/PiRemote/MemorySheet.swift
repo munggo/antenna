@@ -67,7 +67,9 @@ struct MemorySheet: View {
                 }
             }
             .navigationTitle("메모리")
+            #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
+            #endif
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("닫기") { dismiss() } } }
         }
         .tint(Theme.accent)
@@ -101,7 +103,9 @@ struct MemoryEditor: View {
             .padding(.horizontal, 8)
             .accessibilityIdentifier("memoryEditor")
             .navigationTitle(file.label)
+            #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
+            #endif
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(saving ? "저장 중…" : "저장") {

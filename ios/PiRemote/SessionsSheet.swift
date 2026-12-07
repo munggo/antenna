@@ -54,6 +54,7 @@ struct PastSession: Decodable, Identifiable, Equatable {
     }
 }
 
+#if os(iOS) // 화면은 아직 폰에서만 쓴다(맥 앱은 위의 데이터만 함께 씀)
 /// 지난 대화 창. 고르면 이미 열린 탭이면 그 탭으로, 아니면 새 탭에서 이어간다(지금 대화는 그대로).
 struct SessionsSheet: View {
     @ObservedObject var session: TerminalSession
@@ -201,3 +202,4 @@ struct SessionsSheet: View {
             .background(Capsule().fill(Theme.surfaceHigh))
     }
 }
+#endif

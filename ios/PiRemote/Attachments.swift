@@ -1,6 +1,8 @@
 import CryptoKit
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#endif
 
 /// 입력창에 붙인 사진. 고르자마자 칸부터 보이고(받는 중), 줄인 뒤 맥에 미리 올리고, 보낼 때 글과 함께 pi 에 넣는다.
 struct Attachment: Identifiable, Equatable {
@@ -143,6 +145,7 @@ final class ThumbStore: ObservableObject {
     func isMissing(_ path: String) -> Bool { missing.contains(path) }
 }
 
+#if os(iOS) // 화면은 아직 폰에서만 쓴다(맥 앱은 위의 데이터만 함께 씀)
 /// 사진 한 장(말풍선·답변 속). 기기에 없으면 맥에서 받아와 표시.
 struct ThumbView: View {
     @EnvironmentObject private var thumbs: ThumbStore
@@ -202,3 +205,4 @@ struct ThumbRow: View {
         .fixedSize()
     }
 }
+#endif

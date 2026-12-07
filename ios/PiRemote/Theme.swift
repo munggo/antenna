@@ -1,6 +1,8 @@
 import SwiftUI
 import SwiftTerm
+#if canImport(UIKit)
 import UIKit
+#endif
 
 /// Claude 앱 분위기의 색상. 폰의 라이트/다크 설정을 자동으로 따른다.
 /// - 다크: 거의 검정에 가까운 회색 배경 + 밝은 글자

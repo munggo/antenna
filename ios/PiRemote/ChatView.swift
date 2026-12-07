@@ -1,6 +1,9 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#endif
 
+#if os(iOS) // 화면은 아직 폰에서만 쓴다(맥 앱은 아래의 채팅 항목 데이터만 함께 씀)
 /// pi 대화를 Claude 앱처럼 그리는 채팅 화면. 스크롤은 iOS 기본(손가락을 그대로 따라감 + 관성).
 /// - 내 메시지: 오른쪽 말풍선
 /// - 답변: 마크다운 본문
@@ -300,6 +303,7 @@ private struct BottomOffsetKey: PreferenceKey {
 }
 
 // MARK: - 화면에 그릴 항목
+#endif
 
 /// 단계 하나(도구 호출 또는 생각)
 struct ToolCallInfo: Equatable {
@@ -454,6 +458,7 @@ enum ChatItemBuilder {
 
 // MARK: - 항목별 모양
 
+#if os(iOS) // 화면은 아직 폰에서만 쓴다
 struct ChatItemView: View, Equatable {
     let item: ChatItem
 
@@ -876,3 +881,4 @@ struct PulsingDots: View {
         return 0.25 + 0.75 * up * up * (3 - 2 * up)
     }
 }
+#endif

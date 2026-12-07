@@ -1,6 +1,8 @@
 import Foundation
 import Combine
+#if canImport(UIKit)
 import UIKit
+#endif
 
 /// 짝짓기 링크(맥 'antenna-pair' 의 QR)에서 읽은 값
 struct PairLink: Equatable {
@@ -106,8 +108,14 @@ final class ConnectionSettings: ObservableObject {
         }
         let client = PairingClient()
         pairingClient = client
+        // 맥 기기 목록(deploy/pair.sh)에 보일 이름: 폰은 기기 이름, 맥 앱은 앱 이름
+        #if canImport(UIKit)
+        let deviceName = UIDevice.current.name
+        #else
+        let deviceName = String(localized: "Antenna 맥 앱")
+        #endif
         client.exchange(code: code, hosts: candidates, port: Int(link.port ?? port) ?? 8787, fingerprint: link.fingerprint ?? "",
-                        name: UIDevice.current.name) { [weak self] result in
+                        name: deviceName) { [weak self] result in
             guard let self else { return }
             self.pairing = false
             self.pairingClient = nil
@@ -178,6 +186,7 @@ final class ConnectionSettings: ObservableObject {
         #endif
         // 잠긴 폰에서 백그라운드로 깨어나 토큰을 못 읽었으면, 잠금이 풀릴 때(또는 앱을 열 때) 다시 읽음.
         // 예전에는 빈 토큰으로 남아 앱을 열면 토큰 입력 창이 떴음
+        #if canImport(UIKit)
         if saved == .locked {
             for name in [UIApplication.protectedDataDidBecomeAvailableNotification, UIApplication.didBecomeActiveNotification] {
                 unlockObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -185,6 +194,7 @@ final class ConnectionSettings: ObservableObject {
                 })
             }
         }
+        #endif
     }
 
     private func reloadTokenIfLocked() {

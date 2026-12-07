@@ -1,6 +1,8 @@
 import AVKit
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#endif
 import WebKit
 import QuickLook
 
@@ -86,6 +88,7 @@ final class ArtifactCenter: ObservableObject {
         watch(ref.path)
     }
 
+    #if os(iOS) // 저장·공유 단추용(폰 화면에서만 부름)
     /// 파일이 준비되면 then(없으면 받아 온 뒤). 못 받으면 안내
     func withFile(_ ref: ArtifactRef, _ then: @escaping (URL) -> Void) {
         if case .ready(let url) = files[ref.path], FileManager.default.fileExists(atPath: url.path) { then(url); return }
@@ -95,6 +98,7 @@ final class ArtifactCenter: ObservableObject {
         }
         load(ref)
     }
+    #endif
 
     func receive(path: String, name: String?, data: Data?, error: String?,
                  size: Int? = nil, offset: Int? = nil, done: Bool? = nil, mtime: Double? = nil) {
@@ -158,6 +162,7 @@ final class ArtifactCenter: ObservableObject {
     }
 }
 
+#if os(iOS) // 화면은 아직 폰에서만 쓴다(맥 앱은 위의 데이터만 함께 씀)
 /// 답 안의 아티팩트 카드(Claude 앱처럼): 누르면 전체 화면
 struct ArtifactCard: View {
     let ref: ArtifactRef
@@ -407,3 +412,4 @@ private struct QuickLookFilePreview: UIViewControllerRepresentable {
         func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem { url as NSURL }
     }
 }
+#endif

@@ -2,7 +2,9 @@ import Combine
 import Foundation
 import Network
 import SwiftTerm
+#if canImport(UIKit)
 import UIKit
+#endif
 
 /// tmux 창 하나. 상단 탭바에서 쓴다.
 struct TmuxWindow: Identifiable, Equatable {
@@ -86,7 +88,9 @@ struct BackgroundInfo: Equatable {
 /// 출력 전용 터미널: 탭해도 키보드가 뜨지 않도록 firstResponder 를 거부한다.
 /// (입력은 하단 입력바만 담당)
 final class OutputOnlyTerminalView: TerminalView {
+    #if os(iOS) // 맥 앱은 터미널에 바로 친다
     override var canBecomeFirstResponder: Bool { false }
+    #endif
 
     /// 채팅 화면 뒤에 숨어 있는 동안에는 커서를 깜빡이지 않게 한다(false).
     /// 깜빡임은 끝없이 도는 애니메이션이라 보이지 않는데도 계속 돌았다(화면 자동 시험이 동작마다 멈추던 원인).
@@ -176,6 +180,10 @@ final class TerminalSession: NSObject, ObservableObject {
     /// 채팅 화면용 대화 내용
     let chat = ChatStore()
 
+    /// 브리지가 이 기기 토큰을 받지 않을 때(인증 실패·끊긴 기기) 부를 곳. 맥 앱은 여기서 다시 짝짓는다.
+    /// 비어 있으면(폰) 지금처럼 다시 붙기만 한다
+    var onAuthRejected: (() -> Void)?
+
     /// 작업 중 여부: 대화 피드가 있으면 그걸(정확), 없으면 화면 읽기 값
     var isWorking: Bool { chatAvailable ? chatWorking : piWorking }
 
@@ -229,6 +237,7 @@ final class TerminalSession: NSObject, ObservableObject {
             }
         }
         // 알림: 기기 주소가 생기면 등록, 알림을 누르면 그 탭으로
+        #if os(iOS)
         PushManager.shared.$token
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.registerPush() }
@@ -237,6 +246,7 @@ final class TerminalSession: NSObject, ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.openPendingWindow() }
             .store(in: &pushSubs)
+        #endif
         chat.onStateChange = { [weak self] available, working in
             guard let self else { return }
             if self.chatAvailable != available { self.chatAvailable = available }
@@ -568,10 +578,12 @@ final class TerminalSession: NSObject, ObservableObject {
 
     /// 맥 브리지에 이 폰의 알림 주소 등록(연결될 때마다). pk: 알림 중계로 보낼 때 본문을 잠글 공개 키(PushCrypto)
     func registerPush() {
+        #if os(iOS)
         guard status == .connected, let t = PushManager.shared.token else { return }
         var msg: [String: Any] = ["type": "push-register", "token": t, "env": PushManager.env]
         if let pk = PushCrypto.publicKey() { msg["pk"] = pk }
         sendControl(msg)
+        #endif
     }
 
     /// 알림을 눌러 열었으면 그 탭으로
@@ -580,6 +592,7 @@ final class TerminalSession: NSObject, ObservableObject {
     private var pendingSince: Date?
     private var pendingSentAt: Date?
     private func openPendingWindow() {
+        #if os(iOS)
         guard let w = PushManager.shared.pendingWindow else {
             pendingSince = nil
             pendingSentAt = nil
@@ -597,12 +610,15 @@ final class TerminalSession: NSObject, ObservableObject {
             pendingSentAt = now
             selectWindow(w)
         }
+        #endif
     }
 
     private func finishPendingWindow() {
         pendingSince = nil
         pendingSentAt = nil
+        #if os(iOS)
         PushManager.shared.pendingWindow = nil
+        #endif
     }
 
     /// '작업이 끝났을 때도 알림' 켜기·끄기(질문·승인은 항상 알림)
@@ -617,7 +633,9 @@ final class TerminalSession: NSObject, ObservableObject {
     func answerApproval(_ id: String, _ approved: Bool) {
         sendControl(["type": "approval", "id": id, "approved": approved])
         chat.meta.approvals.removeAll { $0.id == id }
+        #if os(iOS)
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        #endif
     }
 
     /// 입력창 '@' 파일 찾기(맥 pi 입력창의 '@'와 같은 결과)
@@ -644,7 +662,9 @@ final class TerminalSession: NSObject, ObservableObject {
     func requestBgJobs() { sendControl(["type": "bg-jobs"]) }
     func killBgJob(_ id: String) {
         sendControl(["type": "bg-job-kill", "id": id])
+        #if os(iOS)
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        #endif
     }
 
     /// 아티팩트 내용 요청(등록된 파일만 맥이 보냄)
@@ -660,7 +680,9 @@ final class TerminalSession: NSObject, ObservableObject {
     func answerQuestion(_ id: String, answers: [String], other: String = "", cancel: Bool = false) {
         sendControl(["type": "question-answer", "id": id, "answers": answers, "other": other, "cancel": cancel])
         chat.meta.questions.removeAll { $0.id == id }
+        #if os(iOS)
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        #endif
     }
 
     /// 맥 pi 에서 확장 다시 불러오기(/reload). 작업 중이면 pi 가 거절하므로 쉬는 중에만 부른다
@@ -751,11 +773,15 @@ final class TerminalSession: NSObject, ObservableObject {
                 if self.newTabTools != tools { self.newTabTools = tools }
                 if self.macScreenOn != screenOn { self.macScreenOn = screenOn }
                 if self.macBattery != battery { self.macBattery = battery }
+                #if os(iOS)
                 PushManager.shared.currentWindow = wins.first(where: \.active)?.index
+                #endif
                 self.chat.setWindow(wins.first(where: \.active)?.index)
                 self.tabsUpdated(wins)
                 self.openPendingWindow()
+                #if os(iOS)
                 if UIApplication.shared.applicationState == .active { LiveActivities.reconcile(windows: wins) }
+                #endif
             }
             return true
         }
@@ -775,7 +801,9 @@ final class TerminalSession: NSObject, ObservableObject {
             // 브리지가 새 토큰을 만들어 줌 → 저장(키체인). 브리지가 다시 시작하면 새 토큰으로 다시 붙음
             DispatchQueue.main.async {
                 self.settings?.token = t
+                #if os(iOS)
                 SaveCenter.shared.say(String(localized: "연결 토큰을 새로 바꿨어요. 곧 다시 연결돼요"))
+                #endif
             }
             return true
         }
@@ -999,6 +1027,12 @@ extension TerminalSession: URLSessionWebSocketDelegate {
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         DispatchQueue.main.async {
+            // 토큰을 받지 않는 브리지: 맡을 곳이 있으면 다시 붙지 않고 넘긴다(같은 토큰으로 되풀이하면 브리지가 이 주소를 막음)
+            if let rejected = self.onAuthRejected, let ws = task as? URLSessionWebSocketTask, Self.isAuthRejection(ws) {
+                self.disconnect()
+                rejected()
+                return
+            }
             if task === self.active {
                 self.active = nil
                 self.activeHost = nil
@@ -1011,6 +1045,12 @@ extension TerminalSession: URLSessionWebSocketDelegate {
                 }
             }
         }
+    }
+
+    /// 브리지가 토큰을 받지 않아 닫았는지(server/bridge.mjs: 4001 unauthorized · 4003 revoked. 4003 은 tmux 가 끝났을 때도 써서 까닭 글로 가림)
+    private static func isAuthRejection(_ ws: URLSessionWebSocketTask) -> Bool {
+        let reason = ws.closeReason.flatMap { String(data: $0, encoding: .utf8) }
+        return ws.closeCode.rawValue == 4001 || (ws.closeCode.rawValue == 4003 && reason == "revoked")
     }
 }
 

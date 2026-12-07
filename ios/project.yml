@@ -162,6 +162,68 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_STYLE: Automatic
 
+  # 맥 앱(Antenna for Mac, 12-07 사용자 결정 '맥 앱 먼저'): iTerm2 대신 같은 맥의 브리지에 폰과 같은 길로 붙어
+  # tmux 탭 목록·터미널을 보여 준다. 연결·대화 코드는 폰 앱 파일을 함께 쓰고(아래 PiRemote/…), 맥 전용 화면은 Mac/ 에 둔다.
+  # 권한(화면 녹음 등)을 받을 앱이라 이름은 영어로 둔다(한글 이름은 권한 목록에서 풀어쓴 자모로 저장돼 동작하지 않음)
+  AntennaMac:
+    type: application
+    platform: macOS
+    deploymentTarget: "13.0"
+    scheme: {}
+    sources:
+      - Mac
+      - PiRemote/TerminalSession.swift
+      - PiRemote/ConnectionSettings.swift
+      - PiRemote/KeychainHelper.swift
+      - PiRemote/Pairing.swift
+      - PiRemote/ChatModels.swift
+      - PiRemote/ChatDelta.swift
+      - PiRemote/TabChats.swift
+      - PiRemote/Theme.swift
+      - PiRemote/Attachments.swift
+      - PiRemote/SessionsSheet.swift
+      - PiRemote/UsageView.swift
+      - PiRemote/UsageChart.swift
+      - PiRemote/ContextGauge.swift
+      - PiRemote/ApprovalCard.swift
+      - PiRemote/QuestionCard.swift
+      - PiRemote/TodoPanel.swift
+      - PiRemote/MemorySheet.swift
+      - PiRemote/FilePanel.swift
+      - PiRemote/SlashCommands.swift
+      - PiRemote/ChatView.swift
+      - PiRemote/ArtifactViews.swift
+      - PiRemote/MarkdownView.swift
+      - PiRemote/InlineMarkdown.swift
+      - PiRemote/Localizable.xcstrings
+      - PiRemote/Assets.xcassets
+    dependencies:
+      - package: SwiftTerm
+    info:
+      path: Mac/Info.plist
+      properties:
+        CFBundleName: Antenna
+        CFBundleDisplayName: Antenna
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations:
+          - ko
+          - en
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        LSApplicationCategoryType: public.app-category.developer-tools
+    settings:
+      base:
+        PRODUCT_NAME: Antenna
+        PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_PREFIX).piremote.mac
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_STYLE: Automatic
+        # 맥 전용 아이콘(Mac/Assets.xcassets): 폰 아이콘 그림을 맥 규격(둥근 사각형·그림자)에 넣은 것. 폰 아이콘 세트는 건드리지 않음
+        ASSETCATALOG_COMPILER_APPICON_NAME: MacAppIcon
+
   # UI 자동 시험(시뮬레이터에서 실제로 탭·스크롤해 동작 확인). 시험용 브리지(8799)가 떠 있어야 함.
   PiRemoteUITests:
     type: bundle.ui-testing

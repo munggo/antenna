@@ -1,5 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#endif
 
 /// pi 가 고르게 묻는 질문의 선택지
 struct QuestionOption: Codable, Equatable, Hashable {
@@ -35,6 +37,7 @@ struct QuestionSub: Codable, Equatable {
     let multiSelect: Bool?
 }
 
+#if os(iOS) // 화면은 아직 폰에서만 쓴다(맥 앱은 위의 데이터만 함께 씀)
 /// 여러 질문 카드: 한 번에 질문 하나(맥 번호 상자와 같은 흐름)
 /// - 하나 고르기: 누르면 바로 다음 질문, 마지막 질문이면 바로 보냄
 /// - 여러 개 고르기·'기타' 입력: 고른 뒤 [다음](키보드 리턴도)으로 넘김
@@ -510,3 +513,4 @@ private extension View {
         if #available(iOS 16.4, *) { scrollBounceBehavior(.basedOnSize) } else { self }
     }
 }
+#endif
