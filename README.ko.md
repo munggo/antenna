@@ -40,6 +40,7 @@
 - **맥북 배터리**: 화면 위 '연결됨' 옆에 맥북의 잔량이 보인다(충전기를 꽂으면 번개, 충전기 없이 20% 아래면 빨갛게). 알림을 설정했으면 그만큼 낮아졌을 때 폰에도 한 번 알린다. 배터리가 없는 맥에서는 보이지 않는다.
 - **단축어**: 단축어 앱의 동작 '맥의 AI 에게 일 시키기'가 앱을 열지 않고 맥의 새 백그라운드 탭에서 Claude Code 나 pi 에게 일을 시킨다. 단축어 자동화(시간, 어디에 도착함, 충전기를 꽂음, NFC 태그)에 걸어 두거나 Siri·Spotlight 에서 실행한다([단축어](./docs/setup.ko.md#단축어)).
 - **알림**: 에이전트가 나를 기다리거나 일을 마쳤을 때. 내 Apple 푸시 키가 필요하다([알림](./docs/setup.ko.md#알림)).
+- **맥 앱**: 맥에서 iTerm2 대신 쓰는 창. tmux 탭 목록(상태 점)과 터미널이 있고, 메뉴 막대에서도 탭을 고를 수 있다([맥 앱](./docs/setup.ko.md#맥-앱)).
 - 맥을 재부팅하면 브리지가 탭을 되살리고, 열려 있던 대화를 이어서 켠다.
 
 앱 화면은 폰 언어를 따른다(한국어, 그 밖의 언어는 영어. 안드로이드 앱도 같다). 폰에 보이는 맥 쪽 글(도구 단계 설명·카드·안내·알림)은 설정 파일의 `PI_REMOTE_LANG` 을 따르고, `install.sh` 가 맥의 언어로 정해 둔다([설정 값](./docs/setup.ko.md#설정-값)). 명령줄 안내 글과 코드 주석은 한국어다. 설명서는 영어와 한국어로 있다.
@@ -56,7 +57,7 @@
 - `server/` — 브리지. tmux 세션에 붙어 터미널 화면, 탭 목록, 대화, 카드를 WebSocket 하나로 주고받는다.
 - `claude-remote/` — Claude Code 탭 잇기: `~/.claude/settings.json` 에 거는 훅과, 탭마다 도는 작은 연결부.
 - `pi-extension/` — pi 탭 잇기: 대화 피드, 승인·질문 카드, 할 일 목록, 계획 모드 확장.
-- `ios/` — 앱(SwiftUI, [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm)). Xcode 프로젝트는 XcodeGen 으로 만든다.
+- `ios/` — 앱(SwiftUI, [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm))과 맥 앱(`ios/Mac/`). Xcode 프로젝트는 XcodeGen 으로 만든다.
 - `android/` — 안드로이드 앱(Kotlin·Jetpack Compose, 터미널 화면은 [xterm.js](https://github.com/xtermjs/xterm.js)). 아이폰 앱의 핵심을 옮긴 것이다.
 - `deploy/` — 설치 도우미, 짝짓기 QR, 점검 명령, 선택해서 쓰는 자동 실행.
 

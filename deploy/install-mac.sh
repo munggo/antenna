@@ -1,0 +1,37 @@
+#!/bin/sh
+# 맥 앱(Antenna for Mac) 빌드·설치: 응용 프로그램 폴더에 넣고 뒤에서 연다(쓰던 창을 가리지 않게).
+# 앱은 같은 맥의 브리지(~/.config/pi-remote)와 스스로 짝짓고(기기 목록에 'Antenna 맥 앱'으로 보임),
+# 처음 켤 때 로그인 항목에 넣는다(메뉴 막대 메뉴의 '로그인할 때 열기'로 끄고 켬).
+# 서명은 ios/Local.xcconfig 의 DEVELOPMENT_TEAM 과 이 맥 키체인의 Apple Development 인증서로 한다
+set -e
+conf() { grep -E "^[[:space:]]*$2[[:space:]]*=" "$1" 2>/dev/null | head -1 | cut -d= -f2- | tr -d ' "'; }
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+OUT=/tmp/antenna-mac-build
+DEST=/Applications/Antenna.app
+# 서명 팀은 앱뿐 아니라 함께 들어가는 SwiftTerm 리소스 묶음에도 넘긴다(그 대상은 Local.xcconfig 를 읽지 않음)
+TEAM="${DEVELOPMENT_TEAM:-$(conf "$REPO/ios/Local.xcconfig" DEVELOPMENT_TEAM)}"
+[ -n "$TEAM" ] || { echo "서명 팀을 몰라요: ios/Local.xcconfig 에 DEVELOPMENT_TEAM 을 넣어 주세요(ios/Local.xcconfig.example 참고)" >&2; exit 1; }
+# 다시 설치할 때는 설치돼 있는 앱과 같은 이름의 인증서로 서명한다. 개발 인증서 서명의 지정 요구 사항에는 인증서 이름이 들어가서,
+# 이름이 바뀌면 다른 앱으로 보여 키체인의 기기 토큰을 읽을 때 맥에 허용 창이 뜬다(폰만으로는 누를 수 없음)
+IDENT="Apple Development"
+if [ -d "$DEST" ]; then
+  CN=$(codesign -dvv "$DEST" 2>&1 | sed -n 's/^Authority=//p' | head -1)
+  if [ -n "$CN" ] && security find-identity -v -p codesigning | grep -qF "\"$CN\""; then
+    IDENT=$CN
+  else
+    echo "설치돼 있던 앱의 서명 인증서가 이 맥에 없어 새 인증서로 서명해요: 처음 켤 때 키체인 허용 창이 뜰 수 있어요" >&2
+  fi
+fi
+cd "$REPO/ios"
+xcodegen generate >/dev/null
+xcodebuild -project PiRemote.xcodeproj -scheme AntennaMac -configuration Release -destination 'platform=macOS' \
+  -derivedDataPath "$OUT" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$IDENT" DEVELOPMENT_TEAM="$TEAM" build 2>&1 \
+  | grep -E "error:|BUILD SUCCEEDED|BUILD FAILED" | sort -u
+APP="$OUT/Build/Products/Release/Antenna.app"
+[ -d "$APP" ] || { echo "빌드하지 못했어요" >&2; exit 1; }
+# 켜져 있으면 끄고 바꿔 넣는다
+if pkill -f "$DEST/Contents/MacOS/Antenna" 2>/dev/null; then sleep 1; fi
+rm -rf "$DEST"
+cp -R "$APP" "$DEST"
+open -g "$DEST"
+echo "설치했어요: $DEST (메뉴 막대의 Antenna 아이콘으로 탭을 열 수 있어요)"

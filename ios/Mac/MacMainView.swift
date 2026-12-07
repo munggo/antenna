@@ -25,10 +25,12 @@ struct MacMainView: View {
             }
         }
         .navigationTitle(session.windows.first(where: \.active)?.name ?? "Antenna")
-        // 브리지는 앱이 터미널을 보고 있다고 할 때만 tmux 창을 앱 크기로 맞춘다. 맥 앱은 창이 떠 있는 동안 늘 터미널을 본다.
-        // 창을 닫으면(앱은 메뉴 막대에 남음) 다른 기기(iTerm2·폰)의 크기로 돌아가게 알린다
-        .onAppear { session.setTerminalVisible(true) }
+        // 브리지는 앱이 터미널을 보고 있다고 할 때만 tmux 창을 앱 크기로 맞춘다. 맥 앱은 창이 떠 있고 앞에 있을 때만 본다고 알린다:
+        // 뒤에 있으면(iTerm2 등 다른 앱을 쓰는 중) 그쪽 화면 크기를 바꾸지 않게. 창을 닫아도(앱은 메뉴 막대에 남음) 안 보는 것으로
+        .onAppear { session.setTerminalVisible(NSApp.isActive) }
         .onDisappear { session.setTerminalVisible(false) }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in session.setTerminalVisible(true) }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in session.setTerminalVisible(false) }
     }
 
     /// 목록에서 고른 탭 = 지금 보는 tmux 창. 고르면 브리지에 그 창으로 바꿔 달라고 한다

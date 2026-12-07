@@ -2,7 +2,9 @@
 
 The iOS app (SwiftUI + [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm)). It connects to the bridge on the Mac over one WebSocket and shows each tmux tab as a chat or as the real terminal.
 
-What you need, signing and the install steps are in the [setup guide](../docs/setup.md#building-the-app) ([한국어](../docs/setup.ko.md#앱-빌드)). This file is for working on the app itself.
+The Mac app (`Mac/`, scheme `AntennaMac`) shares most of `PiRemote/` and shows the tab list and the terminal in a window and in the menu bar.
+
+What you need, signing and the install steps are in the [setup guide](../docs/setup.md#building-the-app) ([한국어](../docs/setup.ko.md#앱-빌드)); for the Mac app see [Mac app](../docs/setup.md#mac-app) ([한국어](../docs/setup.ko.md#맥-앱)). This file is for working on the app itself.
 
 ## Project
 
@@ -23,6 +25,13 @@ xcodebuild -project PiRemote.xcodeproj -scheme PiRemote \
   CODE_SIGNING_ALLOWED=NO build
 ```
 
+The Mac app, signed ad hoc. A Debug build has the bundle identifier `<prefix>.piremote.mac.debug`, so its settings and keychain item stay apart from the installed app's:
+
+```sh
+xcodebuild -project PiRemote.xcodeproj -scheme AntennaMac -destination 'platform=macOS' \
+  CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= build
+```
+
 ## Layout
 
 - `PiRemote/` — the app
@@ -33,6 +42,11 @@ xcodebuild -project PiRemote.xcodeproj -scheme PiRemote \
   - `ChatView.swift`, `ChatModels.swift`, `MarkdownView.swift`, `ApprovalCard.swift`, `QuestionCard.swift` — the chat view and its cards
   - `TabDrawer.swift`, `JobsSheet.swift`, `SessionsSheet.swift` — tabs, background tasks, past conversations
   - `UsageView.swift`, `PushManager.swift`, `LiveActivities.swift`, `Shortcuts.swift` — usage, notifications, Live Activities, the Shortcuts action
+- `Mac/` — the Mac app
+  - `AntennaMacApp.swift` — the entry point: one window and the menu bar
+  - `MacMainView.swift`, `MacMenuBar.swift` — the tab list and the terminal; the menu bar menu and open at login
+  - `MacLink.swift` — pairing by itself with the bridge on the same Mac
+  - `PlatformCompat.swift` — AppKit stand-ins for the UIKit names the shared files use
 - `PiRemoteWidgets/` — the Live Activity widget
 - `Shared/` — what the app and the widget share
 - `PiRemoteUITests/` — UI tests. `sh test.sh --app` in the repository root runs them in a simulator against a test bridge

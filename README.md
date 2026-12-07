@@ -40,6 +40,7 @@ Your agents keep running in tmux on the Mac. The iPhone app shows each tmux tab 
 - **MacBook battery**: the Mac's charge shows next to the connection status at the top (a bolt when plugged in, red when under 20% without a charger). With notifications set up, the phone is also told once when it gets that low. Nothing is shown for a Mac without a battery.
 - **Shortcuts**: a Shortcuts action, "Give the Mac's AI a task", starts Claude Code or pi on a task in a new background tab on the Mac without opening the app. Attach it to a Shortcuts automation (a time of day, arriving somewhere, plugging in the charger, an NFC tag) or run it from Siri or Spotlight (see [Shortcuts](./docs/setup.md#shortcuts)).
 - **Notifications** when an agent needs you or finishes, with your own Apple push key (see [Notifications](./docs/setup.md#notifications)).
+- **Mac app**: a window for the Mac in place of iTerm2, with the tmux tab list (status dots) and the terminal, plus the tab list in the menu bar (see [Mac app](./docs/setup.md#mac-app)).
 - After a reboot the bridge restores your tabs and resumes the conversations that were open.
 
 The app follows your phone's language: Korean, or English for every other language (the Android app too). The Mac side's text on the phone (tool steps, cards, notices, notifications) follows `PI_REMOTE_LANG` in the settings file, which `install.sh` sets from your Mac's language (see [Settings](./docs/setup.md#settings)). The command-line messages and the code comments are in Korean. The guides are in English and Korean.
@@ -56,7 +57,7 @@ The app follows your phone's language: Korean, or English for every other langua
 - `server/` — the bridge. Attaches to your tmux session and relays the terminal, tab list, chat feed and cards over one WebSocket.
 - `claude-remote/` — connects Claude Code tabs: hooks installed into `~/.claude/settings.json` plus a small feed process per tab.
 - `pi-extension/` — connects pi tabs: extensions for the chat feed, approval and question cards, to-do list, plan mode.
-- `ios/` — the app (SwiftUI, [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm)). The Xcode project is generated with XcodeGen.
+- `ios/` — the app (SwiftUI, [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm)) and the Mac app (`ios/Mac/`). The Xcode project is generated with XcodeGen.
 - `android/` — the Android app (Kotlin, Jetpack Compose; the terminal view uses [xterm.js](https://github.com/xtermjs/xterm.js)), a port of the iPhone app's core.
 - `deploy/` — install helpers, the pairing QR, the health check, optional background jobs.
 

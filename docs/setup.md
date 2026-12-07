@@ -9,6 +9,7 @@
 - [Building the app](#building-the-app)
 - [Notifications](#notifications)
 - [Android app](#android-app)
+- [Mac app](#mac-app)
 - [Usage](#usage)
 - [Shortcuts](#shortcuts)
 - [Optional features](#optional-features)
@@ -246,6 +247,27 @@ The bridge sends notifications straight to Google's push service (FCM) with a ke
 
 Notifications come at the same times as on the iPhone. Their text (title, tab name, body) goes through Google's push service, as iPhone notifications go through Apple's. While you're looking at the app, notifications for the tab on screen aren't shown, and tapping a notification opens its tab. When the app goes to the background it disconnects from the Mac after a minute (to save battery) and reconnects as soon as you open it again. If you force-stop the app in Settings, no notifications arrive until you open it again (an Android rule).
 
+## Mac app
+
+The Mac app (Antenna for Mac) is a window for using the Mac in place of a terminal app such as iTerm2. The tmux tab list with status dots is on the left, and the terminal of the chosen tab is on the right. The menu bar icon also opens the tab list; pick a tab and the window opens on it. A dot appears on the icon while a tab is waiting for your answer. There is no chat view yet.
+
+The app connects to the bridge on the same Mac the way the phone app does. The first time it starts, it pairs by itself without a QR code, so it shows up in the [paired devices](#paired-devices) list as "Antenna for Mac" ("Antenna 맥 앱" on a Mac set to Korean).
+
+You need macOS 13 or later, plus Xcode, XcodeGen and `ios/Local.xcconfig` (`DEVELOPMENT_TEAM`) as in [Building the app](#building-the-app). The app is signed with your team's Apple Development certificate in this Mac's keychain (Xcode creates it when you install the phone app).
+
+```sh
+sh deploy/install-mac.sh
+```
+
+This builds the app, puts it in `/Applications/Antenna.app` and opens it in the background so it does not cover the window you are using. Install new versions with the same command. A reinstall is signed with the same certificate as the installed app, so the Mac does not ask for permission when the app reads its saved connection from the keychain.
+
+- The first start adds it to the login items. Turn this off and on with "Open at Login" in the menu bar menu.
+- Closing the window leaves the app and its connection in the menu bar. To quit, choose "Quit Antenna" in the menu.
+- The tmux window is sized to the app only while the app is in front. When you switch to another app, it goes back to that terminal's size (iTerm2, for example).
+- Switching tabs also switches any other terminal attached to the same tmux session (as with the phone app).
+
+To remove it: turn off "Open at Login" in the menu bar menu, quit with "Quit Antenna", and delete `/Applications/Antenna.app`. If you keep using the bridge, find "Antenna for Mac" in `sh deploy/pair.sh --list` and disconnect it with `sh deploy/pair.sh --revoke <id>`.
+
 ## Usage
 
 The usage screen shows your Claude subscription limits. The bridge reads them with pi's login (`~/.pi/agent/auth.json`). When that login is about to expire the bridge refreshes it the same way pi does, so the lookup keeps working even if you have not used pi for a while. Per-model limits (e.g. Fable) are only available from this lookup; when there is one, the ring in the drawer becomes a double ring. Without pi's login the bridge falls back to the values recorded in `~/.cache/pi-remote/claude-accounts.json`, which the pi extension `claude-accounts` writes.
@@ -426,6 +448,8 @@ sh install.sh
 
 On the phone: build and install the app again (see [Building the app](#building-the-app)).
 
+The Mac app: run `sh deploy/install-mac.sh` again (see [Mac app](#mac-app)).
+
 Afterwards run `node deploy/doctor.mjs` to check.
 
 ## Troubleshooting
@@ -471,5 +495,6 @@ Also:
 - The pi extensions are plain files in `~/.pi/agent/extensions/`, so delete them yourself. `sh pi-extension/install.sh --list` shows their names. Run `/reload` in pi afterwards.
 - The tmux session stays. If you do not need it, close it with `tmux kill-session -t antenna` (whatever runs in it ends too).
 - If you installed any [optional features](#optional-features), remove them as each section says.
+- If you installed the Mac app, remove it as its section says ([Mac app](#mac-app)).
 - On the phone, delete the app. Once the settings folder on the Mac is gone, the token the phone was given no longer works.
 - Delete the repository folder last.
