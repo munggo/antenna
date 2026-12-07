@@ -1733,6 +1733,8 @@ export function runFeed(pane) {
   // 폰에서 고르면 그 키를 맥에서 누르고, '취소'는 카드만 닫는다(Esc 가 '초안 버리고 종료'처럼 되돌릴 수 없는 창도 있어서).
   // 취소로 닫은 창은 사라질 때까지 다시 띄우지 않는다. 알림은 창이 이어서 떠 있는 한 흐름(종료 안내 → 목록 → 검토처럼 바뀌기만 함)에
   // 처음 한 번만 보내고, 창이 사라졌다(두 번 연속 안 보임) 다시 뜨면 새로 보낸다
+  let pickerBusy = false;       // 연결부가 모델 고르기 창을 다루는 중(이 세션만 바꾸기): 그 창을 폰 카드로 띄우지 않음
+  let pendingSet = null;        // 그동안 들어온 앱 메뉴 요청({sock, want}, 겹쳐 오면 합침). 그 일이 끝나면 이어서 처리
   let dlgSeen = null;
   let dlgMiss = 0;
   let dlgDismissed = null;
@@ -1809,7 +1811,7 @@ export function runFeed(pane) {
   };
   setInterval(() => {
     if (switching) return;
-    const busy = approvals.size > 0 || questions.size > 0 || !!limitAsk || !!accountAsk || Date.now() - lastCardAt < 4000;
+    const busy = pickerBusy || approvals.size > 0 || questions.size > 0 || !!limitAsk || !!accountAsk || Date.now() - lastCardAt < 4000;
     const d = busy ? null : screenDialog(tmux("capture-pane", "-p", "-t", pane) ?? "");
     if (!d) {
       if (!busy) {
@@ -2394,18 +2396,25 @@ export function runFeed(pane) {
         const pm = t.match(/^\/mode (\S+)$/) ?? (t === "/plan on" ? [t, "plan"] : t === "/plan off" ? [t, "auto"] : null);
         if (pm) return void setMode(pm[1] === "ask" ? "manual" : pm[1], sock);   // 권한 모드는 Shift+Tab 으로
         if (t === "/new") t = "/clear";
+        // 앱의 생각 깊이·모델 메뉴('/thinking 수준'·'/model 이름'): 그 탭만 바꿈(setForSession). 모르는 값은 예전처럼 명령으로 넣음
         const th = t.match(/^\/thinking (\S+)$/);
-        if (th) { const lv = EFFORT[th[1]] ?? th[1]; t = `/effort ${lv}`; setThinkingChip(lv); }
+        if (th && EFFORT[th[1]]) return void setForSession(sock, { effort: EFFORT[th[1]] });
+        if (th) t = `/effort ${th[1]}`;
         const md = t.match(/^\/model (?:[^/\s]+\/)?(\S+)$/);
+        if (md && MODEL_CHOICES.some((c) => c.id === md[1])) return void setForSession(sock, { model: md[1] });
         if (md) t = `/model ${md[1]}`;
         paste(t);
         return;
       }
-      case "set-model": return void paste(`/model ${String(o.id ?? "")}`);
+      case "set-model": {
+        const id = String(o.id ?? "");
+        if (MODEL_CHOICES.some((c) => c.id === id)) return void setForSession(sock, { model: id });
+        return void paste(`/model ${id}`);
+      }
       case "set-thinking": {
-        const lv = EFFORT[String(o.level ?? "")] ?? String(o.level ?? "");
-        setThinkingChip(lv);
-        return void paste(`/effort ${lv}`);
+        const lv = EFFORT[String(o.level ?? "")];
+        if (lv) return void setForSession(sock, { effort: lv });
+        return void paste(`/effort ${String(o.level ?? "")}`);
       }
       case "compact":
         if (compactSince) return void write(sock, { t: "notice", text: tr("이미 대화를 압축하는 중이에요", "Already compacting the conversation") });
@@ -3554,35 +3563,85 @@ export function runFeed(pane) {
       broadcast({ t: "notice", text: tr(`이 세션만 ${choice.name}${effort ? `(생각 깊이 ${effort.name})` : ""} 로 바꿔 이어 해요. 한도가 풀린 뒤에도 그대로라 필요하면 다시 바꿔 주세요`, `Continuing with ${choice.name}${effort ? ` (thinking effort ${effort.name})` : ""} for this session only. It stays after the limit resets, so switch back if needed`) });
     })();
   };
-  /** 이 세션만 모델 바꾸기: '/model' 고르기 목록에서 그 모델 줄로 옮겨 's'(이 세션만).
-   *  '/model 이름' 으로 바로 치면 새 세션의 기본값(~/.claude/settings.json 의 model)까지 바뀐다(11-22 시험으로 확인, 문서 model-config).
-   *  캐시가 살아 있으면 '모델을 바꿀까요?' 확인 창이 뜨므로 1(예). 바뀌었으면 참 */
+  /** 이 세션만 모델·생각 깊이 바꾸기: '/model' 고르기 목록에서 그 모델 줄로 옮겨(name 이 비면 지금 모델 줄 그대로) 깊이를 ←/→ 로 맞추고
+   *  's'(이 세션만). '/model 이름'·'/effort 수준' 으로 바로 치면 새 세션의 기본값(~/.claude/settings.json)까지 바뀐다
+   *  (11-22·12-07 시험으로 확인, 문서 model-config). 앱의 모델·깊이 메뉴도 이 길로 그 탭만 바꾼다(사용자 12-07 '그 탭만 바꾸기').
+   *  목록을 연 바로 그때는 커서가 지금 모델 줄이고 깊이 줄은 지금 세션 깊이다(12-07 실제 Claude Code 로 확인, 작업 중에도 열리고 적용됨).
+   *  effort 가 비면 그 깊이를 새 모델 줄에서도 그대로 맞춘다. 캐시가 살아 있으면 '모델을 바꿀까요?' 확인 창이 뜨므로 1(예).
+   *  바뀌었으면 참. 거짓이면 고르기 창이 열린 채일 수 있다 */
   const switchModelForSession = async (name, effort = "") => {
-    paste("/model");
-    if (!(await waitFor(() => /s to use this session only/.test(screenNow()), 6000))) return false;
-    const row = new RegExp(`❯\\s*\\d+\\.\\s+${name}\\b`, "i");   // '❯ 4.  Sonnet 5.5' (기본 줄 설명의 'Opus' 와 헷갈리지 않게 번호 바로 뒤)
-    for (let i = 0; i < 12 && !row.test(screenNow()); i++) {
-      tmux("send-keys", "-t", pane, "Down");
-      await sleepMs(200);
-    }
-    if (!row.test(screenNow())) return false;
-    // 생각 깊이: 그 줄에서 ←/→ 로 맞춤(목록의 's' 가 모델과 깊이를 함께 이 세션에만 적용. '/effort 수준' 은 기본값으로 저장됨)
-    const want = EFFORT_CHOICES.findIndex((c) => c.id === effort);
-    for (let k = 0; want >= 0 && k < 8; k++) {
-      const cur = pickerEffort(screenNow());
-      if (cur < 0 || cur === want) break;   // 깊이 줄이 없는 모델이면 그대로
-      tmux("send-keys", "-t", pane, cur < want ? "Right" : "Left");
-      // 화면의 깊이가 바뀐 것을 본 뒤 다음 키: 정한 시간만 쉬고 읽으면 아직 안 바뀐 화면을 읽고 한 번 더 눌러 지나칠 수 있다(12-07).
-      // 끝이라 더 바뀌지 않으면 멈춤
-      if (!(await waitFor(() => pickerEffort(screenNow()) !== cur, 2000))) break;
-    }
-    tmux("send-keys", "-t", pane, "s");
-    await sleepMs(800);
-    if (/Switch model\?/.test(screenNow())) {
-      tmux("send-keys", "-t", pane, "1");
+    pickerBusy = true;
+    try {
+      paste("/model");
+      if (!(await waitFor(() => /s to use this session only/.test(screenNow()), 6000))) return false;
+      const keep = pickerEffort(screenNow());
+      if (name) {
+        const row = new RegExp(`❯\\s*\\d+\\.\\s+${name}\\b`, "i");   // '❯ 4.  Sonnet 5.5' (기본 줄 설명의 'Opus' 와 헷갈리지 않게 번호 바로 뒤)
+        for (let i = 0; i < 12 && !row.test(screenNow()); i++) {
+          tmux("send-keys", "-t", pane, "Down");
+          await sleepMs(200);
+        }
+        if (!row.test(screenNow())) return false;
+      }
+      // 생각 깊이: 그 줄에서 ←/→ 로 맞춤(목록의 's' 가 모델과 깊이를 함께 이 세션에만 적용)
+      const want = effort ? EFFORT_CHOICES.findIndex((c) => c.id === effort) : keep;
+      for (let k = 0; want >= 0 && k < 8; k++) {
+        const cur = pickerEffort(screenNow());
+        if (cur < 0 || cur === want) break;   // 깊이 줄이 없는 모델이면 그대로
+        tmux("send-keys", "-t", pane, cur < want ? "Right" : "Left");
+        // 화면의 깊이가 바뀐 것을 본 뒤 다음 키: 정한 시간만 쉬고 읽으면 아직 안 바뀐 화면을 읽고 한 번 더 눌러 지나칠 수 있다(12-07).
+        // 끝이라 더 바뀌지 않으면 멈춤
+        if (!(await waitFor(() => pickerEffort(screenNow()) !== cur, 2000))) break;
+      }
+      tmux("send-keys", "-t", pane, "s");
       await sleepMs(800);
+      if (/Switch model\?/.test(screenNow())) {
+        tmux("send-keys", "-t", pane, "1");
+        await sleepMs(800);
+      }
+      // 고르기·확인 창이 닫히고 결과 글이 보이면 됨(이름은 보지 않음: '기본' 줄은 결과 글의 이름이 다르고, 같은 글이 앞에 남아 있을 수 있어
+      // 창이 닫혔는지가 실제 증거)
+      return waitFor(() => {
+        const s = screenNow();
+        return !/s to use this session only|Switch model\?/.test(s) && /Set model to [^\n]*for this session only/i.test(s);
+      }, 5000);
+    } finally {
+      pickerBusy = false;
+      // 그사이 들어온 앱 메뉴 요청을 이어서(부른 쪽이 이번 결과를 먼저 처리하게 다음 차례에)
+      if (pendingSet) {
+        const p = pendingSet;
+        pendingSet = null;
+        setTimeout(() => setForSession(p.sock, p.want), 0);
+      }
     }
-    return waitFor(() => new RegExp(`Set model to ${name}[^\\n]*for this session only`, "i").test(screenNow()), 5000);
+  };
+  /** 앱의 모델·생각 깊이 메뉴: 그 탭(이 세션)만 바꾼다. 맥 입력창에 쓰던 글이 있거나(붙여 넣은 '/model' 이 그 글에 이어 보내짐)
+   *  확인·질문 창이 떠 있으면 바꾸지 않고 알린다. want.model 은 MODEL_CHOICES 의 id, want.effort 는 EFFORT_CHOICES 의 id.
+   *  고르기 창을 다루는 중(앞 요청·한도 카드)이면 그 일이 끝난 뒤 이어서 한다(깊이를 고르고 곧바로 모델을 골라도 둘 다 되게) */
+  const setForSession = (sock, want) => {
+    if (pickerBusy) {
+      pendingSet = { sock, want: { ...(pendingSet?.want ?? {}), ...want } };
+      return;
+    }
+    const { model = "", effort = "" } = want;
+    const notice = (ko, en) => write(sock, { t: "notice", text: tr(ko, en) });
+    const scr = screenNow();
+    if (dialogOpen(scr)) return void notice("맥 Claude Code 에 확인·질문 창이 떠 있어 바꾸지 않았어요. 카드에서 먼저 답해 주세요", "A prompt is open in Claude Code on the Mac, so nothing was changed. Answer the card first");
+    if (!inputEmpty(scr)) return void notice("맥 입력창에 쓰던 글이 있어 바꾸지 않았어요", "There's text in the Mac input box, so nothing was changed");
+    const name = model === "default" ? "Default" : (MODEL_CHOICES.find((c) => c.id === model)?.name ?? "");
+    const before = String(tmux("show-options", "-w", "-v", "-t", pane, "@ai_thinking") ?? "").trim();
+    if (effort) setThinkingChip(effort);   // 맥 화면에 반영되기 전에 칩부터
+    void (async () => {
+      if (await switchModelForSession(name, effort)) {
+        // 모델 칩: 대화 기록의 모델은 다음 답이 나와야 바뀌므로 결과 글('Set model to Sonnet 5.5 for this session only …')의 이름으로 먼저
+        const set = [...String(screenNow()).matchAll(/Set model to (.+?) for this session only/gi)].pop();
+        if (name && set) tmux("set-option", "-w", "-t", pane, "@ai_model", set[1]);
+        return void logHook(`앱 메뉴: 이 세션만 ${name || "지금 모델"}${effort ? ` · ${effort}` : ""} 로 바꿈`);
+      }
+      if (/s to use this session only/.test(screenNow())) tmux("send-keys", "-t", pane, "Escape");   // 열린 고르기 창만 닫음(작업 중의 Esc 는 작업을 멈춤)
+      if (effort && before) setThinkingChip(before);
+      notice("맥 Claude Code 에서 모델·생각 깊이를 바꾸지 못했어요", "Couldn't change the model or effort in Claude Code on the Mac");
+    })();
   };
 
   // ── 새 판으로 스스로 바꾸기 ──

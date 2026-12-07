@@ -103,9 +103,23 @@ tm("send-keys", "-t", `${S}:1`, "Escape");   // 거부
 await waitFor(() => ev.some((e) => e.t === "working" && e.value === false), 30000);
 ok(!existsSync(`${DIR}/perm.txt`), "거부했으니 파일은 안 생김");
 
-// 5) 생각 깊이(폰 메뉴) → /effort
+// 5) 생각 깊이·모델(폰 메뉴) → 그 탭(이 세션)만: 모델 고르기 창의 's'(사용자 12-07). '/effort'·'/model' 로 치면 새 세션 기본값까지 바뀜
+const lastSet = () => [...tm("capture-pane", "-p", "-t", `${S}:1`).matchAll(/Set model to [^\n]*/g)].pop()?.[0] ?? "";
 ws.send(JSON.stringify({ type: "pi-command", text: "/thinking high" }));
 ok(await waitFor(() => tm("show-options", "-w", "-v", "-t", `${S}:1`, "@ai_thinking") === "high" && status.thinking === "high", 10000), `생각 깊이 칩: ${status.thinking}`);
+ok(await waitFor(() => /^Set model to Haiku \S+ for this session only with high effort/.test(lastSet()), 10000), `생각 깊이는 이 세션만: ${lastSet()}`);
+ws.send(JSON.stringify({ type: "pi-command", text: "/model sonnet" }));
+ok(await waitFor(() => /^Set model to Sonnet \S+ for this session only/.test(lastSet()), 15000), `모델도 이 세션만: ${lastSet()}`);
+ok(await waitFor(() => /^Sonnet \d/.test(status.model ?? ""), 8000), `모델 칩이 바로 바뀜: ${status.model}`);
+// 깊이는 그대로인지(결과 글은 깊이를 바꿨을 때만 'with … effort' 를 붙임): 고르기 창을 열면 지금 세션 깊이가 보임. 보고 바로 닫음
+await sleep(500);
+tm("send-keys", "-t", `${S}:1`, "-l", "/model"); await sleep(300); tm("send-keys", "-t", `${S}:1`, "Enter");
+const effNow = await waitFor(() => (tm("capture-pane", "-p", "-t", `${S}:1`).match(/(\S+) effort\b.*to adjust/) ?? [])[1], 6000);
+tm("send-keys", "-t", `${S}:1`, "Escape");
+ok(/^high$/i.test(effNow ?? ""), `모델을 바꿔도 생각 깊이는 그대로: ${effNow}`);
+await waitFor(() => !/to adjust/.test(tm("capture-pane", "-p", "-t", `${S}:1`)), 3000);
+const local = `${DIR}/.claude/settings.local.json`;
+ok(!/effortLevel|"model"/.test(existsSync(local) ? readFileSync(local, "utf8") : ""), "새 세션 기본값으로 저장하지 않음(시험 폴더 설정)");
 
 // 6) 새 대화(/new → /clear)
 await sleep(2000); ev.length = 0;
