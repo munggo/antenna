@@ -314,12 +314,29 @@ final class ChatStore: ObservableObject {
     }
 
     /// 맥의 탭 목록에서 지금 탭이 바뀜(맥에서 바꿨거나 앱을 막 열었음) → 그 탭의 저장해 둔 대화로.
-    /// 앱에서 방금 고른 탭으로 아직 바뀌기 전(3초 안)의 목록은 따르지 않는다
+    /// 앱에서 방금 고른 탭으로 아직 바뀌기 전(3초 안)의 목록은 따르지 않는다. 다만 그 사이 맥에서 정말 다른 탭으로 옮긴 것이면
+    /// (맥 앱에서 고른 뒤 바로 iTerm2 에서 바꿈 등) 맥은 목록을 다시 보내지 않아 화면이 엇갈린 채 굳으므로,
+    /// 3초가 지나도 맥의 지금 탭이 그대로면 그때 따르고 그 탭의 대화를 다시 청한다(그 사이 온 대화는 저장만 했음)
     func followTab(key: String, name: String, working: Bool) {
         tabNames[key] = name
-        if let t = tapAt, Date().timeIntervalSince(t) < 3, tapKey != key { return }
+        if let t = tapAt, tapKey != key {
+            let left = 3 - Date().timeIntervalSince(t)
+            if left > 0 {
+                heldFollow = (key, name, working)
+                DispatchQueue.main.asyncAfter(deadline: .now() + left + 0.05) { [weak self] in
+                    guard let self, let h = self.heldFollow, h.key == key else { return }
+                    self.heldFollow = nil
+                    self.followTab(key: h.key, name: h.name, working: h.working)
+                    if self.currentKey == key { self.onResync?(key) }
+                }
+                return
+            }
+        }
+        heldFollow = nil
         if key != currentKey { showTab(key: key, name: name, working: working, byTap: false) }
     }
+    /// 앱에서 고른 지 3초 안이라 아직 따르지 않은 맥의 지금 탭(맥이 고른 탭으로 바뀐 목록이 오면 지움)
+    private var heldFollow: (key: String, name: String, working: Bool)?
 
     /// 지금 탭의 대화를 저장(다른 탭으로 갈 때·대화를 새로 받을 때·앱이 뒤로 갈 때)
     private func stash() {
