@@ -1,5 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#endif
 import PhotosUI
 
 /// 하단 작성창(Claude 앱 배치).
@@ -57,12 +59,12 @@ struct InputBar: View {
                         .id(a.id)
                 }
                 if let q = meta.questions.first, q.isMulti {
-                    MultiQuestionCard(item: q, compact: focused) { session.answerQuestions(q.id, items: $0) }
+                    MultiQuestionCard(item: q, compact: inputFocused) { session.answerQuestions(q.id, items: $0) }
                         .id(q.id)
                 } else if let q = meta.questions.first {
-                    QuestionCard(item: q, picked: $picked, compact: focused,
+                    QuestionCard(item: q, picked: $picked, compact: inputFocused,
                                  answer: { session.answerQuestion(q.id, answers: $0) },
-                                 other: { focused = true },
+                                 other: { focusInput() },
                                  cancel: { session.answerQuestion(q.id, answers: [], cancel: true) })
                 }
                 if meta.outdated { reloadBanner }
@@ -81,6 +83,25 @@ struct InputBar: View {
                         secretButtons(knowsStage: stage != "unknown")
                     }
                 } else {
+                    #if os(macOS)
+                    // 맥: ⏎ 보내기(한글을 조합하던 글자도 함께) · ⇧⏎ 줄바꿈 · ⌘V 로 사진 붙이기(Mac/MacComposerField.swift)
+                    MacComposerField(text: $text, focused: session.inputFocused,
+                                     onFocusChange: { session.inputFocused = $0 },
+                                     onSubmit: submitFromKeyboard,
+                                     onPasteImages: { MacAttach.add(datas: $0, to: session) },
+                                     onEscape: {
+                                         // Esc: 일하는 중이면 멈추기(Claude Code 화면의 Esc 와 같음)
+                                         guard session.isWorking else { return false }
+                                         session.interrupt()
+                                         return true
+                                     })
+                        .overlay(alignment: .topLeading) {
+                            if text.isEmpty { placeholder.font(.system(size: Typo.body)).allowsHitTesting(false) }
+                        }
+                        .padding(.horizontal, 6)
+                        .padding(.top, 4)
+                        .accessibilityIdentifier("composerInput")
+                    #else
                     TextField("", text: $text, prompt: placeholder, axis: .vertical)
                         .lineLimit(1...8)
                         .focused($focused)
@@ -90,6 +111,7 @@ struct InputBar: View {
                         .padding(.horizontal, 6)
                         .padding(.top, 4)
                         .accessibilityIdentifier("composerInput")
+                    #endif
 
                     HStack(spacing: 8) {
                         photoButton
@@ -119,7 +141,14 @@ struct InputBar: View {
         }
         .padding(.top, 6)
         .background(Theme.bg)
+        #if os(macOS)
+        // 맥: 칩(생각·모델·권한)을 폰과 같은 둥근 모양 그대로(맥 기본 메뉴 단추 모양 대신)
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        #else
         .onChange(of: focused) { session.inputFocused = $0 }
+        #endif
         // 원래 형식 그대로 받음: 기본값(.automatic)은 HEIC 를 JPEG 로 바꿔 줘서 받는 데 오래 걸렸다(11-15 시험: 2.7MB HEIC 가
         // 4MB JPEG 로 바뀌어 옴). 줄이는 쪽(ImageShrink)은 어떤 형식이든 읽음
         .confirmationDialog(accountAskTitle, isPresented: Binding(get: { accountAsk != nil }, set: { if !$0 { accountAsk = nil } }),
@@ -147,13 +176,15 @@ struct InputBar: View {
         #if DEBUG
         .onChange(of: text) { if $0.isEmpty { NSLog("[perf] 입력창 비워짐(화면 반영)") } }
         #endif
+        #if os(iOS)
         .onChange(of: session.inputFocused) { if focused != $0 { focused = $0 } }
+        #endif
         .onChange(of: meta.questions.first?.id) { _ in picked = [] }
         // 되감은 뒤: 그 메시지 글을 입력창에(고쳐서 다시 보내기)
         .onChange(of: meta.prefill) { v in
             guard let v else { return }
             text = v
-            focused = true
+            focusInput()
             meta.prefill = nil
         }
         .onChange(of: atQuery) { q in
@@ -170,10 +201,14 @@ struct InputBar: View {
         SecureField("", text: $secret, prompt: Text(session.status != .connected ? "연결 중…"
                                                     : session.isPasswordTab ? "눌러서 키보드 위 '암호'에서 고르기"
                                                     : "비밀번호를 물으면 여기에(가려서 보내요)").foregroundColor(Theme.muted))
+            #if os(iOS)
             // 로그인 비밀번호 받기 탭: 비밀번호 칸이라고 알려 키보드 위에 아이폰 '암호'(Face ID) 단추가 뜨게 한다
             .textContentType(session.isPasswordTab ? .password : nil)
+            #endif
             .focused($focused)
+            #if os(iOS)
             .textInputAutocapitalization(.never)
+            #endif
             .autocorrectionDisabled()
             .submitLabel(.send)
             .onSubmit(sendSecret)
@@ -343,6 +378,12 @@ struct InputBar: View {
             Button { startFileMention() } label: {
                 Label("맥 파일 첨부", systemImage: "doc.badge.plus")
             }
+            #if os(macOS)
+            // 맥: 사진 파일을 골라 붙임(창에 끌어다 놓거나 ⌘V 로 붙여도 됨)
+            Button { MacAttach.pickFiles(to: session) } label: {
+                Label("사진 파일 고르기", systemImage: "folder")
+            }
+            #endif
             Button { showPhotos = true } label: {
                 Label("사진 보관함", systemImage: "photo.on.rectangle")
             }
@@ -772,8 +813,38 @@ struct InputBar: View {
     private func startFileMention() {
         if !text.isEmpty, !(text.last?.isWhitespace ?? true) { text += " " }
         text += "@"
-        focused = true
+        focusInput()
     }
+
+    /// 입력창에 포커스(폰: 키보드를 올림. 맥: 글 넣는 칸이 session.inputFocused 를 따라 키 입력을 받음)
+    private func focusInput() {
+        #if os(macOS)
+        session.inputFocused = true
+        #else
+        focused = true
+        #endif
+    }
+
+    /// 입력창에 포커스가 있는지(질문 카드를 줄여 보일지)
+    private var inputFocused: Bool {
+        #if os(macOS)
+        session.inputFocused
+        #else
+        focused
+        #endif
+    }
+
+    #if os(macOS)
+    /// 맥 키보드의 ⏎: 파일(@) 제안이 떠 있으면 첫 파일을 넣고(보내지는 않음), 아니면 보내기.
+    /// 명령(/)은 친 그대로 실행한다(제안의 첫 명령을 대신 실행하면 '/c' 에서 '/compact' 가 돌 수 있음. 제안은 눌러서 고름)
+    private func submitFromKeyboard() {
+        if atQuery != nil, let f = meta.files.first {
+            pickFile(f)
+        } else {
+            send()
+        }
+    }
+    #endif
 
     private var slashQuery: String? {
         guard text.hasPrefix("/"), !text.contains(" "), !text.contains("\n") else { return nil }

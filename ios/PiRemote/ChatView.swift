@@ -3,8 +3,7 @@ import SwiftUI
 import UIKit
 #endif
 
-#if os(iOS) // 화면은 아직 폰에서만 쓴다(맥 앱은 아래의 채팅 항목 데이터만 함께 씀)
-/// pi 대화를 Claude 앱처럼 그리는 채팅 화면. 스크롤은 iOS 기본(손가락을 그대로 따라감 + 관성).
+/// pi 대화를 Claude 앱처럼 그리는 채팅 화면(폰·맥 앱이 함께 씀). 스크롤은 iOS 기본(손가락을 그대로 따라감 + 관성).
 /// - 내 메시지: 오른쪽 말풍선
 /// - 답변: 마크다운 본문
 /// - 도구 호출: "명령어 N개 실행함" 한 줄로 접고, 누르면 아래에서 단계 창(명령·출력·변경 내용)
@@ -77,6 +76,11 @@ struct ChatView: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
                     .padding(.bottom, 16)
+                    #if os(macOS)
+                    // 맥 창은 넓어서 본문을 읽기 좋은 폭으로 모아 가운데에(Claude 앱처럼)
+                    .frame(maxWidth: 760)
+                    .frame(maxWidth: .infinity)
+                    #endif
 
                     // 맨 아래 표식: 화면 안에 보이면 "맨 아래에 있음"
                     Color.clear
@@ -105,9 +109,15 @@ struct ChatView: View {
                 StepsSheet(request: r, store: store, session: session)
                     .environmentObject(thumbs)
             }
+            #if os(iOS)
             .fullScreenCover(item: $thumbs.viewing) { v in
                 ImageViewer(paths: store.imagePaths, start: v.id).environmentObject(thumbs)
             }
+            #else
+            .sheet(item: $thumbs.viewing) { v in
+                MacImageViewer(paths: store.imagePaths, start: v.id).environmentObject(thumbs)
+            }
+            #endif
             .background(
                 GeometryReader { g in
                     Color.clear.onAppear { viewportHeight = g.size.height }
@@ -125,9 +135,11 @@ struct ChatView: View {
                 userScrolling = interacting
                 if interacting { follow = false } else if atBottom { follow = true }
             })
+            #if os(iOS)
             .scrollDismissesKeyboard(.interactively)
             // 대화 영역을 탭하면 키보드와 입력창을 내린다(Claude 앱처럼)
             .simultaneousGesture(TapGesture().onEnded { dismissKeyboard() })
+            #endif
             .accessibilityIdentifier("chatScroll")
             .modifier(StartAtBottom())
             .onAppear {
@@ -236,10 +248,12 @@ struct ChatView: View {
         #endif
     }
 
+    #if os(iOS)
     private func dismissKeyboard() {
         session.inputFocused = false
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
+    #endif
 
     /// 높이가 나중에 확정되는 항목(코드 블록 등)이 있어 몇 번 나눠 맨 아래로 맞춘다.
     private func scrollToBottomSettled(_ proxy: ScrollViewProxy) {
@@ -273,9 +287,9 @@ struct ChatView: View {
 /// 처음 열 때 맨 아래(최신)에서 시작. 내용이 늘어날 때 읽던 위치를 밀지 않도록 처음 위치에만 적용.
 private struct StartAtBottom: ViewModifier {
     func body(content: Content) -> some View {
-        if #available(iOS 18.0, *) {
+        if #available(iOS 18.0, macOS 15.0, *) {
             content.defaultScrollAnchor(.bottom, for: .initialOffset)
-        } else if #available(iOS 17.0, *) {
+        } else if #available(iOS 17.0, macOS 14.0, *) {
             content.defaultScrollAnchor(.bottom)
         } else {
             content
@@ -283,11 +297,11 @@ private struct StartAtBottom: ViewModifier {
     }
 }
 
-/// 사용자가 손가락으로 스크롤 중인지 알려준다(iOS 18 이상). 그보다 낮으면 알리지 않음.
+/// 사용자가 손가락으로 스크롤 중인지 알려준다(iOS 18·macOS 15 이상). 그보다 낮으면 알리지 않음.
 private struct ScrollPhaseTracker: ViewModifier {
     let onChange: (Bool) -> Void
     func body(content: Content) -> some View {
-        if #available(iOS 18.0, *) {
+        if #available(iOS 18.0, macOS 15.0, *) {
             content.onScrollPhaseChange { _, phase in
                 onChange(phase == .interacting || phase == .tracking)
             }
@@ -303,7 +317,6 @@ private struct BottomOffsetKey: PreferenceKey {
 }
 
 // MARK: - 화면에 그릴 항목
-#endif
 
 /// 단계 하나(도구 호출 또는 생각)
 struct ToolCallInfo: Equatable {
@@ -458,7 +471,6 @@ enum ChatItemBuilder {
 
 // MARK: - 항목별 모양
 
-#if os(iOS) // 화면은 아직 폰에서만 쓴다
 struct ChatItemView: View, Equatable {
     let item: ChatItem
 
@@ -881,4 +893,3 @@ struct PulsingDots: View {
         return 0.25 + 0.75 * up * up * (3 - 2 * up)
     }
 }
-#endif

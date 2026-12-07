@@ -1,6 +1,9 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#endif
 
+#if os(iOS) // 글 보기는 폰 것(맥 앱은 Mac/MacSelectableText.swift). 아래 MarkdownText 는 함께 씀
 /// 답 글의 이어진 덩어리(문단·제목·목록 줄)를 UIKit 글 보기 하나로 그려, 꾹 눌러 고른 영역을 여러 문단에 걸쳐 넓힐 수 있게 한다.
 /// SwiftUI `Text` 의 글 고르기는 그 `Text` 하나 안에서만 넓어져서, 문단마다 `Text` 로 그리던 때에는
 /// 고른 영역을 위아래 문단으로 넓힐 수 없었다(사용자 보고 12-01).
@@ -182,6 +185,7 @@ private final class PieceElement: UIAccessibilityElement {
         return true
     }
 }
+#endif
 
 /// 마크다운 블록 → 글 보기에 넣을 꾸민 글. 모양(글자 크기·줄 간격·문단 사이 16)은 SwiftUI 로 그리던 때와 같게 맞춘다
 enum MarkdownText {
@@ -323,10 +327,14 @@ enum MarkdownText {
                 a[.foregroundColor] = Colors.codeInline
             } else {
                 var font = UIFont.systemFont(ofSize: size, weight: intent.contains(.stronglyEmphasized) ? .bold : weight)
+                #if os(iOS)
                 if intent.contains(.emphasized),
                    let d = font.fontDescriptor.withSymbolicTraits(font.fontDescriptor.symbolicTraits.union(.traitItalic)) {
                     font = UIFont(descriptor: d, size: size)
                 }
+                #else
+                if intent.contains(.emphasized) { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
+                #endif
                 a[.font] = font
             }
             if intent.contains(.strikethrough) { a[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }

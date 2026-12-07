@@ -162,18 +162,23 @@ final class ArtifactCenter: ObservableObject {
     }
 }
 
-#if os(iOS) // 화면은 아직 폰에서만 쓴다(맥 앱은 위의 데이터만 함께 씀)
-/// 답 안의 아티팩트 카드(Claude 앱처럼): 누르면 전체 화면
+/// 답 안의 아티팩트 카드(Claude 앱처럼): 누르면 전체 화면(맥 앱은 같은 맥의 그 파일을 기본 앱으로 엶)
 struct ArtifactCard: View {
     let ref: ArtifactRef
 
     var body: some View {
         Button { ArtifactCenter.shared.open = ref } label: { ArtifactCardLabel(ref: ref) }
             .buttonStyle(.plain)
+            #if os(iOS)
             // 길게 누르기 → 저장(필요하면 맥에서 받아 온 뒤)
             .contextMenu {
                 SaveMenuItems(media: ref.isMedia, host: "main") { use in ArtifactCenter.shared.withFile(ref, use) }
             }
+            #else
+            .contextMenu {
+                Button("Finder 에서 보기") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: ref.path)]) }
+            }
+            #endif
             .accessibilityIdentifier("artifactCard")
     }
 }
@@ -213,6 +218,7 @@ struct ArtifactCardLabel: View {
     }
 }
 
+#if os(iOS) // 목록·전체 화면 보기는 폰에서만 쓴다(맥 앱은 파일을 바로 엶)
 /// 이 대화의 아티팩트 목록(최근 것 먼저)
 struct ArtifactListSheet: View {
     let refs: [ArtifactRef]

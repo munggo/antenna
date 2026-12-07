@@ -1,0 +1,222 @@
+import AppKit
+import SwiftUI
+
+/// 맥 입력 칸(입력창 안의 글 넣는 곳).
+/// - ⏎ 보내기 · ⇧⏎·⌥⏎·⌃⏎ 줄바꿈 · 한글 조합 중 ⏎ 는 입력기가 조합을 끝낸 뒤에 보냄(조합 글자가 빠지지 않게)
+/// - Esc: 일하는 중이면 멈추기(입력창 쪽이 정함)
+/// - 1줄에서 시작해 `maxLines` 줄까지 자라고, 넘치면 안에서 스크롤
+/// - ⌘V: 클립보드에 사진이 있으면 첨부로, 글이면 꾸밈 없는 글로
+/// SwiftUI 의 TextField 는 맥에서 ⏎ 가 줄바꿈이 아니라 제출이고 한글 조합과도 부딪혀서 글 보기를 직접 쓴다
+struct MacComposerField: NSViewRepresentable {
+    @Binding var text: String
+    /// 입력 칸이 키 입력을 받을지(session.inputFocused)
+    var focused: Bool
+    var onFocusChange: (Bool) -> Void
+    var onSubmit: () -> Void
+    var onPasteImages: ([Data]) -> Void
+    /// Esc 를 눌렀을 때. 처리했으면 true
+    var onEscape: () -> Bool = { false }
+    var maxLines = 8
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let tv = ComposerTextView()
+        tv.delegate = context.coordinator
+        tv.string = text
+        tv.onFocus = { on in DispatchQueue.main.async { context.coordinator.parent.onFocusChange(on) } }
+        tv.onPasteImages = { datas in context.coordinator.parent.onPasteImages(datas) }
+        tv.wantsFocus = focused
+
+        let scroll = NSScrollView()
+        scroll.drawsBackground = false
+        scroll.borderType = .noBorder
+        scroll.hasVerticalScroller = true
+        scroll.hasHorizontalScroller = false
+        scroll.autohidesScrollers = true
+        scroll.documentView = tv
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        context.coordinator.parent = self
+        guard let tv = scroll.documentView as? ComposerTextView else { return }
+        // 바깥에서 바뀐 글(보낸 뒤 비우기·되감은 메시지 넣기). 조합 중에는 건드리지 않는다
+        if tv.string != text, !tv.hasMarkedText() {
+            tv.string = text
+            tv.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+        }
+        tv.wantsFocus = focused
+        if let w = tv.window {
+            let isFirst = w.firstResponder === tv
+            if focused, !isFirst {
+                DispatchQueue.main.async { if tv.wantsFocus { w.makeFirstResponder(tv) } }
+            } else if !focused, isFirst {
+                DispatchQueue.main.async { if !tv.wantsFocus, w.firstResponder === tv { w.makeFirstResponder(nil) } }
+            }
+        }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView scroll: NSScrollView, context: Context) -> CGSize? {
+        guard let tv = scroll.documentView as? ComposerTextView else { return nil }
+        let width = proposal.width.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? 320
+        let line = tv.lineHeight
+        let height = min(max(tv.contentHeight(width: width), line), line * CGFloat(maxLines))
+        return CGSize(width: width, height: ceil(height))
+    }
+
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        var parent: MacComposerField
+
+        init(_ parent: MacComposerField) { self.parent = parent }
+
+        func textDidChange(_ notification: Notification) {
+            guard let tv = notification.object as? NSTextView else { return }
+            parent.text = tv.string
+        }
+
+        func textView(_ tv: NSTextView, doCommandBy sel: Selector) -> Bool {
+            switch sel {
+            case #selector(NSResponder.insertNewline(_:)):
+                switch MacReturnKey.action(markedText: tv.hasMarkedText(), flags: NSApp.currentEvent?.modifierFlags ?? []) {
+                case .leaveToInputMethod:
+                    return false
+                case .newline:
+                    tv.insertNewlineIgnoringFieldEditor(nil)
+                    return true
+                case .submit:
+                    parent.text = tv.string
+                    parent.onSubmit()
+                    return true
+                }
+            case #selector(NSResponder.insertLineBreak(_:)), #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)):
+                // ⌃⏎ 등: 줄 나눔 문자(U+2028) 대신 보통 줄바꿈으로
+                tv.insertNewlineIgnoringFieldEditor(nil)
+                return true
+            case #selector(NSResponder.cancelOperation(_:)):
+                return parent.onEscape()
+            default:
+                return false
+            }
+        }
+    }
+}
+
+final class ComposerTextView: NSTextView {
+    var onFocus: ((Bool) -> Void)?
+    var onPasteImages: (([Data]) -> Void)?
+    /// 창에 붙는 순간 키 입력을 받을지(창이 아직 없을 때 포커스를 달라고 한 경우)
+    var wantsFocus = false
+    /// 글 보기가 붙들지 않는 글 저장소를 대신 붙든다(TextKit 1 을 직접 짜서 씀: 높이를 줄 수로 재려고)
+    private let storage: NSTextStorage
+    private let bodyFont: NSFont
+    /// 한 줄 높이
+    let lineHeight: CGFloat
+    /// 줄 높이를 영문 줄에 맞춤: 한글만 있는 줄(애플 SD 산돌고딕 Neo)은 17.5 로 영문이 섞인 줄(20)보다 낮아,
+    /// 쓰는 글자에 따라 입력창이 들썩였다. 맞춘 뒤에도 한글 줄 사이에는 글꼴이 0.5 쯤을 더 얹는다(눈에 띄지 않음)
+    private let lineStyle: NSParagraphStyle
+
+    init() {
+        let font = NSFont.systemFont(ofSize: Typo.body)
+        let line = ceil(NSLayoutManager().defaultLineHeight(for: font))
+        let style = NSMutableParagraphStyle()
+        style.minimumLineHeight = line
+        style.maximumLineHeight = line
+        bodyFont = font
+        lineHeight = line
+        lineStyle = style
+        let s = NSTextStorage(), lm = NSLayoutManager()
+        let tc = NSTextContainer(size: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        tc.widthTracksTextView = true
+        tc.lineFragmentPadding = 0
+        s.addLayoutManager(lm)
+        lm.addTextContainer(tc)
+        storage = s
+        super.init(frame: .zero, textContainer: tc)
+        isRichText = false
+        importsGraphics = false
+        allowsUndo = true
+        drawsBackground = false
+        self.font = bodyFont
+        textColor = NSColor(Theme.text)
+        defaultParagraphStyle = lineStyle
+        typingAttributes = [.font: bodyFont, .foregroundColor: NSColor(Theme.text), .paragraphStyle: lineStyle]
+        insertionPointColor = NSColor(Theme.accent)
+        textContainerInset = .zero
+        minSize = .zero
+        maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        isVerticallyResizable = true
+        isHorizontallyResizable = false
+        autoresizingMask = [.width]
+        // 명령·경로를 쓰는 칸이라 저절로 고치기는 모두 끈다
+        isAutomaticQuoteSubstitutionEnabled = false
+        isAutomaticDashSubstitutionEnabled = false
+        isAutomaticTextReplacementEnabled = false
+        isAutomaticSpellingCorrectionEnabled = false
+        isContinuousSpellCheckingEnabled = false
+        isAutomaticLinkDetectionEnabled = false
+        setAccessibilityIdentifier("composerInput")
+    }
+
+    override init(frame frameRect: NSRect, textContainer container: NSTextContainer?) {
+        let font = NSFont.systemFont(ofSize: Typo.body)
+        storage = NSTextStorage()
+        bodyFont = font
+        lineHeight = ceil(NSLayoutManager().defaultLineHeight(for: font))
+        lineStyle = .default
+        super.init(frame: frameRect, textContainer: container)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) 은 쓰지 않음") }
+
+    /// 바깥에서 넣은 글(보낸 뒤 비우기·되감은 메시지)도 고정 줄 높이로
+    override var string: String {
+        get { super.string }
+        set {
+            super.string = newValue
+            storage.addAttribute(.paragraphStyle, value: lineStyle, range: NSRange(location: 0, length: storage.length))
+        }
+    }
+
+    /// 주어진 폭에서 글이 차지하는 높이(글 보기의 배치는 건드리지 않고 따로 잰다)
+    func contentHeight(width: CGFloat) -> CGFloat {
+        let s = NSTextStorage(string: string, attributes: [.font: bodyFont, .paragraphStyle: lineStyle])
+        let lm = NSLayoutManager()
+        let tc = NSTextContainer(size: CGSize(width: width, height: .greatestFiniteMagnitude))
+        tc.lineFragmentPadding = 0
+        s.addLayoutManager(lm)
+        lm.addTextContainer(tc)
+        lm.ensureLayout(for: tc)
+        // 끝이 줄바꿈이면 그 뒤 빈 줄(배치기가 따로 두는 줄)까지
+        return max(lm.usedRect(for: tc).maxY, lm.extraLineFragmentUsedRect.maxY)
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        let ok = super.becomeFirstResponder()
+        if ok { onFocus?(true) }
+        return ok
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let ok = super.resignFirstResponder()
+        if ok { onFocus?(false) }
+        return ok
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard wantsFocus, let w = window else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.wantsFocus, self.window === w else { return }
+            w.makeFirstResponder(self)
+        }
+    }
+
+    override func paste(_ sender: Any?) {
+        if let datas = MacPaste.imageDatas(NSPasteboard.general) {
+            onPasteImages?(datas)
+            return
+        }
+        super.paste(sender)
+    }
+}

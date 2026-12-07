@@ -145,7 +145,37 @@ final class ThumbStore: ObservableObject {
     func isMissing(_ path: String) -> Bool { missing.contains(path) }
 }
 
-#if os(iOS) // 화면은 아직 폰에서만 쓴다(맥 앱은 위의 데이터만 함께 씀)
+/// 사진(채팅 속 사진·pi 가 읽은 사진)을 파일로: 받아 둔 가장 선명한 그림 파일, 없으면 받아 온 뒤(폰의 저장 메뉴·맥의 사진 저장이 씀)
+extension ThumbStore {
+    func bestFile(_ path: String, _ done: @escaping (URL?) -> Void) {
+        let tool = path.hasPrefix("toolimg-")
+        let want: Size = tool ? .large : .full
+        func pick() -> URL? {
+            for s in [want, .large, .small] { if let u = fileURL(path, s) { return u } }
+            return nil
+        }
+        if let u = fileURL(path, want) { done(named(u, path)); return }
+        request(path, want)
+        var tries = 0
+        func poll() {
+            if let u = fileURL(path, want) { done(named(u, path)); return }
+            tries += 1
+            if tries > 40 { done(pick().map { named($0, path) }); return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { poll() }
+        }
+        poll()
+    }
+
+    /// 저장할 때 보일 이름(캐시 이름 'img-1-full.jpg' → 'img-1.jpg')
+    private func named(_ src: URL, _ path: String) -> URL {
+        let base = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("save-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dst = dir.appendingPathComponent("\(base).jpg")
+        return (try? FileManager.default.copyItem(at: src, to: dst)) != nil ? dst : src
+    }
+}
+
 /// 사진 한 장(말풍선·답변 속). 기기에 없으면 맥에서 받아와 표시.
 struct ThumbView: View {
     @EnvironmentObject private var thumbs: ThumbStore
@@ -172,6 +202,7 @@ struct ThumbView: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { if tappable { thumbs.viewing = ViewingImage(id: path) } }   // 탭 → 전체화면 보기
+        #if os(iOS)
         // 길게 누르기 → 저장(사진 앱·pi-remote 폴더·다른 위치)
         .contextMenu {
             if tappable {
@@ -182,6 +213,14 @@ struct ThumbView: View {
                 }
             }
         }
+        #else
+        // 맥: 오른쪽 클릭 → 저장할 곳을 골라 저장
+        .contextMenu {
+            if tappable {
+                Button("사진 저장…") { thumbs.bestFile(path) { u in if let u { MacSave.save(u) } } }
+            }
+        }
+        #endif
         .onAppear { thumbs.request(path, size) }
         .accessibilityIdentifier(axId)
     }
@@ -205,4 +244,3 @@ struct ThumbRow: View {
         .fixedSize()
     }
 }
-#endif

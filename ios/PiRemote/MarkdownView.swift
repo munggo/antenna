@@ -1,7 +1,6 @@
 import SwiftUI
 
-#if os(iOS) // 화면은 아직 폰에서만 쓴다(맥 앱은 아래 파서만 함께 씀)
-/// 어시스턴트 답변용 간단한 마크다운 표시.
+/// 어시스턴트 답변용 간단한 마크다운 표시(폰·맥 앱이 함께 씀).
 /// 블록(제목·목록·코드·표·인용·구분선·문단)은 직접 나누고, 줄 안의 꾸밈(굵게·기울임·코드·링크)은
 /// iOS 기본 마크다운 해석을 쓴다. 스트리밍 중 닫히지 않은 코드 블록도 코드로 보여준다.
 /// 이어진 문단·제목·목록 줄은 글 보기 하나(SelectableText)로 그려, 꾹 눌러 고른 영역을 그 사이에서 위아래로 넓힐 수 있다.
@@ -142,7 +141,6 @@ struct TableBlockView: View {
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.border))
     }
 }
-#endif
 
 // MARK: - 파서
 

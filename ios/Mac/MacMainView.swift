@@ -1,36 +1,186 @@
 import SwiftTerm
 import SwiftUI
 
-/// 맥 앱 창: 왼쪽 tmux 탭 목록(상태 점), 오른쪽 그 탭의 터미널
+/// 맥 앱 창(Claude 앱처럼): 왼쪽 탭 목록(새 탭·탭 찾기·상태 점), 가운데 그 탭의 채팅(Claude Code·pi) 또는 터미널.
+/// 채팅이 되는 탭은 채팅이 기본이고 ⌘J 나 위 단추로 터미널과 바꾼다. 셸·Codex·Gemini CLI 탭은 터미널만(폰 앱과 같은 방식)
 struct MacMainView: View {
-    @EnvironmentObject var link: MacLink
-    @EnvironmentObject var session: TerminalSession
+    @EnvironmentObject private var link: MacLink
+    @EnvironmentObject private var session: TerminalSession
+    @EnvironmentObject private var ui: MacUIState
+    /// 폰 앱과 같은 설정 이름(⌘J 메뉴도 이 값을 바꿈)
+    @AppStorage(MacUIState.viewModeKey) private var viewMode = "chat"
+    @State private var renameTarget: TmuxWindow?
+    @State private var renameText = ""
+    @State private var closeTarget: TmuxWindow?
+
+    private var showChat: Bool { session.chatAvailable && viewMode == "chat" }
+    private var active: TmuxWindow? { session.windows.first(where: \.active) }
+    private var pageColor: SwiftUI.Color { showChat ? Theme.bg : Theme.terminalBg }
 
     var body: some View {
         NavigationSplitView {
-            List(selection: selected) {
-                ForEach(session.windows) { w in
-                    MacTabRow(window: w).tag(w.index)
-                }
-            }
-            .navigationSplitViewColumnWidth(min: 170, ideal: 220)
+            MacSidebar(renameTarget: $renameTarget, renameText: $renameText, closeTarget: $closeTarget)
+                .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 360)
         } detail: {
-            ZStack {
-                Theme.terminalBg
-                MacTerminalHost(view: session.terminalView)
-                    .padding(6)
-                if let problem = link.problem {
-                    Text(problem).foregroundStyle(.white).padding().background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 8))
+            detail
+        }
+        .navigationTitle(active.map { $0.name.isEmpty ? "\($0.index)" : $0.name } ?? "Antenna")
+        .navigationSubtitle(subtitle)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                if session.chatAvailable {
+                    Picker("보기", selection: $viewMode) {
+                        Label("채팅", systemImage: "text.bubble").tag("chat")
+                        Label("터미널", systemImage: "terminal").tag("terminal")
+                    }
+                    .pickerStyle(.segmented)
+                    .labelStyle(.iconOnly)
+                    .help("채팅·터미널 바꾸기 (⌘J)")
                 }
             }
         }
-        .navigationTitle(session.windows.first(where: \.active)?.name ?? "Antenna")
-        // 브리지는 앱이 터미널을 보고 있다고 할 때만 tmux 창을 앱 크기로 맞춘다. 맥 앱은 창이 떠 있고 앞에 있을 때만 본다고 알린다:
-        // 뒤에 있으면(iTerm2 등 다른 앱을 쓰는 중) 그쪽 화면 크기를 바꾸지 않게. 창을 닫아도(앱은 메뉴 막대에 남음) 안 보는 것으로
-        .onAppear { session.setTerminalVisible(NSApp.isActive) }
+        // 창 위 줄을 본문과 같은 색으로(흰 제목 줄 없이)
+        .toolbarBackground(pageColor, for: .windowToolbar)
+        .toolbarBackground(.visible, for: .windowToolbar)
+        .sheet(isPresented: $ui.finding) { MacTabFinder().environmentObject(session) }
+        .sheet(isPresented: $ui.choosingTool) { MacNewTabSheet().environmentObject(session) }
+        .alert("창 이름 바꾸기", isPresented: Binding(get: { renameTarget != nil }, set: { if !$0 { renameTarget = nil } })) {
+            TextField("이름", text: $renameText)
+            Button("취소", role: .cancel) { renameTarget = nil }
+            Button("바꾸기") {
+                let name = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
+                if let w = renameTarget, !name.isEmpty { session.renameWindow(w.index, to: name) }
+                renameTarget = nil
+            }
+        }
+        .confirmationDialog(closeTarget.map { "'\($0.name.isEmpty ? "창 \($0.index)" : $0.name)' 창을 닫을까요?" } ?? "",
+                            isPresented: Binding(get: { closeTarget != nil }, set: { if !$0 { closeTarget = nil } }),
+                            titleVisibility: .visible) {
+            Button("창 닫기", role: .destructive) {
+                if let w = closeTarget { session.closeWindow(w.index) }
+                closeTarget = nil
+            }
+            Button("취소", role: .cancel) { closeTarget = nil }
+        } message: {
+            Text(session.windows.count <= 1 ? "마지막 창은 닫을 수 없어요." : "이 창에서 실행 중인 작업도 함께 종료돼요.")
+        }
+        // 브리지는 앱이 터미널을 보고 있다고 할 때만 tmux 창을 앱 크기로 맞춘다. 맥 앱은 창이 앞에 있고 터미널 보기일 때만 본다고 알린다:
+        // 뒤에 있거나(iTerm2 등 다른 앱을 쓰는 중) 채팅을 보는 중이면 그쪽 화면 크기를 바꾸지 않게. 창을 닫아도(앱은 메뉴 막대에 남음) 안 보는 것으로
+        .onAppear {
+            updateVisible()
+            focusForMode()
+        }
         .onDisappear { session.setTerminalVisible(false) }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in session.setTerminalVisible(true) }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in session.setTerminalVisible(false) }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in updateVisible() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in updateVisible() }
+        .onChange(of: showChat) { _ in
+            updateVisible()
+            focusForMode()
+        }
+        .onChange(of: active?.index) { _ in focusForMode() }
+        // 아티팩트 카드를 누름: 같은 맥의 파일이라 받아 오지 않고 기본 앱으로 연다
+        .onReceive(ArtifactCenter.shared.$open) { ref in
+            guard let ref else { return }
+            NSWorkspace.shared.open(URL(fileURLWithPath: (ref.path as NSString).expandingTildeInPath))
+            DispatchQueue.main.async { ArtifactCenter.shared.open = nil }
+        }
+    }
+
+    private var detail: some View {
+        ZStack {
+            pageColor.ignoresSafeArea()
+            // 터미널은 늘 배치해 크기·내용을 유지하고, 채팅일 때는 가린다
+            MacTerminalHost(view: session.terminalView)
+                .padding(6)
+                .opacity(showChat ? 0 : 1)
+                .allowsHitTesting(!showChat)
+            if showChat {
+                VStack(spacing: 0) {
+                    ChatView(store: session.chat, session: session, thumbs: session.thumbs, meta: session.chat.meta)
+                    InputBar(session: session, chat: session.chat, meta: session.chat.meta)
+                        // 입력창도 대화 본문 폭에 맞춰 가운데에
+                        .frame(maxWidth: 792)
+                        .frame(maxWidth: .infinity)
+                        .layoutPriority(1)
+                }
+                // 사진을 창에 끌어다 놓으면 첨부
+                .onDrop(of: [.fileURL, .image], isTargeted: nil) { MacAttach.drop($0, to: session) }
+            }
+            if let problem = link.problem {
+                Text(problem)
+                    .foregroundStyle(.white)
+                    .padding()
+                    .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 8))
+            }
+        }
+    }
+
+    /// 제목 아래 작은 글: 그 탭의 모델·생각 깊이
+    private var subtitle: String {
+        guard let w = active else { return "" }
+        return [w.model, w.thinking].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    private func updateVisible() {
+        session.setTerminalVisible(NSApp.isActive && !showChat)
+    }
+
+    /// 보기에 맞춰 키 입력을 받을 곳: 채팅이면 입력창, 터미널이면 터미널(가려진 터미널이 키를 먹지 않게)
+    private func focusForMode() {
+        if showChat {
+            session.inputFocused = true
+        } else {
+            session.inputFocused = false
+            DispatchQueue.main.async {
+                let tv = session.terminalView
+                if let w = tv.window, w.firstResponder !== tv { w.makeFirstResponder(tv) }
+            }
+        }
+    }
+}
+
+/// 왼쪽 탭 목록: 새 탭·탭 찾기, tmux 탭(상태 점·번호·이름·모델, 오른쪽 클릭으로 이름 바꾸기·닫기), 아래 연결 상태
+private struct MacSidebar: View {
+    @EnvironmentObject private var session: TerminalSession
+    @EnvironmentObject private var ui: MacUIState
+    @Binding var renameTarget: TmuxWindow?
+    @Binding var renameText: String
+    @Binding var closeTarget: TmuxWindow?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            List(selection: selected) {
+                Section {
+                    action("새 탭", icon: "plus", key: "⌘T") {
+                        if session.newTabTools.isEmpty { session.newWindow() } else { ui.choosingTool = true }
+                    }
+                    .disabled(session.status != .connected)
+                    action("탭 찾기", icon: "magnifyingglass", key: "⌘K") { ui.finding = true }
+                }
+                Section("탭") {
+                    ForEach(session.windows) { w in
+                        MacTabRow(window: w)
+                            .tag(w.index)
+                            .contextMenu {
+                                Button("이름 바꾸기") {
+                                    renameText = w.name
+                                    renameTarget = w
+                                }
+                                Button("창 닫기") { closeTarget = w }
+                            }
+                    }
+                }
+            }
+            .listStyle(.sidebar)
+            Divider()
+            HStack(spacing: 6) {
+                Circle().fill(statusColor).frame(width: 7, height: 7)
+                Text(statusText).font(.system(size: 12)).foregroundColor(Theme.muted).lineLimit(1)
+                Spacer()
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+        }
     }
 
     /// 목록에서 고른 탭 = 지금 보는 tmux 창. 고르면 브리지에 그 창으로 바꿔 달라고 한다
@@ -38,9 +188,40 @@ struct MacMainView: View {
         Binding(get: { session.windows.first(where: \.active)?.index },
                 set: { if let i = $0 { session.selectWindow(i) } })
     }
+
+    private func action(_ title: LocalizedStringKey, icon: String, key: String, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            HStack(spacing: 8) {
+                Image(systemName: icon).frame(width: 16)
+                Text(title)
+                Spacer()
+                Text(key).font(.system(size: 11)).foregroundColor(Theme.muted)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var statusColor: SwiftUI.Color {
+        switch session.status {
+        case .connected: return session.isWorking ? Theme.accent : Theme.green
+        case .connecting: return Theme.muted
+        default: return Theme.red
+        }
+    }
+
+    private var statusText: String {
+        switch session.status {
+        case .connected: return session.isWorking ? String(localized: "작업 중") : String(localized: "연결됨")
+        case .connecting: return String(localized: "연결 중")
+        case .closed: return String(localized: "종료됨")
+        case .idle: return String(localized: "대기")
+        case .failed(let m): return String(localized: "실패: \(m)")
+        }
+    }
 }
 
-/// 탭 한 줄: 상태 점 + 이름 + 모델
+/// 탭 한 줄: 상태 점 + 이름 + 모델, 오른쪽에 단축키(⌘0~⌘9)
 private struct MacTabRow: View {
     let window: TmuxWindow
 
@@ -53,7 +234,12 @@ private struct MacTabRow: View {
                     Text(window.model).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
+            Spacer(minLength: 4)
+            if window.index < 10 {
+                Text("⌘\(window.index)").font(.system(size: 11).monospacedDigit()).foregroundStyle(.tertiary)
+            }
         }
+        .padding(.vertical, 2)
     }
 }
 

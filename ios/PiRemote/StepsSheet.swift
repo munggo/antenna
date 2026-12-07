@@ -1,7 +1,9 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#endif
 
-// 단계 창(Claude 앱처럼 아래에서 올라옴)
+// 단계 창(Claude 앱처럼 아래에서 올라옴. 맥 앱은 창 위에 내려오는 시트)
 // - 단계 줄을 누르면: 단계 목록(아이콘·한 줄 설명·+/− 줄 수, 세로 선으로 이어짐)
 // - 단계를 누르면: 전체 명령·출력 / 바뀐 줄(diff) / 생각 내용 — 맥에 요청해 받아 온다
 // - 실행 중인 단계·쓰는 중인 생각은 창이 열려 있는 동안 2초마다 새로 받는다
@@ -74,11 +76,17 @@ struct StepsSheet: View {
                         .lineLimit(1)
                 }
             }
+            #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
+            #endif
         }
         .tint(Theme.text)   // 뒤로 버튼을 파란색 대신 본문 색으로
+        #if os(iOS)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        #else
+        .frame(minWidth: 640, idealWidth: 760, minHeight: 520, idealHeight: 680)
+        #endif
         .modifier(SheetStyle())
     }
 
@@ -127,9 +135,10 @@ struct CloseCircle: View {
     }
 }
 
-/// 시트 모서리·배경(iOS 16.4 부터)
+/// 시트 모서리·배경(iOS 16.4 부터. 맥은 시트 모서리를 그대로 두고 배경만)
 struct SheetStyle: ViewModifier {
     func body(content: Content) -> some View {
+        #if os(iOS)
         if #available(iOS 16.4, *) {
             content
                 .presentationCornerRadius(28)
@@ -137,6 +146,13 @@ struct SheetStyle: ViewModifier {
         } else {
             content
         }
+        #else
+        if #available(macOS 13.3, *) {
+            content.presentationBackground(Theme.bg)
+        } else {
+            content
+        }
+        #endif
     }
 }
 
@@ -219,7 +235,9 @@ struct StepDetailView: View {
         }
         .background(Theme.bg)
         .navigationTitle(StepText.title(step))
+        #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
+        #endif
         .toolbar {
             if let onClose {
                 ToolbarItem(placement: .confirmationAction) {

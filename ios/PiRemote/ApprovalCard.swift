@@ -33,7 +33,6 @@ struct ApprovalScript: Codable, Equatable, Hashable {
     let truncated: Bool
 }
 
-#if os(iOS) // 화면은 아직 폰에서만 쓴다(맥 앱은 위의 데이터만 함께 씀)
 /// 입력창 위 승인 카드: 무엇을 · 어디로 · 내용(눌러서 펼침) · [거부] [허용]
 struct ApprovalCard: View {
     let item: ApprovalItem
@@ -267,4 +266,3 @@ private struct ApprovalHeightKey: PreferenceKey {
     static var defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
-#endif

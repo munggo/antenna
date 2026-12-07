@@ -2,7 +2,7 @@
 
 The iOS app (SwiftUI + [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm)). It connects to the bridge on the Mac over one WebSocket and shows each tmux tab as a chat or as the real terminal.
 
-The Mac app (`Mac/`, scheme `AntennaMac`) shares most of `PiRemote/` and shows the tab list and the terminal in a window and in the menu bar.
+The Mac app (`Mac/`, scheme `AntennaMac`) shares most of `PiRemote/`, including the chat view and the input bar. It shows the tab list and each tab as a chat or as the terminal in a window, plus the tab list in the menu bar. Code that only one platform can use is split with `#if os(iOS)` / `#if os(macOS)`.
 
 What you need, signing and the install steps are in the [setup guide](../docs/setup.md#building-the-app) ([한국어](../docs/setup.ko.md#앱-빌드)); for the Mac app see [Mac app](../docs/setup.md#mac-app) ([한국어](../docs/setup.ko.md#맥-앱)). This file is for working on the app itself.
 
@@ -44,7 +44,10 @@ xcodebuild -project PiRemote.xcodeproj -scheme AntennaMac -destination 'platform
   - `UsageView.swift`, `PushManager.swift`, `LiveActivities.swift`, `Shortcuts.swift` — usage, notifications, Live Activities, the Shortcuts action
 - `Mac/` — the Mac app
   - `AntennaMacApp.swift` — the entry point: one window and the menu bar
-  - `MacMainView.swift`, `MacMenuBar.swift` — the tab list and the terminal; the menu bar menu and open at login
+  - `MacMainView.swift`, `MacMenuBar.swift` — the tab list and the chat or terminal; the menu bar menu and open at login
+  - `MacCommands.swift` — the menus and shortcuts (⌘0–⌘9, next and previous tab, ⌘K find tab, ⌘T new tab, ⌘J chat or terminal)
+  - `MacComposerField.swift`, `MacSelectableText.swift`, `MacImages.swift` — the text field of the input bar (⏎ sends, ⇧⏎ new line), selectable answer text, attaching, saving and viewing photos
+  - `MacKeys.swift` — tab order, the Return key and paste decisions, kept apart from the other app files so a check can build it on its own
   - `MacLink.swift` — pairing by itself with the bridge on the same Mac
   - `PlatformCompat.swift` — AppKit stand-ins for the UIKit names the shared files use
 - `PiRemoteWidgets/` — the Live Activity widget

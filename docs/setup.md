@@ -249,7 +249,20 @@ Notifications come at the same times as on the iPhone. Their text (title, tab na
 
 ## Mac app
 
-The Mac app (Antenna for Mac) is a window for using the Mac in place of a terminal app such as iTerm2. The tmux tab list with status dots is on the left, and the terminal of the chosen tab is on the right. The menu bar icon also opens the tab list; pick a tab and the window opens on it. A dot appears on the icon while a tab is waiting for your answer. There is no chat view yet.
+The Mac app (Antenna for Mac) is a window for using the Mac in place of a terminal app such as iTerm2. The tmux tab list with status dots is on the left, and the chosen tab is in the middle. Claude Code and pi tabs open in the chat view, as in the phone app (with the message box at the bottom); switch to the terminal with the button at the top or ⌘J. Shell, Codex and Gemini CLI tabs show only the terminal. The menu bar icon also opens the tab list; pick a tab and the window opens on it. A dot appears on the icon while a tab is waiting for your answer.
+
+| Shortcut | What it does |
+|---|---|
+| ⌘0 – ⌘9 | Go to the tmux tab with that number (from tab 10 on, use Find Tab or the list on the left) |
+| ⇧⌘] · ⇧⌘[ | Next · previous tab |
+| ⌘K | Find a tab (by name, number or model; ↑↓ and ⏎) |
+| ⌘T | New tab (choose what to start) |
+| ⌘J | Chat ↔ terminal |
+| ⌘L | Go to the message box |
+| ⌘. or Esc in the message box | Stop while it is working |
+| ⏎ · ⇧⏎ | Send · new line in the message box (a Korean syllable you are still typing is sent too) |
+
+To attach photos, choose files with + in the message box, drop them on the window, or paste with ⌘V. Clicking an artifact card in an answer opens that file in its default Mac app.
 
 The app connects to the bridge on the same Mac the way the phone app does. The first time it starts, it pairs by itself without a QR code, so it shows up in the [paired devices](#paired-devices) list as "Antenna for Mac" ("Antenna 맥 앱" on a Mac set to Korean).
 
@@ -263,7 +276,7 @@ This builds the app, puts it in `/Applications/Antenna.app` and opens it in the 
 
 - The first start adds it to the login items. Turn this off and on with "Open at Login" in the menu bar menu.
 - Closing the window leaves the app and its connection in the menu bar. To quit, choose "Quit Antenna" in the menu.
-- The tmux window is sized to the app only while the app is in front. When you switch to another app, it goes back to that terminal's size (iTerm2, for example).
+- The tmux window is sized to the app only while the app is in front and showing the terminal. In the chat view, or when you switch to another app, it goes back to that terminal's size (iTerm2, for example).
 - Switching tabs also switches any other terminal attached to the same tmux session (as with the phone app).
 
 To remove it: turn off "Open at Login" in the menu bar menu, quit with "Quit Antenna", and delete `/Applications/Antenna.app`. If you keep using the bridge, find "Antenna for Mac" in `sh deploy/pair.sh --list` and disconnect it with `sh deploy/pair.sh --revoke <id>`.

@@ -174,6 +174,22 @@
         }
       }
     },
+    "%@ 열기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 열기"
+          }
+        }
+      }
+    },
     "%@ 초기화" : {
       "localizations" : {
         "en" : {
@@ -253,6 +269,9 @@
           }
         }
       }
+    },
+    "%lld  %@" : {
+      "shouldTranslate" : false
     },
     "%lld%% 사용" : {
       "localizations" : {
@@ -866,6 +885,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Claude 자동 계정"
+          }
+        }
+      }
+    },
+    "Finder 에서 보기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show in Finder"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finder 에서 보기"
           }
         }
       }
@@ -1902,6 +1937,22 @@
         }
       }
     },
+    "다음 탭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next Tab"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다음 탭"
+          }
+        }
+      }
+    },
     "단축어로 시킴" : {
       "localizations" : {
         "en" : {
@@ -2342,6 +2393,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "마지막 창은 닫을 수 없어요."
+          }
+        }
+      }
+    },
+    "맞는 탭이 없어요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No matching tabs"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맞는 탭이 없어요"
           }
         }
       }
@@ -3658,6 +3725,22 @@
         }
       }
     },
+    "보기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "보기"
+          }
+        }
+      }
+    },
     "보기만 가능(조작 권한 없음)" : {
       "localizations" : {
         "en" : {
@@ -4250,6 +4333,38 @@
         }
       }
     },
+    "사진 저장…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save Photo…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사진 저장…"
+          }
+        }
+      }
+    },
+    "사진 파일 고르기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose Photo Files"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사진 파일 고르기"
+          }
+        }
+      }
+    },
     "사진을 아직 받지 못했어요. 잠시 뒤 다시 해 주세요" : {
       "localizations" : {
         "en" : {
@@ -4362,6 +4477,38 @@
         }
       }
     },
+    "새 탭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Tab"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 탭"
+          }
+        }
+      }
+    },
+    "새 탭…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Tab…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 탭…"
+          }
+        }
+      }
+    },
     "새 탭에서 열기" : {
       "localizations" : {
         "en" : {
@@ -4374,6 +4521,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "새 탭에서 열기"
+          }
+        }
+      }
+    },
+    "새 탭에서 켤 것" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open in a new tab"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 탭에서 켤 것"
           }
         }
       }
@@ -5774,6 +5937,22 @@
         }
       }
     },
+    "이전 탭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous Tab"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이전 탭"
+          }
+        }
+      }
+    },
     "일" : {
       "localizations" : {
         "en" : {
@@ -5866,6 +6045,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "입력"
+          }
+        }
+      }
+    },
+    "입력창으로" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go to Message Box"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "입력창으로"
           }
         }
       }
@@ -6170,6 +6365,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "저장 중…"
+          }
+        }
+      }
+    },
+    "저장…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "저장…"
           }
         }
       }
@@ -6702,6 +6913,54 @@
         }
       }
     },
+    "채팅" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "채팅"
+          }
+        }
+      }
+    },
+    "채팅·터미널 바꾸기 (⌘J)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch between chat and terminal (⌘J)"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "채팅·터미널 바꾸기 (⌘J)"
+          }
+        }
+      }
+    },
+    "채팅으로 보기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Chat"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "채팅으로 보기"
+          }
+        }
+      }
+    },
     "처음 한 번만 컴파일해요. 1분 안쪽이면 끝나요." : {
       "localizations" : {
         "en" : {
@@ -7006,6 +7265,54 @@
         }
       }
     },
+    "탭 이름이나 번호" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tab name or number"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "탭 이름이나 번호"
+          }
+        }
+      }
+    },
+    "탭 찾기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find Tab"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "탭 찾기"
+          }
+        }
+      }
+    },
+    "탭 찾기…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find Tab…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "탭 찾기…"
+          }
+        }
+      }
+    },
     "탭: 클릭 · 길게 눌러 끌기 · 두 손가락 탭: 오른쪽 클릭" : {
       "localizations" : {
         "en" : {
@@ -7018,6 +7325,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "탭: 클릭 · 길게 눌러 끌기 · 두 손가락 탭: 오른쪽 클릭"
+          }
+        }
+      }
+    },
+    "터미널" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminal"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "터미널"
+          }
+        }
+      }
+    },
+    "터미널로 보기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Terminal"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "터미널로 보기"
           }
         }
       }

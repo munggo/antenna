@@ -195,6 +195,11 @@ targets:
       - PiRemote/ArtifactViews.swift
       - PiRemote/MarkdownView.swift
       - PiRemote/InlineMarkdown.swift
+      - PiRemote/SelectableText.swift
+      - PiRemote/Foldable.swift
+      - PiRemote/StepsSheet.swift
+      - PiRemote/InputBar.swift
+      - PiRemote/ImageShrink.swift
       - PiRemote/Localizable.xcstrings
       - PiRemote/Assets.xcassets
     dependencies:

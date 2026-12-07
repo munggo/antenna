@@ -194,34 +194,3 @@ private struct SaveSupport: ViewModifier {
             }
     }
 }
-
-/// 사진(채팅 속 사진·pi 가 읽은 사진)을 파일로: 받아 둔 가장 선명한 그림 파일, 없으면 받아 온 뒤
-extension ThumbStore {
-    func bestFile(_ path: String, _ done: @escaping (URL?) -> Void) {
-        let tool = path.hasPrefix("toolimg-")
-        let want: Size = tool ? .large : .full
-        func pick() -> URL? {
-            for s in [want, .large, .small] { if let u = fileURL(path, s) { return u } }
-            return nil
-        }
-        if let u = fileURL(path, want) { done(named(u, path)); return }
-        request(path, want)
-        var tries = 0
-        func poll() {
-            if let u = fileURL(path, want) { done(named(u, path)); return }
-            tries += 1
-            if tries > 40 { done(pick().map { named($0, path) }); return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { poll() }
-        }
-        poll()
-    }
-
-    /// 저장할 때 보일 이름(캐시 이름 'img-1-full.jpg' → 'img-1.jpg')
-    private func named(_ src: URL, _ path: String) -> URL {
-        let base = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("save-\(UUID().uuidString)", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let dst = dir.appendingPathComponent("\(base).jpg")
-        return (try? FileManager.default.copyItem(at: src, to: dst)) != nil ? dst : src
-    }
-}
