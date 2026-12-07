@@ -17,7 +17,9 @@
 # 생각 깊이는 환경 변수가 아니라 실행 옵션 '--effort=값' 으로 넘긴다(12-07): 환경 변수 CLAUDE_CODE_EFFORT_LEVEL 은 세션 내내 깊이를 고정해
 # 앱·/effort·모델 고르기로 바꿔도 적용되지 않았다(사용자 보고: xhigh 를 골라도 max). 실행 옵션은 처음 깊이만 정한다.
 # 앞 계정의 깊이가 따라오지 않게, 넘겨받은 옵션의 '--effort=…'(이 스크립트가 붙이는 꼴)는 떼고 이 계정 것을 앞에 붙인다.
-# 사람이 친 '--effort 값'(띄어 쓴 꼴)은 그대로 두며, 뒤에 있어 그것이 이긴다
+# 사람이 친 '--effort 값'(띄어 쓴 꼴)은 그대로 두며, 뒤에 있어 그것이 이긴다.
+# 물려받은 CLAUDE_CODE_EFFORT_LEVEL(고정된 탭 안에서 불렸을 때 등)은 늘 뺀다. 이 계정 깊이가 없으면 그 값을 처음 깊이로만 넘긴다
+# (깊이는 언제든 바꿀 수 있어야 한다, 사용자 12-07)
 # 작성: 서문교
 acct="${1:-}"
 [ "$#" -gt 0 ] && shift
@@ -27,6 +29,8 @@ while [ "$n" -gt 0 ]; do
   case "$a" in --effort=*) ;; *) set -- "$@" "$a" ;; esac
 done
 effort=""
+case "${CLAUDE_CODE_EFFORT_LEVEL:-}" in low|medium|high|xhigh|max) effort="$CLAUDE_CODE_EFFORT_LEVEL" ;; esac
+unset CLAUDE_CODE_EFFORT_LEVEL
 account_env() {
   f="${PI_ACCOUNT_ENV_DIR:-$HOME/.config/pi-remote/account-env}/$1"
   [ -f "$f" ] || return 0
@@ -38,8 +42,6 @@ account_env() {
         effort="$v" ;;
     esac
   done < "$f"
-  # 물려받은 깊이 환경 변수가 있으면 이 계정 깊이를 덮고 고정하므로 뺀다
-  if [ -n "$effort" ]; then unset CLAUDE_CODE_EFFORT_LEVEL; fi
 }
 case "$acct" in
   work|personal2)

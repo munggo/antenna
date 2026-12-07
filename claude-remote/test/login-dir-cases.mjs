@@ -113,6 +113,8 @@ ok(as2(["--effort", "high", "--x"]) === "EFFORT= MODEL=claude-fable-5-2 ARGS=[--
 ok(as2(["--x"], { CLAUDE_CODE_EFFORT_LEVEL: "low" }) === "EFFORT= MODEL=claude-fable-5-2 ARGS=[--effort=max][--x]", "물려받은 깊이 환경 변수는 뺀다(계정 깊이를 덮고 고정하지 않게)");
 ok(as2(["--effort=max", "a b", "--x"], { PI_ACCOUNT_ENV_DIR: join(T, "없음") }) === "EFFORT= MODEL= ARGS=[a b][--x]", "깊이를 정하지 않은 계정은 앞 계정 깊이를 떼기만 한다(띄어쓰기가 든 값도 한 덩이 그대로)");
 ok(as2([], { PI_ACCOUNT_ENV_DIR: join(T, "없음") }) === "EFFORT= MODEL= ARGS=", "옵션이 없어도 빈 옵션을 넘기지 않는다");
+ok(as2(["--x"], { PI_ACCOUNT_ENV_DIR: join(T, "없음"), CLAUDE_CODE_EFFORT_LEVEL: "high" }) === "EFFORT= MODEL= ARGS=[--effort=high][--x]", "깊이를 정하지 않은 계정도 물려받은 깊이 환경 변수는 빼고 처음 깊이로만 넘긴다(고정하지 않게)");
+ok(as2(["--x"], { PI_ACCOUNT_ENV_DIR: join(T, "없음"), CLAUDE_CODE_EFFORT_LEVEL: "auto" }) === "EFFORT= MODEL= ARGS=[--x]", "물려받은 깊이가 low~max 가 아니면 빼기만 한다");
 
 rmSync(T, { recursive: true, force: true });
 console.log(fail ? `${total}가지 가운데 ${fail}가지 실패` : `${total}가지 통과`);
