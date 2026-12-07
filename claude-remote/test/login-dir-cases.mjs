@@ -97,6 +97,23 @@ ok(!acc.loginReady("personal2"), "off: 표식을 지운다");
 out = as("personal2");
 ok(out.status === 1 && /토큰을 열쇠고리 항목/.test(out.stderr), "표식을 지우면 토큰 방식으로 돌아간다");
 
+// ── 계정별 모델·생각 깊이(account-env): 깊이는 실행 옵션 '--effort=값' 으로 넘긴다.
+//    환경 변수 CLAUDE_CODE_EFFORT_LEVEL 은 세션 내내 깊이를 고정해 앱에서 xhigh 를 골라도 max 였다(12-07) ──
+const BIN2 = join(T, "bin2");
+mkdirSync(BIN2);
+writeFileSync(join(BIN2, "claude"), "#!/bin/sh\nprintf 'EFFORT=%s MODEL=%s ARGS=' \"${CLAUDE_CODE_EFFORT_LEVEL:-}\" \"${ANTHROPIC_MODEL:-}\"\nfor a in \"$@\"; do printf '[%s]' \"$a\"; done\necho\n");
+chmodSync(join(BIN2, "claude"), 0o755);
+const ENVD = join(T, "account-env");
+mkdirSync(ENVD);
+writeFileSync(join(ENVD, "personal"), "ANTHROPIC_MODEL=claude-fable-5-2\nCLAUDE_CODE_EFFORT_LEVEL=max\nOTHER=1\n");
+const as2 = (args, env = {}) => spawnSync("/bin/sh", [AS, "personal", ...args], { encoding: "utf8", env: { PATH: `${BIN2}:/usr/bin:/bin`, HOME, PI_ACCOUNT_ENV_DIR: ENVD, ...env } }).stdout.trim();
+ok(as2(["--x"]) === "EFFORT= MODEL=claude-fable-5-2 ARGS=[--effort=max][--x]", "계정 깊이는 환경 변수가 아니라 '--effort=값' 으로(모델은 환경 변수, 다른 줄은 무시)");
+ok(as2(["--permission-mode", "auto", "--effort=high"]) === "EFFORT= MODEL=claude-fable-5-2 ARGS=[--effort=max][--permission-mode][auto]", "다시 켤 때 넘어온 앞 계정의 '--effort=값' 은 떼고 이 계정 것만");
+ok(as2(["--effort", "high", "--x"]) === "EFFORT= MODEL=claude-fable-5-2 ARGS=[--effort=max][--effort][high][--x]", "사람이 친 '--effort 값' 은 그대로(뒤에 있어 그것이 이김)");
+ok(as2(["--x"], { CLAUDE_CODE_EFFORT_LEVEL: "low" }) === "EFFORT= MODEL=claude-fable-5-2 ARGS=[--effort=max][--x]", "물려받은 깊이 환경 변수는 뺀다(계정 깊이를 덮고 고정하지 않게)");
+ok(as2(["--effort=max", "a b", "--x"], { PI_ACCOUNT_ENV_DIR: join(T, "없음") }) === "EFFORT= MODEL= ARGS=[a b][--x]", "깊이를 정하지 않은 계정은 앞 계정 깊이를 떼기만 한다(띄어쓰기가 든 값도 한 덩이 그대로)");
+ok(as2([], { PI_ACCOUNT_ENV_DIR: join(T, "없음") }) === "EFFORT= MODEL= ARGS=", "옵션이 없어도 빈 옵션을 넘기지 않는다");
+
 rmSync(T, { recursive: true, force: true });
 console.log(fail ? `${total}가지 가운데 ${fail}가지 실패` : `${total}가지 통과`);
 process.exit(fail ? 1 : 0);

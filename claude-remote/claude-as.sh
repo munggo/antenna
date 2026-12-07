@@ -13,10 +13,20 @@
 # 계정별 모델·생각 깊이(12-05): ${PI_ACCOUNT_ENV_DIR:-~/.config/pi-remote/account-env}/<계정> 파일에서 'ANTHROPIC_MODEL=…'·
 # 'CLAUDE_CODE_EFFORT_LEVEL=…' 두 가지 줄만 읽어 이 claude 에만 넘긴다(파일을 실행하지 않고 다른 줄은 무시. 생각 깊이는 low~max 만).
 # 예: personal 파일에 ANTHROPIC_MODEL=claude-fable-5-2, CLAUDE_CODE_EFFORT_LEVEL=max → 개인 계정은 Fable 5.2·생각 깊이 max 로 켜짐.
-# 실행 옵션(--model)이 아니라 환경 변수로 넘기는 까닭: 연결부가 계정을 바꿔 다시 켤 때 실행 옵션은 그대로 넘어가 앞 계정의 값이 따라간다
+# 모델은 실행 옵션(--model)이 아니라 환경 변수로 넘긴다: 연결부가 계정을 바꿔 다시 켤 때 실행 옵션은 그대로 넘어가 앞 계정의 값이 따라간다.
+# 생각 깊이는 환경 변수가 아니라 실행 옵션 '--effort=값' 으로 넘긴다(12-07): 환경 변수 CLAUDE_CODE_EFFORT_LEVEL 은 세션 내내 깊이를 고정해
+# 앱·/effort·모델 고르기로 바꿔도 적용되지 않았다(사용자 보고: xhigh 를 골라도 max). 실행 옵션은 처음 깊이만 정한다.
+# 앞 계정의 깊이가 따라오지 않게, 넘겨받은 옵션의 '--effort=…'(이 스크립트가 붙이는 꼴)는 떼고 이 계정 것을 앞에 붙인다.
+# 사람이 친 '--effort 값'(띄어 쓴 꼴)은 그대로 두며, 뒤에 있어 그것이 이긴다
 # 작성: 서문교
 acct="${1:-}"
 [ "$#" -gt 0 ] && shift
+n=$#
+while [ "$n" -gt 0 ]; do
+  a="$1"; shift; n=$((n - 1))
+  case "$a" in --effort=*) ;; *) set -- "$@" "$a" ;; esac
+done
+effort=""
 account_env() {
   f="${PI_ACCOUNT_ENV_DIR:-$HOME/.config/pi-remote/account-env}/$1"
   [ -f "$f" ] || return 0
@@ -25,9 +35,11 @@ account_env() {
     case "$line" in
       ANTHROPIC_MODEL=?*) ANTHROPIC_MODEL="$v"; export ANTHROPIC_MODEL ;;
       CLAUDE_CODE_EFFORT_LEVEL=low|CLAUDE_CODE_EFFORT_LEVEL=medium|CLAUDE_CODE_EFFORT_LEVEL=high|CLAUDE_CODE_EFFORT_LEVEL=xhigh|CLAUDE_CODE_EFFORT_LEVEL=max)
-        CLAUDE_CODE_EFFORT_LEVEL="$v"; export CLAUDE_CODE_EFFORT_LEVEL ;;
+        effort="$v" ;;
     esac
   done < "$f"
+  # 물려받은 깊이 환경 변수가 있으면 이 계정 깊이를 덮고 고정하므로 뺀다
+  if [ -n "$effort" ]; then unset CLAUDE_CODE_EFFORT_LEVEL; fi
 }
 case "$acct" in
   work|personal2)
@@ -45,7 +57,7 @@ case "$acct" in
       CLAUDE_CONFIG_DIR="$dir"
       export CLAUDE_CONFIG_DIR PI_CLAUDE_ACCOUNT
       account_env "$acct"
-      exec claude "$@"
+      exec claude ${effort:+"--effort=$effort"} "$@"
     fi
     # ② 장기 토큰
     unset CLAUDE_CONFIG_DIR
@@ -56,13 +68,13 @@ case "$acct" in
     fi
     export CLAUDE_CODE_OAUTH_TOKEN PI_CLAUDE_ACCOUNT
     account_env "$acct"
-    exec claude "$@"
+    exec claude ${effort:+"--effort=$effort"} "$@"
     ;;
   personal)
     # 다른 계정 탭 안에서 불려도 메인 로그인으로 켜지게 그 계정의 토큰·표시·설정 폴더를 모두 뺀다
     unset CLAUDE_CODE_OAUTH_TOKEN PI_CLAUDE_ACCOUNT CLAUDE_CONFIG_DIR
     account_env "$acct"
-    exec claude "$@"
+    exec claude ${effort:+"--effort=$effort"} "$@"
     ;;
   *)
     echo "쓰는 법: claude-as.sh work|personal|personal2 [claude 옵션...]" >&2

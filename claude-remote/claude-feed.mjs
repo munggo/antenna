@@ -3572,7 +3572,9 @@ export function runFeed(pane) {
       const cur = pickerEffort(screenNow());
       if (cur < 0 || cur === want) break;   // 깊이 줄이 없는 모델이면 그대로
       tmux("send-keys", "-t", pane, cur < want ? "Right" : "Left");
-      await sleepMs(200);
+      // 화면의 깊이가 바뀐 것을 본 뒤 다음 키: 정한 시간만 쉬고 읽으면 아직 안 바뀐 화면을 읽고 한 번 더 눌러 지나칠 수 있다(12-07).
+      // 끝이라 더 바뀌지 않으면 멈춤
+      if (!(await waitFor(() => pickerEffort(screenNow()) !== cur, 2000))) break;
     }
     tmux("send-keys", "-t", pane, "s");
     await sleepMs(800);
