@@ -29,8 +29,14 @@ xcodebuild -project PiRemote.xcodeproj -scheme AntennaMac -configuration Release
   | grep -E "error:|BUILD SUCCEEDED|BUILD FAILED" | sort -u
 APP="$OUT/Build/Products/Release/Antenna.app"
 [ -d "$APP" ] || { echo "빌드하지 못했어요" >&2; exit 1; }
-# 켜져 있으면 끄고 바꿔 넣는다
-if pkill -f "$DEST/Contents/MacOS/Antenna" 2>/dev/null; then sleep 1; fi
+# 켜져 있으면 끄고 바꿔 넣는다. 실행 파일이 바로 그 앱인 프로세스만 끈다
+# (pkill -f 는 명령 줄에 이 경로가 들어간 셸까지 꺼서, 같은 줄에 경로를 쓴 설치 명령이 중간에 멈춘 적이 있음 12-07)
+BIN="$DEST/Contents/MacOS/Antenna"
+killed=
+for p in $(pgrep -f "$BIN"); do
+  [ "$(ps -p "$p" -o comm= 2>/dev/null)" = "$BIN" ] && kill "$p" 2>/dev/null && killed=1
+done
+[ -n "$killed" ] && sleep 1
 rm -rf "$DEST"
 cp -R "$APP" "$DEST"
 open -g "$DEST"
