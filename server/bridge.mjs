@@ -1495,6 +1495,16 @@ wss.on("connection", (ws, req) => {
               /* 그새 닫혔으면 무시 */
             }
           }
+          // 비서는 늘 0번(맥 앱 ⌘0): 0번 탭이 있으면 맞바꾸고, 없으면 0번으로 옮긴다. 폰의 대화 저장은 칸 번호(%12)가 열쇠라 섞이지 않는다
+          const mine = on && idx !== 0 ? listWindows().find((w) => w.index === idx) : null;
+          if (mine) {
+            try {
+              const zero = listWindows().some((w) => w.index === 0);
+              execFileSync(TMUX_BIN, zero ? ["swap-window", "-d", "-s", mine.id, "-t", `=${SESSION}:0`] : ["move-window", "-s", mine.id, "-t", `=${SESSION}:0`]);
+            } catch {
+              /* 그새 닫혔으면 무시 */
+            }
+          }
           pushWindows();
           return;
         }

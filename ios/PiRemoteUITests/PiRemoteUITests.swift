@@ -3141,51 +3141,63 @@ final class PiRemoteUITests: XCTestCase {
         shot("ww-shortcut")
     }
 
-    /// AAJ. 비서 탭(12-08): 서랍에서 탭을 길게 눌러 '비서로 정하기' → 그 탭이 서랍 맨 위에 고정되고,
-    ///      앱을 새로 켜면 그 탭부터 열리며, 단축어 '비서에게 말하기'가 그 탭에 말을 넣는다(셸 탭이라 그 말이 셸에서 돌아 파일을 만듦).
-    ///      끝에 '비서에서 빼기'로 되돌린다(다음 시험이 처음 탭 기준이라)
+    /// AAJ. 비서 탭(12-08): 서랍에서 탭을 길게 눌러 '비서로 정하기' → 그 탭이 0번으로 옮겨지고(0번에 있던 탭과 맞바꿈, 맥 ⌘0) 서랍 맨 위에 고정되며,
+    ///      앱을 새로 켜면 그 탭부터 열리고, 단축어 '비서에게 말하기'가 그 탭에 말을 넣는다(셸 탭이라 그 말이 셸에서 돌아 파일을 만듦).
+    ///      끝에 처음 0번 탭을 다시 비서로 정해 0번으로 되돌린 뒤 '비서에서 빼기'(다음 시험이 처음 탭 기준이라)
     func testAAJ_AssistantTab() throws {
         guard let win = try? String(contentsOfFile: "/tmp/ptest/assistant-win", encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
               !win.isEmpty else { throw XCTSkip("비서 시험 준비 안 됨") }
         let said = "/tmp/ptest/assistant-said"
         try? FileManager.default.removeItem(atPath: said)
+        let isTest = { (id: String) in self.el(id).label.contains("비서시험") }
         openDrawer()
         let row = el("tab-\(win)")
         XCTAssertTrue(row.waitForExistence(timeout: 20), "비서시험 탭이 서랍에 보여야 함")
         let first = el("tab-0")
         XCTAssertTrue(first.waitForExistence(timeout: 5))
         XCTAssertGreaterThan(row.frame.minY, first.frame.minY, "정하기 전에는 번호 차례(0번 탭 아래)")
-        if !row.isHittable {
-            let from = first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -400)))
+        XCTAssertTrue(isTest("tab-\(win)") && !isTest("tab-0"), "정하기 전 비서시험 탭은 \(win)번(0번 줄: \(first.label))")
+        let reveal = { (r: XCUIElement) in
+            if !r.isHittable {
+                let from = self.el("tab-0").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -400)))
+            }
         }
+        reveal(row)
         row.press(forDuration: 1.0)
         let make = app.buttons["비서로 정하기"]
         XCTAssertTrue(make.waitForExistence(timeout: 5), "길게 누르면 '비서로 정하기'가 있어야 함")
         make.tap()
-        // 맨 위로 올라옴(0번 탭보다 위)
-        let pinned = expectation(for: NSPredicate { _, _ in self.el("tab-\(win)").frame.minY < self.el("tab-0").frame.minY }, evaluatedWith: nil)
-        XCTAssertEqual(XCTWaiter().wait(for: [pinned], timeout: 8), .completed, "비서로 정한 탭이 서랍 맨 위에 고정돼야 함")
+        // 0번으로 옮겨져 맨 위(0번에 있던 탭은 그 자리로)
+        let moved = expectation(for: NSPredicate { _, _ in isTest("tab-0") && !isTest("tab-\(win)") && self.el("tab-0").frame.minY < self.el("tab-\(win)").frame.minY }, evaluatedWith: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [moved], timeout: 8), .completed, "비서로 정한 탭이 0번으로 옮겨져 맨 위에 있어야 함(0번 줄: \(el("tab-0").label))")
         shot("aaj-drawer")
 
-        // 새로 켜면 비서 탭부터, 단축어 '비서에게 말하기'는 그 탭으로
+        // 새로 켜면 비서 탭(0번)부터, 단축어 '비서에게 말하기'는 그 탭으로
         app.terminate()
         app.launchEnvironment["PI_REMOTE_TEST_ASSISTANT"] = "1"
         app.launchEnvironment["PI_REMOTE_TEST_SAY"] = "echo 비서 > \(said)"
         app.launch()
         openDrawer()
-        let active = expectation(for: NSPredicate(format: "value == '선택됨'"), evaluatedWith: el("tab-\(win)"))
-        XCTAssertEqual(XCTWaiter().wait(for: [active], timeout: 20), .completed, "새로 켜면 비서 탭이 지금 탭이어야 함(현재: \(el("tab-\(win)").value ?? "-"))")
+        let active = expectation(for: NSPredicate(format: "value == '선택됨'"), evaluatedWith: el("tab-0"))
+        XCTAssertEqual(XCTWaiter().wait(for: [active], timeout: 20), .completed, "새로 켜면 비서 탭이 지금 탭이어야 함(현재: \(el("tab-0").value ?? "-"))")
         let arrived = expectation(for: NSPredicate { _, _ in FileManager.default.fileExists(atPath: said) }, evaluatedWith: nil)
         XCTAssertEqual(XCTWaiter().wait(for: [arrived], timeout: 20), .completed, "단축어 '비서에게 말하기'의 말이 비서 탭에 들어가야 함")
         shot("aaj-launch")
 
-        // 되돌리기
-        el("tab-\(win)").press(forDuration: 1.0)
+        // 되돌리기: 처음 0번 탭(지금 \(win)번)을 비서로 → 다시 0번으로 맞바뀜 → 빼기
+        let orig = el("tab-\(win)")
+        reveal(orig)
+        orig.press(forDuration: 1.0)
+        XCTAssertTrue(make.waitForExistence(timeout: 5), "처음 0번 탭을 길게 누르면 '비서로 정하기'가 있어야 함")
+        make.tap()
+        let swapped = expectation(for: NSPredicate { _, _ in isTest("tab-\(win)") && !isTest("tab-0") }, evaluatedWith: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [swapped], timeout: 8), .completed, "처음 0번 탭을 비서로 정하면 다시 0번으로 와야 함")
+        el("tab-0").press(forDuration: 1.0)
         let unmake = app.buttons["비서에서 빼기"]
         XCTAssertTrue(unmake.waitForExistence(timeout: 5), "비서 탭을 길게 누르면 '비서에서 빼기'가 있어야 함")
         unmake.tap()
-        let back = expectation(for: NSPredicate { _, _ in self.el("tab-\(win)").frame.minY > self.el("tab-0").frame.minY }, evaluatedWith: nil)
+        let back = expectation(for: NSPredicate { _, _ in !self.app.buttons["비서에서 빼기"].exists && isTest("tab-\(win)") && self.el("tab-\(win)").frame.minY > self.el("tab-0").frame.minY }, evaluatedWith: nil)
         XCTAssertEqual(XCTWaiter().wait(for: [back], timeout: 8), .completed, "빼면 번호 차례로 돌아가야 함")
     }
 

@@ -175,10 +175,21 @@ try {
   await ask({ type: "assistant-say", id: id(302), text: `echo 비서 >> ${mark}` });
   await sleep(600);
   ok(execFileSync("cat", [mark], { encoding: "utf8" }).trim().split("\n").length === 1, "같은 요청을 다시 보내도 한 번만 들어감");
+  // 비서는 늘 0번: 다른 탭을 정하면 그 탭이 0번으로 오고 0번에 있던 탭은 그 자리로(맞바꿈), 앞 탭의 표시는 지워짐
+  const bgName = wins.find((w) => w.index === a.window)?.name;
   ws.send(JSON.stringify({ type: "set-assistant", index: a.window, on: true }));
-  ok(Boolean(await waitFor(() => wins.find((w) => w.index === a.window)?.assistant && !wins.find((w) => w.index === 0)?.assistant, 4000)), "다른 탭을 비서로 정하면 앞 탭의 표시는 지워짐");
-  ws.send(JSON.stringify({ type: "set-assistant", index: a.window, on: false }));
+  ok(Boolean(await waitFor(() => {
+    const z = wins.find((w) => w.index === 0), old = wins.find((w) => w.index === a.window);
+    return z?.assistant && z.name === bgName && old?.name === "보통탭" && !old.assistant;
+  }, 4000)), `다른 탭을 비서로 정하면 그 탭이 0번으로 맞바뀌고 앞 탭의 표시는 지워짐(${JSON.stringify(wins.map((w) => [w.index, w.name, w.assistant]))})`);
+  ws.send(JSON.stringify({ type: "set-assistant", index: 0, on: false }));
   ok(Boolean(await waitFor(() => wins.length && !wins.some((w) => w.assistant), 4000)), "'비서에서 빼기' 뒤에는 비서 탭이 없음");
+  ok(wins.find((w) => w.index === 0)?.name === bgName, "빼도 번호는 그대로(0번에 남음)");
+  // 다음 확인이 0번 보통 탭 기준이라 되돌림: 보통 탭을 비서로(다시 0번으로) → 빼기
+  ws.send(JSON.stringify({ type: "set-assistant", index: a.window, on: true }));
+  await waitFor(() => wins.find((w) => w.index === 0)?.name === "보통탭", 4000);
+  ws.send(JSON.stringify({ type: "set-assistant", index: 0, on: false }));
+  ok(Boolean(await waitFor(() => wins.find((w) => w.index === 0)?.name === "보통탭" && wins.find((w) => w.index === a.window)?.name === bgName && !wins.some((w) => w.assistant), 4000)), "되돌림: 보통 탭이 다시 0번");
   ws.close();
 
   // 끝남 알림을 위한 판정: 시킨 칸이 없어도 끝난 때를 적기 전까지는 백그라운드 일

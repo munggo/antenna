@@ -320,7 +320,7 @@ Things to know:
 
 Make one Claude Code tab your assistant and it becomes the place you always talk to. It does short things itself (checking calendar or mail, looking things up, answering questions) and hands work in other project folders to a background tab in that folder, then tells you the result when the summary comes back.
 
-To set it: in the app's drawer (phone or Mac), long-press a tab and choose **Make assistant**. There is only one assistant, so picking another tab replaces the old one. To undo, choose **Remove as assistant** from the same menu.
+To set it: in the app's drawer (phone or Mac), long-press a tab and choose **Make assistant**. There is only one assistant, so picking another tab replaces the old one. The assistant tab always moves to window 0 (it swaps places with the tab that was there; ⌘0 in the Mac app). To undo, choose **Remove as assistant** from the same menu.
 
 - The assistant tab is pinned at the top of the drawer with a sparkle mark. When it waits for an answer or an approval it shows purple text like any other tab.
 - When the app starts fresh it opens the assistant tab. If you opened it from a notification you land on that tab instead, and coming back from another app keeps the tab you were on.
