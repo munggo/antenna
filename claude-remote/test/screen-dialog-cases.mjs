@@ -1,6 +1,6 @@
 // 훅 없이 묻는 Claude Code 창(피드백 초안 종료 안내·목록·검토, /export 같은 명령 창) 판정과 폰 카드 만들기 시험.
 // 화면은 실제 Claude Code 2.1.325 에서 캡처한 모양(11-15). 실행: node claude-remote/test/screen-dialog-cases.mjs
-const { screenDialog, parseGuide, dialogCard } = await import(new URL("../claude-feed.mjs", import.meta.url).pathname);
+const { screenDialog, parseGuide, dialogCard, approveKeys } = await import(new URL("../claude-feed.mjs", import.meta.url).pathname);
 
 const TOP = "▔".repeat(120), LINE = "─".repeat(120);
 const blank = (n) => "\n".repeat(n);
@@ -153,6 +153,14 @@ const export331n = `${blank(3)}${"▔".repeat(40)}\n   Export conversation\n   �
   "     Save to file       Save the\n                        conversation to a\n                        file\n   ↑/↓ to navigate · Enter to\n   select · Esc to cancel\n";
 const XN = screenDialog(export331n);
 ok(XN?.items.length === 2 && XN.items[0].desc === "Copy the conversation to your system clipboard" && XN.items[1].label === "Save to file", `50칸 접힌 설명도 한 선택지로(${XN?.items.map((i) => `${i.label}: ${i.desc}`).join(" / ")})`);
+
+// 승인 카드의 '허용'으로 누를 키(12-08 사용자 보고: 아티팩트 지우기 확인은 승인 훅으로 와서 승인 카드가 됐는데, 허용하면 '1'을 눌러 창이 그대로 남음)
+const keysOf = (d) => JSON.stringify(approveKeys(d));
+ok(keysOf(screenDialog(del())) === '[{"key":"Down"},{"key":"Enter"}]', `번호 없는 No/Yes 창: 허용은 Yes 로 ↓ 다음 Enter(${keysOf(screenDialog(del()))})`);
+ok(keysOf(screenDialog(del(true, " "))) === '[{"key":"Enter"}]', "맥에서 Yes 로 옮겨 둔 창: 허용은 Enter 만");
+ok(keysOf(screenDialog(approval)) === '[{"key":"1"}]' && keysOf(screenDialog(approvalCol0)) === '[{"key":"1"}]', "번호 고르기 승인 창: 예전처럼 '1'");
+ok(keysOf(null) === '[{"key":"1"}]', "창을 읽지 못하면 예전처럼 '1'");
+ok(approveKeys(screenDialog(export331())) === null, "'예' 줄이 없는 번호 없는 목록(/export): 누르지 않음");
 
 console.log(`전체 ${total}개 중 틀림 ${bad}개`);
 process.exit(bad ? 1 : 0);

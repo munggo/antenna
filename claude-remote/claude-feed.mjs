@@ -696,6 +696,19 @@ export function dialogCard(d) {
   return { title, question: [tr(`맥 화면: ${title}`, `Mac screen: ${title}`), ...body, ...hint, tr("('취소'는 카드만 닫아요. 맥 화면은 그대로예요)", "(Cancel only closes this card. The Mac screen stays as it is)")].join("\n"), options, press, ...input };
 }
 
+/** 승인 카드의 '허용'으로 맥 창에서 누를 키. 번호 고르기 창('❯ 1. Yes')이거나 창을 읽지 못하면 예전처럼 '1'.
+ *  번호 없는 목록('❯ No' / '  Yes': 아티팩트 지우기 확인 등)은 '1'이 먹지 않아 '예' 줄로 옮겨 Enter
+ *  (12-08: 이 창은 승인 훅으로 와서 승인 카드가 됐는데, 허용하면 '1'을 눌러 창이 그대로 남았다). '예' 줄이 없으면 null(누르지 않음) */
+const YES_ITEM = /^(yes|allow|approve|confirm|continue|proceed|ok)\b/i;
+export function approveKeys(d) {
+  const nav = (d?.items ?? []).filter((it) => it.nav);
+  if (!nav.length) return [{ key: "1" }];
+  const yes = nav.findIndex((it) => YES_ITEM.test(it.label));
+  if (yes < 0) return null;
+  const steps = yes - Math.max(0, d.cursor ?? 0);
+  return [...Array(Math.abs(steps)).fill({ key: steps > 0 ? "Down" : "Up" }), { key: "Enter" }];
+}
+
 /**
  * 대화 기록을 읽기 시작할 자리. 이미지·긴 출력이 쌓인 대화는 수백 MB 가 되는데, 한 번에 문자열로 만들 수 있는 크기(약 512MB)를
  * 넘으면 읽기가 실패해 폰 채팅이 비고 훅마다 같은 읽기를 되풀이했다(11-15: 658MB 대화 탭에 새 연결부가 뜨면 메시지 0개).
@@ -1332,6 +1345,19 @@ export function runFeed(pane) {
   const broadcast = (o) => {
     for (const c of clients) write(c, o);
   };
+  /** 폰에 떠 있어야 할 질문 카드(고르는 질문·화면 창·계정·한도·끄기·뒤 작업). 처음 대화와 카드 다시 보내기가 함께 씀 */
+  const cardQuestions = () => [...[...questions.values()].map((q) => q.item), ...(screenAsk ? [screenAsk.item] : []), ...(accountAsk?.item ? [accountAsk.item] : []),
+    ...(limitAsk ? [limitAsk.item] : []), ...(exitAsk ? [exitAsk.item] : []), ...(parkAsk ? [parkAsk.item] : [])];
+  /** 열린 카드를 다시 보냄(sock 을 주면 그 연결에만). 보낸 카드 수를 돌려줌. 앱은 같은 번호의 카드를 한 번만 그리므로 잃은 카드만 되살아난다
+   *  (12-08 사용자 보고: 아티팩트 지우기 확인 창이 맥에 21분 떠 있었는데 폰에는 카드가 없었다. 앱은 탭을 옮길 때 카드를 지우고 그 탭의
+   *  처음 대화로 다시 받는데, 그것이 오지 않는 길이 있다. 연결부는 카드가 떠 있다고 여겨 화면 창 카드도 띄우지 않았다) */
+  const resendCards = (sock = null) => {
+    const send = (o) => (sock ? write(sock, o) : broadcast(o));
+    const qs = cardQuestions();
+    for (const item of approvals.values()) send({ t: "approval", item });
+    for (const question of qs) send({ t: "question", question });
+    return approvals.size + qs.length;
+  };
   /** 폰 할 일 칸: 일하는 중이거나 남은 일이 있을 때만 */
   const visibleTodos = () => {
     const t = conv.todos();
@@ -1394,7 +1420,7 @@ export function runFeed(pane) {
     return {
       t: "snapshot", v: FEED_VERSION, agent: "claude", messages: msgs.slice(-MAX_MESSAGES), truncated: Math.max(0, msgs.length - MAX_MESSAGES),
       working, queue: q, canSend: true, notice: null, context: contextNow(), compacting: !!compactSince, since: working ? workSince : null,
-      approvals: [...approvals.values()], questions: [...[...questions.values()].map((q) => q.item), ...(screenAsk ? [screenAsk.item] : []), ...(accountAsk?.item ? [accountAsk.item] : []), ...(limitAsk ? [limitAsk.item] : []), ...(exitAsk ? [exitAsk.item] : []), ...(parkAsk ? [parkAsk.item] : [])], todos: visibleTodos(), planMode: permMode === "plan", compactSince: compactSince || null,
+      approvals: [...approvals.values()], questions: cardQuestions(), todos: visibleTodos(), planMode: permMode === "plan", compactSince: compactSince || null,
       permMode, modelChoices: MODEL_CHOICES, rev: CODE_REV,
     };
   };
@@ -1753,19 +1779,33 @@ export function runFeed(pane) {
     limitAsk = null;
     if (!approvals.size && !questions.size && !screenAsk && tmux("show-options", "-w", "-v", "-t", pane, "@pi_status") === "asking") setStatus(working ? "working" : viewing() ? "" : "yourturn");
   };
-  const openScreenAsk = (d) => {
-    const quiet = flowNotified;
+  const openScreenAsk = (d, { now = false } = {}) => {
+    const quiet = now || flowNotified;
     const card = dialogCard(d);
     const id = `cc-s-${Date.now()}`;
     screenAsk = { id, sig: d.sig, press: card.press, input: !!d.input,
       item: { id, question: card.question, options: card.options, multiSelect: false, since: Date.now(), kind: card.kind ?? "select", ...(card.placeholder ? { placeholder: card.placeholder } : {}) } };
     broadcast({ t: "question", question: screenAsk.item });
     setStatus("asking");
-    logHook(`맥 화면 창을 폰 카드로${quiet ? "(알림 없이)" : ""}: ${d.title}`);
+    logHook(`맥 화면 창을 폰 카드로${now ? "(폰 글이 막혀 바로)" : ""}${quiet ? "(알림 없이)" : ""}: ${d.title}`);
     if (quiet) return;
     flowNotified = true;
     askNotify("prompt", tr("Claude Code 가 물어봐요", "Claude Code is asking"), card.title);
   };
+  /** 폰에서 보낸 글·메뉴가 맥의 확인 창에 막힘: 폰에 그 창의 카드가 꼭 있게 한다. 열린 카드가 있으면 그 연결에 다시 보내고(앱이 잃었을 수 있음),
+   *  하나도 없으면 화면의 창을 기다리지 않고 바로 카드로(폰을 보고 있으니 알림은 없이. 취소로 닫았던 창도 다시). 막힘 알림 글은 부른 쪽이 보낸다.
+   *  카드에 답한 지 4초 안이면 새로 띄우지 않음(그 답의 키로 곧 닫힐 창: 화면 창 감시와 같은 기준) */
+  const ensureCard = (sock) => {
+    if (resendCards(sock) || switching || pickerBusy || Date.now() - lastCardAt < 4000) return;
+    const d = screenDialog(tmux("capture-pane", "-p", "-t", pane) ?? "");
+    if (!d) return;
+    dlgDismissed = null;
+    openScreenAsk(d, { now: true });
+  };
+  // 열린 카드를 15초마다 다시 보냄(resendCards: 앱이 잃은 카드만 되살아남). 시험은 PI_REMOTE_CARD_RESEND_SEC 로 줄임
+  setInterval(() => {
+    if (clients.size && !switching) resendCards();
+  }, Number(process.env.PI_REMOTE_CARD_RESEND_SEC ?? 15) * 1000);
   const answerScreenAsk = (o) => {
     const a = screenAsk;
     if (!a) return;
@@ -2375,6 +2415,7 @@ export function runFeed(pane) {
         // (11-21: 폰 카드가 없을 때 보낸 '1'이 질문의 답 '1'로 들어감). '멈추고 보내기'면 그 창을 닫고(거부·취소) 보냄
         if (dialogOpen(screenNow())) {
           if (o.mode !== "interrupt") {
+            ensureCard(sock);   // '카드에서 답하라'는데 폰에 카드가 없으면 안 됨(12-08)
             return void write(sock, { t: "notice", text: tr("맥 Claude Code 에 확인·질문 창이 떠 있어 보내지 않았어요. 카드에서 먼저 답하거나 '멈추고 보내기'로 보내 주세요", "A prompt or question is open in Claude Code on the Mac, so it wasn't sent. Answer the card first, or send with 'Stop and send'") });
           }
           tmux("send-keys", "-t", pane, "Escape");
@@ -2420,12 +2461,22 @@ export function runFeed(pane) {
         if (compactSince) return void write(sock, { t: "notice", text: tr("이미 대화를 압축하는 중이에요", "Already compacting the conversation") });
         return void paste("/compact");
       case "approval": {
-        // 폰 승인 카드: 허용은 '1', 거부는 Esc(맥 창과 같음)
+        // 폰 승인 카드: 거부는 Esc(맥 창과 같음). 허용은 맥 창 모양에 맞는 키(approveKeys: 번호 고르기는 '1', 번호 없는 No/Yes 목록은 Yes 로 옮겨 Enter)
         const id = String(o.id ?? "");
         if (!approvals.has(id)) return;
         approvalDone(id);
-        if (o.approved === true) setStatus("working");
-        return void pressKeys([{ key: o.approved === true ? "1" : "Escape" }]);
+        if (o.approved !== true) return void pressKeys([{ key: "Escape" }]);
+        setStatus("working");
+        return void (async () => {
+          // 창이 그려진 뒤에 모양을 본다(훅은 창보다 먼저 와서, 바로 답하면 아직 없을 수 있음. pressKeys 와 같은 기다림)
+          const raw = () => tmux("capture-pane", "-p", "-t", pane) ?? "";
+          for (let i = 0; i < 33 && !ESC_CANCEL.test(raw()); i++) await sleepMs(150);
+          const keys = approveKeys(screenDialog(raw()));
+          if (keys) return void (await pressKeys(keys));
+          // 누를 줄을 모름: 누르지 않음. 카드가 닫혔으니 곧 화면 창 카드가 떠서 직접 고를 수 있다
+          logHook("폰에서 허용했지만 맥 창에서 '예' 줄을 찾지 못해 누르지 않음");
+          write(sock, { t: "notice", text: tr("맥 창에서 허용할 줄을 찾지 못해 누르지 않았어요. 곧 뜨는 화면 카드에서 골라 주세요", "Couldn't find the option to allow in the Mac prompt, so nothing was pressed. Pick it from the screen card that appears next") });
+        })();
       }
       case "question-answer": {
         const id = String(o.id ?? "");
@@ -3626,7 +3677,10 @@ export function runFeed(pane) {
     const { model = "", effort = "" } = want;
     const notice = (ko, en) => write(sock, { t: "notice", text: tr(ko, en) });
     const scr = screenNow();
-    if (dialogOpen(scr)) return void notice("맥 Claude Code 에 확인·질문 창이 떠 있어 바꾸지 않았어요. 카드에서 먼저 답해 주세요", "A prompt is open in Claude Code on the Mac, so nothing was changed. Answer the card first");
+    if (dialogOpen(scr)) {
+      ensureCard(sock);
+      return void notice("맥 Claude Code 에 확인·질문 창이 떠 있어 바꾸지 않았어요. 카드에서 먼저 답해 주세요", "A prompt is open in Claude Code on the Mac, so nothing was changed. Answer the card first");
+    }
     if (!inputEmpty(scr)) return void notice("맥 입력창에 쓰던 글이 있어 바꾸지 않았어요", "There's text in the Mac input box, so nothing was changed");
     const name = model === "default" ? "Default" : (MODEL_CHOICES.find((c) => c.id === model)?.name ?? "");
     const before = String(tmux("show-options", "-w", "-v", "-t", pane, "@ai_thinking") ?? "").trim();
