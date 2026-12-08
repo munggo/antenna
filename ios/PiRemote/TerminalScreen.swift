@@ -92,10 +92,10 @@ struct TerminalScreen: View {
         }
         .confirmationDialog("끝난 백그라운드 탭 \(session.windows.filter(\.finishedBackground).count)개를 닫을까요?",
                             isPresented: $confirmCloseFinished, titleVisibility: .visible) {
-            Button("모두 닫기", role: .destructive) { session.closeFinishedBackground() }
+            Button("지금 닫기", role: .destructive) { session.closeFinishedBackground() }
             Button("취소", role: .cancel) {}
         } message: {
-            Text("결과는 시킨 탭에 이미 보냈어요. 그 탭들에서 켜 둔 pi·Claude Code 도 함께 꺼져요.")
+            Text("결과는 시킨 탭에 이미 보냈어요. 그냥 두어도 30분 쉬면 저절로 닫혀요. 그 탭들에서 켜 둔 pi·Claude Code 도 함께 꺼져요.")
         }
         .confirmationDialog("연결 토큰을 새로 바꿀까요?", isPresented: $confirmRotate, titleVisibility: .visible) {
             Button("새로 바꾸기") { session.rotateToken() }

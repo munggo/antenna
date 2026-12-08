@@ -1,6 +1,6 @@
 // 탭 목록 판정(server/windows.mjs): 백그라운드 탭 정보·시킨 탭 찾기·뒤에서 도는 일·모델과 생각 깊이·'끝난 것 모두 닫기'가 고르는 탭.
 // tmux 없이 list-windows 출력 모양의 글로 시험한다. 실행: node server/test/windows.test.mjs
-import { assistantWindow, finishedBackgroundIds, forApp, isFinishedBackground, parseWindows, WINDOW_FORMAT } from "../windows.mjs";
+import { assistantWindow, finishedBackgroundIds, forApp, isFinishedBackground, parseWindows, staleFinishedIds, WINDOW_FORMAT } from "../windows.mjs";
 
 let fail = 0;
 const ok = (c, n) => { console.log(`${c ? "통과" : "실패"}: ${n}`); if (!c) fail++; };
@@ -10,7 +10,7 @@ const FIELDS = WINDOW_FORMAT.split(":::").map((f) => f.slice(2, -1));
 const line = (o) => FIELDS.map((f) => String(o[f] ?? "")).join(":::");
 const out = [
   line({ window_id: "@1", window_index: 0, window_name: "메인 작업", window_active: 1, pane_id: "%1" }),
-  line({ window_id: "@2", window_index: 1, window_name: "bg 테스트 고치기", pane_id: "%2", "@pi_status": "working", "@bg_by": "user", "@bg_started": 1000, "@bg_from": "%1", "@ai_model": "Opus 5.5", "@ai_thinking": "high",
+  line({ window_id: "@2", window_index: 1, window_name: "⚙️ 테스트 고치기", pane_id: "%2", "@pi_status": "working", "@bg_by": "user", "@bg_started": 1000, "@bg_from": "%1", "@ai_model": "Opus 5.5", "@ai_thinking": "high",
     "@ai_account": "personal", "@ai_account_pin": "work", "@ai_account_next": "work", "@ai_account_phase": "wait" }),
   line({ window_id: "@3", window_index: 2, window_name: "bg 문서 정리", pane_id: "%3", "@pi_status": "yourturn", "@bg_by": "ai", "@bg_started": 1000, "@bg_done": 2000, "@bg_from": "%1" }),
   line({ window_id: "@4", window_index: 3, window_name: "bg 예전 탭", pane_id: "%4", "@bg_by": "phone", "@bg_started": 1000, "@bg_origin": "%1" }),
@@ -63,6 +63,24 @@ ok(!isFinishedBackground({ ...at(2), status: "working" }), "끝난 뒤 다시 �
 ok(JSON.stringify(finishedBackgroundIds(w)) === JSON.stringify(["@3", "@5"]), `닫을 탭은 창 고유 번호로 → ${finishedBackgroundIds(w).join(", ")}`);
 const onlyDone = parseWindows([out.split("\n")[2], out.split("\n")[4]].join("\n"));
 ok(JSON.stringify(finishedBackgroundIds(onlyDone)) === JSON.stringify(["@5"]), "모두 끝난 백그라운드 탭뿐이면 맨 앞 하나는 남김(세션이 사라지지 않게)");
+
+// 끝난 탭 저절로 닫기: 끝난 채로 30분 쉰 것만, 보고 있는 탭은 두고, 다시 일하면 처음부터
+const M = 60_000, since = new Map();
+ok(staleFinishedIds(w, since, 0, 30 * M).length === 0 && since.size === 2, `처음 볼 때는 닫지 않고 끝난 때만 적음(${[...since.keys()]})`);
+ok(staleFinishedIds(w, since, 29 * M, 30 * M).length === 0, "30분이 안 됐으면 닫지 않음");
+ok(JSON.stringify(staleFinishedIds(w, since, 30 * M, 30 * M)) === JSON.stringify(["@3", "@5"]), "끝난 채로 30분 쉬면 닫음");
+const viewing = w.map((x) => (x.id === "@3" ? { ...x, active: true } : { ...x, active: false }));
+ok(JSON.stringify(staleFinishedIds(viewing, since, 40 * M, 30 * M)) === JSON.stringify(["@5"]), "지금 보고 있는 탭은 30분이 지나도 닫지 않음");
+const again = w.map((x) => (x.id === "@3" ? { ...x, status: "working" } : x));
+staleFinishedIds(again, since, 41 * M, 30 * M);
+ok(!since.has("@3") && since.has("@5"), "다시 일하면 센 시간을 지움");
+ok(JSON.stringify(staleFinishedIds(w, since, 42 * M, 30 * M)) === JSON.stringify(["@5"]) && since.get("@3") === 42 * M, "다시 끝나면 그때부터 다시 셈");
+ok(JSON.stringify(staleFinishedIds(w, since, 72 * M, 30 * M)) === JSON.stringify(["@3", "@5"]), "다시 30분 쉬면 닫음");
+staleFinishedIds(w.filter((x) => x.id !== "@5"), since, 73 * M, 30 * M);
+ok(!since.has("@5"), "닫힌 탭은 센 시간에서 빠짐");
+const s2 = new Map();
+staleFinishedIds(onlyDone, s2, 0, 30 * M);
+ok(JSON.stringify(staleFinishedIds(onlyDone, s2, 30 * M, 30 * M)) === JSON.stringify(["@5"]), "끝난 탭뿐이면 하나는 남김");
 
 console.log(fail ? `실패 ${fail}개` : "모두 통과");
 process.exit(fail ? 1 : 0);

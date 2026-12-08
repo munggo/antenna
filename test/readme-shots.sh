@@ -102,8 +102,8 @@ tmux set-option -w -t "$S:0" @ai_model 'Opus 5.5'
 tmux set-option -w -t "$S:0" @ai_thinking medium
 P1=$(win "$(nm '날씨 API' 'Weather API')" @pi_status asking @ai_model 'Sonnet 5.5' @ai_thinking medium)
 T=$(tmux new-window -d -P -F '#{window_index}' -t "$S:" -n "$(nm '셸' 'Shell')" -c "$R" "sh $D/term.sh")
-win "$(nm 'bg 위젯 시험 고치기' 'bg fix widget tests')" @bg_by phone @bg_started $((NOW - 540)) @pi_status working @ai_model 'Sonnet 5.5' @ai_thinking high >/dev/null
-win "$(nm 'bg 릴리스 노트 쓰기' 'bg write release notes')" @bg_by ai @bg_started $((NOW - 3000)) @bg_done $((NOW - 1200)) @pi_status yourturn @ai_model 'Haiku 5.5' >/dev/null
+win "$(nm '⚙️ 위젯 시험 고치기' '⚙️ fix widget tests')" @bg_by phone @bg_started $((NOW - 540)) @pi_status working @ai_model 'Sonnet 5.5' @ai_thinking high >/dev/null
+win "$(nm '⚙️ 릴리스 노트 쓰기' '⚙️ write release notes')" @bg_by ai @bg_started $((NOW - 3000)) @bg_done $((NOW - 1200)) @pi_status yourturn @ai_model 'Haiku 5.5' >/dev/null
 [ "$P1" = 1 ] && [ "$T" = 2 ] || { echo "탭 번호가 예상과 달라요(tmux 의 base-index 설정 확인): pi=$P1 셸=$T" >&2; exit 1; }
 k=0
 for scene in claude pi; do

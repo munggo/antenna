@@ -1104,13 +1104,13 @@ final class PiRemoteUITests: XCTestCase {
         _ = waitGone(el("stopButton"), 30)
     }
 
-    /// V. 주간 사용량: 서랍 아래 '사용량' 줄(오른쪽에 계정별 이번 주 %, 12-08 카드에서 바꿈) → 누르면 사용량 화면(주간 추이 그래프·하루 사용량)
+    /// V. 주간 사용량: 서랍 맨 아래 계정별 가로 막대(12-08 밤, 전체·Fable 을 한 막대에) → 누르면 사용량 화면(주간 추이 그래프·하루 사용량)
     ///    (시험 브리지는 가짜 7일 기록 폴더를 봄: PI_REMOTE_USAGE_DIR)
     func testV_UsageGraph() {
         relaunch(test: "")
         openDrawer()
         let card = el("drawerUsage")
-        XCTAssertTrue(card.waitForExistence(timeout: 10), "서랍 아래 '사용량' 줄이 보여야 함")
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "서랍 맨 아래 사용량 막대가 보여야 함")
         let pct = expectation(for: NSPredicate(format: "label CONTAINS '%'"), evaluatedWith: card)
         XCTAssertEqual(XCTWaiter().wait(for: [pct], timeout: 15), .completed, "'사용량' 줄에 이번 주 %가 보여야 함(현재: \(card.label))")
         XCTAssertTrue(card.label.contains("개인") || card.label.contains("이번 주"), "'사용량' 줄에 계정별 사용량(이름·%)이 보여야 함(현재: \(card.label))")
@@ -1678,8 +1678,10 @@ final class PiRemoteUITests: XCTestCase {
         XCTAssertTrue(w.exists && d.exists && dj.exists && j.exists, "탭 넷이 다 보여야 함")
         XCTAssertLessThan(j.frame.minY, title.frame.minY, "보통 탭은 백그라운드 칸 위에")
         XCTAssertGreaterThan(w.frame.minY, title.frame.minY, "백그라운드 탭은 그 칸 아래에")
-        // 2) 줄 글: 이름은 앞의 bg 를 뗀 할 일, 상태·걸린 시간·시킨 탭
-        XCTAssertTrue(w.label.contains("테스트 고치기") && !w.label.contains("bg 테스트"), "이름은 앞의 bg 를 뗀 할 일(현재: \(w.label))")
+        // 2) 줄 글: 이름은 앞 표시('⚙️ '·옛 'bg '·'⚙ ')를 뗀 할 일, 상태·걸린 시간·시킨 탭
+        XCTAssertTrue(w.label.contains("테스트 고치기") && !w.label.contains("⚙"), "이름은 앞의 ⚙️ 를 뗀 할 일(현재: \(w.label))")
+        XCTAssertTrue(d.label.contains("문서 정리하기") && !d.label.contains("bg 문서"), "12-08 전 이름('bg …')도 표시를 뗌(현재: \(d.label))")
+        XCTAssertTrue(dj.label.contains("서버 띄우기") && !dj.label.contains("⚙"), "변형 선택자 없는 '⚙ …'도 표시를 뗌(현재: \(dj.label))")
         XCTAssertTrue(has(w, "작업 중 · \\d+분 · 시킨탭에서 시킴"), "일하는 중·걸린 시간·시킨 탭(현재: \(w.label))")
         XCTAssertTrue(has(d, "끝남 · 1시간( \\d+분)? 전 · 시킨탭의 AI가 시킴"), "끝난 때·AI 가 시킴(현재: \(d.label))")
         XCTAssertTrue(has(dj, "끝남 · \\d+분 전 · 폰에서 시킴"), "끝났지만 뒤에서 셸이 돎·폰에서 시킴(현재: \(dj.label))")
@@ -1688,19 +1690,22 @@ final class PiRemoteUITests: XCTestCase {
         XCTAssertFalse(d.label.contains("Opus"), "모델을 모르는 탭에는 모델 줄이 없음(현재: \(d.label))")
         // 뒤에서 도는 일은 줄 아래 따로 누르는 '백그라운드 작업 N ›'(종류를 합한 수: 셸 1개 · 에이전트 2개 → 3)
         XCTAssertEqual(el("tab-jobs-\(doneJobs)").label, "백그라운드 작업 1")
-        XCTAssertTrue(el("tab-jobs-\(jobsTab)").label.contains("백그라운드 작업 3") && !j.label.contains("백그라운드 작업"),
+        // 준비한 값은 3이지만, 그 탭의 가짜 Claude Code 연결부가 곧 실제로 도는 것(셸 1 · 에이전트 1)으로 다시 적어 2가 되기도 한다(둘 다 합한 수)
+        let jobsLabel = el("tab-jobs-\(jobsTab)").label
+        XCTAssertTrue((jobsLabel.contains("백그라운드 작업 3") || jobsLabel.contains("백그라운드 작업 2")) && !j.label.contains("백그라운드 작업"),
                       "보통 탭의 뒤에서 도는 일은 줄 아래 단추에(현재: 줄 \(j.label) / 단추 \(el("tab-jobs-\(jobsTab)").label))")
         XCTAssertFalse(el("tab-jobs-\(working)").exists, "뒤에서 도는 일이 없는 탭에는 단추가 없음")
         shot("ss-drawer")
         // 3) ☰ 점: 일하는 백그라운드 탭은 넣지 않음(그 탭 말고는 일하는 탭이 없음)
         closeDrawer()
         XCTAssertFalse(el("drawerButton").label.contains("작업 중"), "일하는 백그라운드 탭은 ☰ 점에 넣지 않아야 함(현재: \(el("drawerButton").label))")
-        // 4) 끝난 것 모두 닫기: 확인 창(닫을 수 1개) → 끝나고 쉬는 탭만 닫힘
+        // 4) 끝난 탭 지금 닫기(그냥 두면 30분 뒤 브리지가 닫음): 확인 창(닫을 수 1개) → 끝나고 쉬는 탭만 닫힘
         openDrawer()
         let closeAll = el("bgCloseFinished")
-        XCTAssertTrue(closeAll.waitForExistence(timeout: 5), "끝난 것이 있으면 '끝난 것 모두 닫기' 단추")
+        XCTAssertTrue(closeAll.waitForExistence(timeout: 5), "끝난 것이 있으면 '끝난 N개 지금 닫기' 단추")
+        XCTAssertTrue(closeAll.label.contains("끝난 1개 지금 닫기"), "단추에 닫을 개수(현재: \(closeAll.label))")
         closeAll.tap()
-        let confirm = app.buttons["모두 닫기"]
+        let confirm = app.buttons["지금 닫기"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 5), "확인 창이 떠야 함")
         XCTAssertTrue(app.staticTexts["끝난 백그라운드 탭 1개를 닫을까요?"].exists, "확인 창에 닫을 개수(1개)")
         shot("ss-confirm")
@@ -2515,8 +2520,8 @@ final class PiRemoteUITests: XCTestCase {
         XCTAssertTrue(grew(count), "Gemini CLI 를 고르면 탭이 하나 늘어야 함(전 \(count)개, 지금 \(tabCount())개)")
     }
 
-    /// AAA. 서랍의 이번 주 사용량(11-18 사용자 '전체와 Fable 의 색을 구분해서'). 12-08 저녁부터 카드 대신 '사용량' 줄 오른쪽에 '개인 43% · 회사 6%'
-    ///      (모델별 한도는 90%를 넘을 때만 보이고), 읽어 주는 글(접근성)에는 계정마다 'Fable 74%'·초기화 때까지 담긴다. 그 글로 값을 본다.
+    /// AAA. 서랍의 이번 주 사용량(11-18 사용자 '전체와 Fable 의 색을 구분해서'). 12-08 밤부터 서랍 맨 아래 계정마다 가로 막대 하나
+    ///      (위 칸 전체·아래 칸 Fable, 오른쪽 숫자도 같은 색), 읽어 주는 글(접근성)에는 계정마다 'Fable 74%'·초기화 때까지 담긴다. 그 글로 값을 본다.
     ///      값은 시험 브리지가 /tmp/ptest/usage.json(사용량 조회 응답)·accounts.json(회사 계정 값)에서 읽는다(test/app.sh):
     ///      ① 개인 43%·Fable 74%, 회사 6%  ② 사용량 화면의 계정 카드에 모델별 막대  ③ 모델별 한도가 없어지면 한 겹(글도 없음)
     ///      ④ 모델별 한도가 여럿이면 가장 많이 쓴 것 하나(Fable 95%), 회사 계정에 적힌 Fable 값(구분 이름 oi → 'Fable 31%'),
@@ -2546,7 +2551,7 @@ final class PiRemoteUITests: XCTestCase {
 
         // ① 모든 모델 43% · Fable 74%, 회사 6%
         openDrawer()
-        XCTAssertTrue(card.waitForExistence(timeout: 10), "서랍 아래 '사용량' 줄이 보여야 함")
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "서랍 맨 아래 사용량 막대가 보여야 함")
         shows("label CONTAINS '개인' AND label CONTAINS '43%' AND label CONTAINS 'Fable 74%'", "개인 계정에 모든 모델 43%와 Fable 74%가 보여야 함")
         shows("label CONTAINS '회사' AND label CONTAINS '6%'", "회사 계정 6%가 보여야 함")
         XCTAssertEqual(card.label.components(separatedBy: "Fable").count - 1, 1, "모델별 글은 그 한도가 있는 계정에만 한 번(카드의 글: \(card.label))")
@@ -3179,12 +3184,12 @@ final class PiRemoteUITests: XCTestCase {
         app.launchEnvironment["PI_REMOTE_TEST_TASK_FOLDER"] = "/tmp/ptest"
         app.launch()
         openDrawer()
-        // 맥이 연 탭은 서랍의 백그라운드 칸에: 이름은 앞의 bg 를 뗀 할 일, 그 아래 시킨 쪽
+        // 맥이 연 탭은 서랍의 백그라운드 칸에: 이름은 앞의 ⚙️ 를 뗀 할 일, 그 아래 시킨 쪽
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "단축어 시험")).firstMatch
         let seen = { self.app.buttons.allElementsBoundByIndex.map(\.label).filter { $0.count > 3 }.prefix(14).joined(separator: " | ") }
         XCTAssertTrue(row.waitForExistence(timeout: 25), "단축어 동작이 시킨 일이 서랍에 새 탭으로 보여야 함(지금 보이는 줄: \(seen()))")
         XCTAssertTrue(row.label.contains("단축어로 시킴"), "시킨 쪽이 '단축어로 시킴'으로 보여야 함(현재: \(row.label))")
-        XCTAssertFalse(row.label.contains("bg 단축어"), "이름은 앞의 bg 를 뗀 할 일(현재: \(row.label))")
+        XCTAssertFalse(row.label.contains("⚙"), "이름은 앞의 ⚙️ 를 뗀 할 일(현재: \(row.label))")
         XCTAssertGreaterThan(row.frame.minY, el("drawerBgTitle").frame.minY, "백그라운드 칸 아래에 있어야 함")
         // 백그라운드 칸의 맨 아래 줄이라 화면 밖일 수 있다: 사진에 보이게 목록을 천천히 끌어 올림(빠르게 쓸면 다른 줄이 눌림)
         if !row.isHittable {

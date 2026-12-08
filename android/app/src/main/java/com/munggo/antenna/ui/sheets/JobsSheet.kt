@@ -53,6 +53,7 @@ import com.munggo.antenna.model.BgJob
 import com.munggo.antenna.model.TmuxWindow
 import com.munggo.antenna.session.BridgeSession
 import com.munggo.antenna.tr
+import com.munggo.antenna.ui.BackgroundText
 import com.munggo.antenna.ui.CloseCircle
 import com.munggo.antenna.ui.LocalSession
 import com.munggo.antenna.ui.Typo
@@ -337,9 +338,9 @@ private fun duration(sec: Int): String {
     return tr("${s / 86400}일", "${s / 86400}d")
 }
 
-/** 탭 이름(앞의 'bg ' 를 뗌). 비어 있으면 "창 N" */
+/** 탭 이름(앞의 '⚙️ '·옛 'bg ' 를 뗌). 비어 있으면 "창 N" */
 private fun tabTitle(w: TmuxWindow): String {
-    val n = if (w.name.startsWith("bg ")) w.name.drop(3) else w.name
+    val n = BackgroundText.stripMark(w.name)
     return n.ifEmpty { tr("창 ${w.index}", "Tab ${w.index}") }
 }
 

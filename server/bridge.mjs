@@ -30,7 +30,7 @@ import { launchBackground } from "../claude-remote/bg-launch.mjs";
 import { createAssistantSayer, createTaskStarter } from "./tasks.mjs";
 import { createSession, loadSnapshot, saveSnapshot, snapshotTabs } from "./tabs-restore.mjs";
 import { editorEmpty, LEVELS, parseStatusLine } from "./status-line.mjs";
-import { assistantWindow, finishedBackgroundIds, forApp, parseWindows, SEEN_HOOK, SEEN_HOOK_CMD, WINDOW_FORMAT } from "./windows.mjs";
+import { assistantWindow, finishedBackgroundIds, forApp, parseWindows, SEEN_HOOK, SEEN_HOOK_CMD, staleFinishedIds, WINDOW_FORMAT } from "./windows.mjs";
 import { parseHave, snapshotForApp } from "./chat-delta.mjs";
 import { createFeedReviver } from "./feed-revive.mjs";
 import { accountsState, claimsFromUsage, dailyUsage, MIXED_TEXT, mixedDirection, readUsageHistory, recordSharedClaims, recordUsage, recordWorkUsage, sharedLimits, usageHistoryForApp, workUsageForApp } from "./usage-history.mjs";
@@ -846,6 +846,25 @@ const saveTabs = () => {
 };
 setTimeout(saveTabs, restoreReport ? 90_000 : 5_000).unref();   // 되살린 직후엔 pi·Claude 가 다 뜬 뒤에
 setInterval(saveTabs, Number(process.env.PI_REMOTE_TABS_SAVE_SEC ?? 60) * 1000).unref();
+
+// 끝난 백그라운드 탭 저절로 닫기(12-08 사용자): 결과를 보낸 뒤 끝난 채로 30분 쉬면 닫는다(PI_REMOTE_BG_AUTOCLOSE_MIN, 0 이면 끔).
+// 지금 보고 있는 탭은 두고, 그 탭에서 다시 일하면 처음부터 다시 센다. 앱은 1초마다 탭 목록을 받아 저절로 빠진다
+const BG_AUTOCLOSE_MS = Number(process.env.PI_REMOTE_BG_AUTOCLOSE_MIN ?? 30) * 60_000;
+const finishedSince = new Map();
+const bgAutoCloseTick = () => {
+  if (!(BG_AUTOCLOSE_MS > 0)) return;
+  const ids = staleFinishedIds(listWindows(), finishedSince, Date.now(), BG_AUTOCLOSE_MS);
+  for (const id of ids) {
+    try {
+      execFileSync(TMUX_BIN, ["kill-window", "-t", id]);
+    } catch {
+      /* 그새 닫혔으면 무시 */
+    }
+    finishedSince.delete(id);
+  }
+  if (ids.length) console.log(`[pi-remote] 끝난 채로 쉰 백그라운드 탭 ${ids.length}개를 저절로 닫음`);
+};
+setInterval(bgAutoCloseTick, Number(process.env.PI_REMOTE_BG_AUTOCLOSE_TICK_SEC ?? 60) * 1000).unref();
 
 /**
  * 재부팅 점검 알림: 세션을 만들었으면 밖에서 붙을 주소(PI_REMOTE_HOSTS: VPN·Tailscale)가 올라오기를 최대 90초 기다려 보고 폰에 한 번.

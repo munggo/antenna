@@ -30,7 +30,7 @@ const scr = () => tm("capture-pane", "-p", "-t", pane) ?? "";
 try {
   const model = await waitFor(() => opt("@ai_model"), 25000);
   ok(model === "Opus 5.5" && opt("@ai_thinking") === "high", `1) 켜면 탭 옵션에 모델·깊이(${model}, ${opt("@ai_thinking")})`);
-  const bg = tm("new-window", "-d", "-P", "-F", "#{pane_id}", "-t", `${S}:`, "-n", "bg 문서 정리");
+  const bg = tm("new-window", "-d", "-P", "-F", "#{pane_id}", "-t", `${S}:`, "-n", "⚙️ 문서 정리");
   for (const [k, v] of [["@bg_from", pane], ["@bg_by", "ai"], ["@ai_model", "Haiku 5.5"], ["@ai_thinking", "low"]]) tm("set-option", "-w", "-t", bg, k, v);
   ok(await waitFor(() => /백그라운드: 문서 정리 Haiku 5\.5 낮음/.test(scr()), 8000), "2) 맡긴 백그라운드 탭이 위젯으로 보임(이름·모델·깊이)");
   tm("set-option", "-w", "-t", bg, "@bg_done", String(Math.floor(Date.now() / 1000)));

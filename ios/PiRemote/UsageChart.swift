@@ -206,12 +206,12 @@ struct DailyUsageChart: View {
 enum UsageSummary {
     struct Item { let label: String; let week: Double?; let model: Double?; let modelName: String?; let note: String? }
 
+    /// 계정마다 하나(개인·추가 개인·회사). 아직 값이 없는 계정도 넣어 빈 막대로 보인다(12-08 사용자 '3개')
     static func items(_ usage: UsageInfo?) -> [Item] {
         guard let u = usage else { return [] }
         if let a = u.accounts, !a.isEmpty {
-            // 이름은 짧게(좁은 자리에 세 계정이 들어가게: '추가 개인' → '추가')
-            return a.filter { $0.weekLimit?.percent != nil }.map {
-                Item(label: $0.key == "personal2" ? String(localized: "추가") : $0.label, week: $0.weekLimit?.percent,
+            return a.map {
+                Item(label: $0.label, week: $0.weekLimit?.percent,
                      model: $0.modelWeekLimit?.percent, modelName: $0.modelWeekLimit?.weekModel,
                      note: $0.staleText ?? UsageFormat.reset($0.weekLimit?.resetsAt))
             }
@@ -221,21 +221,7 @@ enum UsageSummary {
                      modelName: u.modelWeekLimit?.weekModel, note: UsageFormat.reset(w.resetsAt))]
     }
 
-    private static func pct(_ v: Double?) -> String { v.map { "\(Int($0.rounded()))%" } ?? "–" }
-
-    /// 보이는 한 줄(글꼴은 쓰는 쪽에서)
-    static func line(_ items: [Item]) -> Text {
-        items.enumerated().reduce(Text(verbatim: "")) { line, e in
-            let (i, it) = e
-            var t = line + Text(verbatim: i > 0 ? " · " : "").foregroundColor(Theme.muted)
-                + Text(verbatim: "\(it.label) ").foregroundColor(Theme.muted)
-                + Text(verbatim: pct(it.week)).foregroundColor((it.week ?? 0) >= 90 ? Theme.red : Theme.text)
-            if let m = it.model, m >= 90 {
-                t = t + Text(verbatim: " (\(it.modelName ?? "") \(pct(m)))").foregroundColor(Theme.red)
-            }
-            return t
-        }
-    }
+    static func pct(_ v: Double?) -> String { v.map { "\(Int($0.rounded()))%" } ?? "–" }
 
     /// 자세히(맥은 마우스를 올렸을 때, 폰은 읽어 주기): 계정마다 '개인 43% · Fable 74% · 5일 뒤 초기화'
     static func detail(_ items: [Item], separator: String = "\n") -> String {
@@ -245,5 +231,104 @@ enum UsageSummary {
             if let n = it.note { s += " · \(n)" }
             return s
         }.joined(separator: separator)
+    }
+}
+
+/// 서랍(폰)·사이드바(맥) 맨 아래 이번 주 사용량(12-08 사용자: 한 줄 글은 작아 안 보임 → 계정마다 가로 막대 하나).
+/// 막대 하나 안에 위 칸은 전체(모든 모델), 아래 칸은 모델별 한도(Fable)를 함께 채운다. 모델별 한도가 없으면 전체가 막대를 다 쓴다.
+/// 오른쪽 숫자도 같은 색(전체 · Fable). 90%를 넘은 숫자는 빨간 바탕에 흰 글자(빨강이 전체의 클레이색과 비슷해 막대 색은 그대로). 누르면 자세한 사용량 화면
+struct UsageBars: View {
+    let items: [UsageSummary.Item]
+    let onTap: () -> Void
+
+    private static let allColor = Theme.accent
+    private static let modelColor = Theme.purple
+    /// 모델별 한도 이름(범례): 가진 계정의 것 하나(없으면 범례에서 뺌)
+    private var modelName: String? { items.lazy.compactMap { $0.model == nil ? nil : ($0.modelName ?? "") }.first }
+
+    var body: some View {
+        Button(action: onTap) {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 10) {
+                    Text("이번 주 사용량")
+                        .font(.system(size: Typo.caption + 1, weight: .semibold))
+                        .foregroundColor(Theme.muted)
+                    Spacer(minLength: 4)
+                    legend(String(localized: "전체"), Self.allColor)
+                    if let m = modelName { legend(m.isEmpty ? String(localized: "모델") : m, Self.modelColor) }
+                }
+                ForEach(Array(items.enumerated()), id: \.offset) { _, it in row(it) }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: String(localized: "사용량") + ", " + UsageSummary.detail(items, separator: ", ")))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("drawerUsage")
+    }
+
+    private func legend(_ text: String, _ color: Color) -> some View {
+        HStack(spacing: 4) {
+            RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 10, height: 6)
+            Text(verbatim: text).font(.system(size: Typo.caption)).foregroundColor(Theme.muted)
+        }
+    }
+
+    private func row(_ it: UsageSummary.Item) -> some View {
+        HStack(spacing: 8) {
+            Text(verbatim: it.label)
+                .font(.system(size: Typo.caption + 1, weight: .medium))
+                .foregroundColor(Theme.text)
+                .lineLimit(1)
+                .frame(width: 58, alignment: .leading)
+            bar(it)
+            HStack(spacing: 3) {
+                number(it.week, Self.allColor)
+                if it.model != nil {
+                    Text(verbatim: "·").foregroundColor(Theme.muted)
+                    number(it.model, Self.modelColor)
+                }
+            }
+            .font(.system(size: Typo.caption + 1, weight: .semibold).monospacedDigit())
+            .lineLimit(1)
+            .fixedSize()
+            .frame(minWidth: 70, alignment: .trailing)
+        }
+    }
+
+    /// 막대와 같은 색 숫자. 값이 없으면 흐린 '–', 90% 넘으면 빨간 바탕
+    @ViewBuilder private func number(_ v: Double?, _ color: Color) -> some View {
+        let t = Text(verbatim: UsageSummary.pct(v))
+        if let v, v >= 90 {
+            t.foregroundColor(.white)
+                .padding(.horizontal, 4)
+                .background(RoundedRectangle(cornerRadius: 4).fill(Theme.red))
+        } else {
+            t.foregroundColor(v == nil ? Theme.muted : color)
+        }
+    }
+
+    /// 빈 막대(바탕) 안에 전체(위)·모델별(아래)을 채운다
+    private func bar(_ it: UsageSummary.Item) -> some View {
+        GeometryReader { g in
+            let w = g.size.width, inner = max(0, w - 4)   // 안쪽 칸은 바탕에서 2pt 씩 들여 그림
+            let fill = { (v: Double?) in max(0, min(1, (v ?? 0) / 100)) * inner }
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 4).fill(Theme.surfaceHigh)
+                VStack(alignment: .leading, spacing: 2) {
+                    Rectangle().fill(Self.allColor).frame(width: fill(it.week))
+                    if it.model != nil {
+                        Rectangle().fill(Self.modelColor).frame(width: fill(it.model))
+                    }
+                }
+                .frame(width: inner, alignment: .leading)
+                .padding(2)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 4))
+        }
+        .frame(height: 16)
     }
 }

@@ -173,8 +173,9 @@ try {
     for (const [k, v] of Object.entries(opts)) tm("set-option", "-w", "-t", p, k, String(v));
   };
   const now = Math.floor(Date.now() / 1000);
-  bgWin("bg 하네스 조사", { "@bg_from": pane, "@bg_by": "ai", "@bg_started": now, "@ai_model": "Opus 5.5", "@ai_thinking": "high" });
-  bgWin("bg 끝난 일", { "@bg_from": pane, "@bg_by": "ai", "@bg_started": now, "@bg_done": now, "@ai_model": "Opus 5.5" });
+  bgWin("⚙️ 하네스 조사", { "@bg_from": pane, "@bg_by": "ai", "@bg_started": now, "@ai_model": "Opus 5.5", "@ai_thinking": "high" });
+  bgWin("⚙️ 끝난 일", { "@bg_from": pane, "@bg_by": "ai", "@bg_started": now, "@bg_done": now, "@ai_model": "Opus 5.5" });
+  // 12-08 전에 연 탭(이름 앞이 'bg ')도 표시를 떼고 보임
   bgWin("bg 다시 일함", { "@bg_from": pane, "@bg_by": "user", "@bg_done": now, "@pi_status": "working" });
   bgWin("bg 남의 일", { "@bg_from": "%999999", "@bg_by": "user", "@ai_model": "Opus 5.5" });
   const lineNow = () => tm("show-options", "-w", "-v", "-t", pane, "@ai_bg_line") ?? "";

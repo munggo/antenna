@@ -24,7 +24,7 @@ enum TabStatus {
     }
 }
 
-/// 서랍 '백그라운드' 칸의 글: 이름은 앞의 'bg ' 를 뗀 할 일, 그 아래 "작업 중 · 12분 · 메인 작업에서 시킴" 처럼
+/// 서랍 '백그라운드' 칸의 글: 이름은 앞의 '⚙️ '(옛 탭은 'bg ')를 뗀 할 일, 그 아래 "작업 중 · 12분 · 메인 작업에서 시킴" 처럼
 enum BackgroundText {
     /// 걸린 시간: "40초", "12분", "1시간 5분", "2일"
     static func duration(_ sec: Int) -> String {
@@ -39,8 +39,14 @@ enum BackgroundText {
     }
 
     static func title(_ w: TmuxWindow) -> String {
-        let n = w.name.hasPrefix("bg ") ? String(w.name.dropFirst(3)) : w.name
+        let n = stripMark(w.name)
         return n.isEmpty ? String(localized: "창 \(w.index)") : n
+    }
+
+    /// 뒤 탭 이름 앞 표시를 뗌: '⚙️ '(claude-remote/bg-launch.mjs BG_MARK), 변형 선택자 없는 '⚙ ', 12-08 전의 'bg '
+    static func stripMark(_ name: String) -> String {
+        for p in ["⚙️ ", "⚙ ", "bg "] where name.hasPrefix(p) { return String(name.dropFirst(p.count)) }
+        return name
     }
 
     /// 뒤에서 도는 일(맥 연결부가 적은 "셸 1개 · 에이전트 2개")을 "백그라운드 작업 3" 처럼 종류를 따지지 않고 합한 수로. 없으면 ""
@@ -168,7 +174,7 @@ struct NewTabChoices: View {
 
 /// 왼쪽 서랍(Claude 앱 방식): 탭을 세로로 이름·상태와 함께. 맨 위 새 탭, 아래 지난 대화·연결 설정.
 /// - 탭을 누르면 그 탭으로, 길게 누르면 이름 바꾸기·닫기
-/// - 백그라운드 탭(/bgtab·AI·폰이 맡긴 일)은 아래 '백그라운드' 칸에 따로: 할 일·상태·걸린 시간·시킨 탭, 끝난 것 모두 닫기
+/// - 백그라운드 탭(/bgtab·AI·폰이 맡긴 일)은 아래 '백그라운드' 칸에 따로: 할 일·상태·걸린 시간·시킨 탭, 끝난 탭은 30분 뒤 저절로 닫힘(지금 닫기 단추)
 /// - 탭 안에서 뒤에서 도는 일(Claude Code 의 셸·에이전트 등)이 있으면 그 줄 아래 합한 수로 "백그라운드 작업 3 ›".
 ///   누르면 그 탭으로 가서 작업 목록(이름·걸린 시간·셸의 최근 출력, 종료)을 연다
 struct TabDrawer: View {
@@ -247,13 +253,11 @@ struct TabDrawer: View {
             }
 
             Rectangle().fill(Theme.border).frame(height: 1)
+            let usageItems = showUsage ? UsageSummary.items(session.usage) : []
             VStack(spacing: 2) {
-                if showUsage {
-                    let items = UsageSummary.items(session.usage)
-                    menuRow(String(localized: "사용량"), icon: "chart.bar", id: "drawerUsage", action: onUsage,
-                            detail: items.isEmpty ? nil : UsageSummary.line(items))
-                        .accessibilityLabel(items.isEmpty ? String(localized: "사용량")
-                                            : String(localized: "사용량") + ", " + UsageSummary.detail(items, separator: ", "))
+                // 사용량을 아직 받지 못했으면 메뉴 줄로(사용량 화면으로 가는 길은 남김). 받으면 맨 아래 막대가 그 자리를 맡음
+                if showUsage, usageItems.isEmpty {
+                    menuRow(String(localized: "사용량"), icon: "chart.bar", id: "drawerUsage", action: onUsage)
                 }
                 menuRow(String(localized: "지난 대화"), icon: "clock.arrow.circlepath", id: "drawerPast", action: onPastSessions)
                 if let onSettings {
@@ -262,6 +266,13 @@ struct TabDrawer: View {
                 }
             }
             .padding(8)
+            // 맨 아래: 계정마다 이번 주 사용량 가로 막대(12-08 사용자, 맥 사이드바도 같음)
+            if !usageItems.isEmpty {
+                Rectangle().fill(Theme.border).frame(height: 1)
+                UsageBars(items: usageItems, onTap: onUsage)
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 4)
+            }
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .background(Theme.bg.ignoresSafeArea())
@@ -297,7 +308,7 @@ struct TabDrawer: View {
             .background(Circle().fill(Theme.surfaceHigh))
     }
 
-    /// 아래 '백그라운드' 칸: 머리(개수·끝난 것 모두 닫기)와 줄들. 걸린 시간은 서랍이 열려 있는 동안 30초마다 다시 셈
+    /// 아래 '백그라운드' 칸: 머리(개수·끝난 탭 지금 닫기)와 줄들. 걸린 시간은 서랍이 열려 있는 동안 30초마다 다시 셈
     private var backgroundSection: some View {
         let finished = bgTabs.filter(\.finishedBackground).count
         return VStack(spacing: 2) {
@@ -307,16 +318,20 @@ struct TabDrawer: View {
                     .foregroundColor(Theme.muted)
                     .accessibilityIdentifier("drawerBgTitle")
                 Spacer(minLength: 0)
+                // 끝난 탭은 30분 쉬면 맥이 저절로 닫는다(12-08). 그 전에 치우고 싶을 때만 누르는 작은 글자 단추
                 if finished > 0 {
                     Button(action: onCloseFinished) {
-                        Text("끝난 것 모두 닫기")
-                            .font(.system(size: Typo.caption + 1, weight: .medium))
-                            .foregroundColor(Theme.text)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(Capsule().fill(Theme.surfaceHigh))
+                        HStack(spacing: 4) {
+                            Image(systemName: "xmark").font(.system(size: 10, weight: .bold))
+                            Text("끝난 \(finished)개 지금 닫기")
+                        }
+                        .font(.system(size: Typo.caption + 1, weight: .medium))
+                        .foregroundColor(Theme.accent)
+                        .padding(.vertical, 4)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .help(Text("끝난 탭은 30분 쉬면 저절로 닫혀요"))
                     .accessibilityIdentifier("bgCloseFinished")
                 }
             }
@@ -486,7 +501,7 @@ struct TabDrawer: View {
     }
 
     private func menuRow(_ title: String, icon: String, id: String, action: @escaping () -> Void,
-                         status: (String, Color)? = nil, detail: Text? = nil) -> some View {
+                         status: (String, Color)? = nil) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
                 Image(systemName: icon)
@@ -497,9 +512,6 @@ struct TabDrawer: View {
                     .font(.system(size: Typo.row))
                     .foregroundColor(Theme.text)
                 Spacer(minLength: 8)
-                if let detail {
-                    detail.font(.system(size: Typo.caption).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.75)
-                }
                 if let (label, color) = status {
                     HStack(spacing: 5) {
                         Circle().fill(color).frame(width: 7, height: 7)

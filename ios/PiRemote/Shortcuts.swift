@@ -145,7 +145,7 @@ enum TaskSender {
         if let f = folder?.trimmingCharacters(in: .whitespacesAndNewlines), !f.isEmpty { body["cwd"] = f }
         let reply = try await BridgeAsk().ask(body, settings: settings, hosts: hosts, answers: ["task-started", "task-failed"])
         if reply["type"] as? String == "task-started" {
-            return Started(window: reply["window"] as? Int ?? -1, name: reply["name"] as? String ?? "bg")
+            return Started(window: reply["window"] as? Int ?? -1, name: reply["name"] as? String ?? "⚙️")
         }
         throw Failure.rejected(reply["message"] as? String ?? String(localized: "맥이 일을 시작하지 못했어요"))
     }

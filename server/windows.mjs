@@ -61,5 +61,18 @@ export function finishedBackgroundIds(windows) {
   return ids.length >= windows.length ? ids.slice(1) : ids;
 }
 
+/**
+ * 끝난 백그라운드 탭 저절로 닫기(12-08 사용자 '30분 뒤'): 끝난 채로 계속 쉰 지 after 밀리초가 지난 탭들의 창 고유 번호.
+ * since: 창 고유 번호 → 끝난 채로 처음 본 때. 부르는 쪽이 들고 있다가 매번 넘긴다(여기서 고침): 다시 일하거나 묻거나 닫히면 지우고,
+ * 그 뒤 다시 끝나면 그때부터 다시 센다. 지금 보고 있는 탭은 닫지 않고, 세션에 탭 하나는 남긴다
+ */
+export function staleFinishedIds(windows, since, now, after) {
+  const fin = new Set(windows.filter(isFinishedBackground).map((w) => w.id));
+  for (const id of [...since.keys()]) if (!fin.has(id)) since.delete(id);
+  for (const id of fin) if (!since.has(id)) since.set(id, now);
+  const ids = windows.filter((w) => fin.has(w.id) && !w.active && now - since.get(w.id) >= after).map((w) => w.id);
+  return ids.length >= windows.length ? ids.slice(1) : ids;
+}
+
 /** 비서 탭(@assistant = 1). 여럿이면 번호가 가장 앞인 것 */
 export const assistantWindow = (windows) => windows.filter((w) => w.assistant).sort((a, b) => a.index - b.index)[0] ?? null;

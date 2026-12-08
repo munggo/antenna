@@ -1189,6 +1189,22 @@
         }
       }
     },
+    "결과는 시킨 탭에 이미 보냈어요. 그냥 두어도 30분 쉬면 저절로 닫혀요. 그 탭들에서 켜 둔 pi·Claude Code 도 함께 꺼져요." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The results were already sent to the tabs that asked. Left alone, they close by themselves after 30 idle minutes. pi or Claude Code running in those tabs will quit too."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "결과는 시킨 탭에 이미 보냈어요. 그냥 두어도 30분 쉬면 저절로 닫혀요. 그 탭들에서 켜 둔 pi·Claude Code 도 함께 꺼져요."
+          }
+        }
+      }
+    },
     "계정" : {
       "localizations" : {
         "en" : {
@@ -1621,6 +1637,22 @@
         }
       }
     },
+    "끝난 %lld개 지금 닫기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close %lld finished now"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "끝난 %lld개 지금 닫기"
+          }
+        }
+      }
+    },
     "끝난 것 모두 닫기" : {
       "localizations" : {
         "en" : {
@@ -1661,6 +1693,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "끝난 백그라운드 탭 %lld개를 닫을까요?"
+          }
+        }
+      }
+    },
+    "끝난 탭은 30분 쉬면 저절로 닫혀요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finished tabs close by themselves after 30 idle minutes"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "끝난 탭은 30분 쉬면 저절로 닫혀요"
           }
         }
       }
@@ -7281,6 +7329,22 @@
         }
       }
     },
+    "전체" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All models"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "전체"
+          }
+        }
+      }
+    },
     "접기" : {
       "localizations" : {
         "en" : {
@@ -7453,6 +7517,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "중단됨"
+          }
+        }
+      }
+    },
+    "지금 닫기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close now"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "지금 닫기"
           }
         }
       }

@@ -158,6 +158,7 @@ tmux set-option -w -t "$S:$N" @sudo_stage running
 tmux set-option -w -t "$S:$N" cursor-style block
 echo "$N" > "$W/password-win"
 # SS: 서랍의 백그라운드 칸. 시킨 탭 하나와 백그라운드 탭 셋(일하는 중·끝남·끝났지만 뒤에서 셸이 돎), 뒤에서 셸이 도는 보통 탭.
+#     이름 앞 표시는 셋이 다름: '⚙️ '(12-08 부터), 옛 'bg ', 변형 선택자 없는 '⚙ ' → 서랍에서는 모두 떼고 보임
 #     연결부·실행기가 적는 탭 옵션을 직접 적고, 창 번호를 '일하는중 끝남 끝났지만셸 보통탭' 순서로 /tmp/ptest/bg-wins 에 적는다
 NOW=$(date +%s)
 bgwin() {   # 이름 [옵션 값]… → 창 번호
@@ -168,9 +169,9 @@ bgwin() {   # 이름 [옵션 값]… → 창 번호
   echo "$n"
 }
 O=$(tmux display -p -t "$S:$(bgwin '시킨탭')" '#{pane_id}')
-BG1=$(bgwin 'bg 테스트 고치기' @bg_by user @bg_from "$O" @bg_started $((NOW - 720)) @pi_status working @ai_model 'Opus 5.5' @ai_thinking high)
+BG1=$(bgwin '⚙️ 테스트 고치기' @bg_by user @bg_from "$O" @bg_started $((NOW - 720)) @pi_status working @ai_model 'Opus 5.5' @ai_thinking high)
 BG2=$(bgwin 'bg 문서 정리하기' @bg_by ai @bg_from "$O" @bg_started $((NOW - 7200)) @bg_done $((NOW - 3600)))
-BG3=$(bgwin 'bg 서버 띄우기' @bg_by phone @bg_from "$O" @bg_started $((NOW - 600)) @bg_done $((NOW - 120)) @ai_jobs '셸 1개')
+BG3=$(bgwin '⚙ 서버 띄우기' @bg_by phone @bg_from "$O" @bg_started $((NOW - 600)) @bg_done $((NOW - 120)) @ai_jobs '셸 1개')
 BGJ=$(bgwin '셸도는탭' @ai_jobs '셸 1개 · 에이전트 2개' @ai_thinking high)
 echo "$BG1 $BG2 $BG3 $BGJ" > "$W/bg-wins"
 # 셸도는탭에는 가짜 Claude Code(이름이 버전 번호 꼴인 node)와 연결부를 붙인다. 가짜는 진짜처럼 셸 하나를 뒤에서 돌리고,
@@ -344,7 +345,7 @@ case "$ONLY" in *testWW_ShortcutTask*)
   if [ $RC -eq 0 ]; then
     ROWS=$(tmux list-windows -t "=$S" -F '#{@bg_by}|#{window_name}|#{pane_current_path}' | grep '^shortcut|')
     N=$(printf '%s\n' "$ROWS" | grep -c .)
-    if [ "$N" = 1 ] && printf '%s' "$ROWS" | grep -q '|bg 단축어 시험' && printf '%s' "$ROWS" | grep -qE '\|(/private)?/tmp/ptest$'; then
+    if [ "$N" = 1 ] && printf '%s' "$ROWS" | grep -q '|⚙️ 단축어 시험' && printf '%s' "$ROWS" | grep -qE '\|(/private)?/tmp/ptest$'; then
       echo "통과  맥 쪽: 단축어 동작이 그 폴더에서 새 백그라운드 탭을 하나 엶"
     else
       echo "실패  맥 쪽: 단축어로 연 탭 ${N}개: $ROWS"; RC=1

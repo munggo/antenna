@@ -132,8 +132,8 @@ try {
 
   const before = winCount();
   const a = await ask({ type: "task-start", id: id(101), text: "게임 빌드가 깨졌는지 확인하고 고쳐 줘", agent: "claude", cwd: "~/works/game" });
-  ok(a.type === "task-started" && a.id === id(101) && Number.isInteger(a.window) && /^bg 게임 빌드가/.test(a.name ?? ""), `시작했다는 답(${JSON.stringify(a)})`);
-  ok(winCount() === before + 1, `새 탭이 하나 열림(${before} → ${winCount()})`);
+  ok(a.type === "task-started" && a.id === id(101) && Number.isInteger(a.window) && /^⚙️ 게임 빌드가/.test(a.name ?? "") && a.window >= 50, `시작했다는 답(${JSON.stringify(a)})`);
+  ok(winCount() === before + 1, `새 탭이 하나 열림(${before} → ${winCount()}, ${a.window}번)`);
   const pane = tm("display", "-p", "-t", `${S}:${a.window}`, "#{pane_id}");
   const opt = (k) => tm("show-options", "-w", "-v", "-t", pane, k) ?? "";
   ok(opt("@bg_by") === "shortcut" && opt("@bg_origin") === "" && Number(opt("@bg_started")) > 0, `시킨 쪽 shortcut, 시킨 칸 없음, 시작 시각(${opt("@bg_by")})`);
@@ -195,7 +195,7 @@ try {
   // 끝남 알림을 위한 판정: 시킨 칸이 없어도 끝난 때를 적기 전까지는 백그라운드 일
   const { bgInfo } = await import(join(SERVER, "..", "claude-remote", "bg-launch.mjs"));
   const info = bgInfo(pane);
-  ok(info?.by === "shortcut" && info.origin === "" && /^bg 게임 빌드가/.test(info.name), `시킨 칸이 없어도 백그라운드 일로 봄(${JSON.stringify(info)})`);
+  ok(info?.by === "shortcut" && info.origin === "" && /^⚙️ 게임 빌드가/.test(info.name), `시킨 칸이 없어도 백그라운드 일로 봄(${JSON.stringify(info)})`);
   tm("set-option", "-w", "-t", pane, "@bg_done", String(Math.floor(Date.now() / 1000)));
   ok(bgInfo(pane) === null, "끝난 때를 적은 뒤에는 다시 알리지 않음");
   const plain = tm("display", "-p", "-t", `${S}:0`, "#{pane_id}");

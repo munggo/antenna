@@ -477,7 +477,7 @@ export default function (pi: ExtensionAPI) {
       const by = get("@bg_by") || "user";
       // 단축어로 시킨 탭은 시킨 칸이 없다: 끝난 때(@bg_done)를 적기 전까지 백그라운드 일로 봄(claude-remote/bg-launch.mjs 의 bgInfo 와 같은 규칙)
       if (!origin && !(by === "shortcut" && !get("@bg_done"))) return null;
-      return { origin, by, name: get("@bg_name") || "bg" };
+      return { origin, by, name: get("@bg_name") || "⚙️" };
     } catch {
       return null;
     }

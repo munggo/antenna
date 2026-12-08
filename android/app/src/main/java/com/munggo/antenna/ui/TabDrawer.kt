@@ -78,7 +78,7 @@ object TabStatus {
     }
 }
 
-/** 서랍 '백그라운드' 칸의 글: 이름은 앞의 'bg ' 를 뗀 할 일, 그 아래 "작업 중 · 12분 · 메인 작업에서 시킴" 처럼 */
+/** 서랍 '백그라운드' 칸의 글: 이름은 앞의 '⚙️ '(옛 탭은 'bg ')를 뗀 할 일, 그 아래 "작업 중 · 12분 · 메인 작업에서 시킴" 처럼 */
 object BackgroundText {
     /** 걸린 시간: "40초", "12분", "1시간 5분", "2일" */
     fun duration(sec: Long): String {
@@ -93,9 +93,13 @@ object BackgroundText {
     }
 
     fun title(w: TmuxWindow): String {
-        val n = if (w.name.startsWith("bg ")) w.name.drop(3) else w.name
+        val n = stripMark(w.name)
         return n.ifEmpty { tr("창 ${w.index}", "Window ${w.index}") }
     }
+
+    /** 뒤 탭 이름 앞 표시를 뗌: '⚙️ '(claude-remote/bg-launch.mjs BG_MARK), 변형 선택자 없는 '⚙ ', 12-08 전의 'bg ' */
+    fun stripMark(name: String): String =
+        listOf("⚙️ ", "⚙ ", "bg ").firstOrNull { name.startsWith(it) }?.let { name.removePrefix(it) } ?: name
 
     /** 뒤에서 도는 일("셸 1개 · 에이전트 2개")을 "백그라운드 작업 3" 처럼 합한 수로. 없으면 "" */
     fun jobs(s: String): String {

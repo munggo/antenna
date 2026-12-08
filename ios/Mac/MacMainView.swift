@@ -139,10 +139,10 @@ struct MacMainView: View {
         }
         .confirmationDialog("끝난 백그라운드 탭 \(session.windows.filter(\.finishedBackground).count)개를 닫을까요?",
                             isPresented: $confirmCloseFinished, titleVisibility: .visible) {
-            Button("모두 닫기", role: .destructive) { session.closeFinishedBackground() }
+            Button("지금 닫기", role: .destructive) { session.closeFinishedBackground() }
             Button("취소", role: .cancel) {}
         } message: {
-            Text("결과는 시킨 탭에 이미 보냈어요. 그 탭들에서 켜 둔 pi·Claude Code 도 함께 꺼져요.")
+            Text("결과는 시킨 탭에 이미 보냈어요. 그냥 두어도 30분 쉬면 저절로 닫혀요. 그 탭들에서 켜 둔 pi·Claude Code 도 함께 꺼져요.")
         }
         .confirmationDialog("새 대화를 시작할까요?", isPresented: $ui.confirmNewChat, titleVisibility: .visible) {
             Button("새 대화 시작") { session.newConversation() }
@@ -310,8 +310,7 @@ private struct MacSidebar: View {
                 Circle().fill(statusColor).frame(width: 7, height: 7)
                 Text(statusText).font(.system(size: 12)).foregroundColor(Theme.muted).lineLimit(1)
                     .help(statusText)
-                Spacer(minLength: 8)
-                usageLine.layoutPriority(1)   // 자리가 모자라면 '연결됨' 글자가 먼저 줄어듦
+                Spacer(minLength: 0)
             }
             // 사이드바는 늘 열려 있어 폰처럼 '서랍을 열 때'가 없다: 연결될 때와 5분마다 받아 온다(브리지가 1분 저장)
             .onAppear { if session.status == .connected { session.requestUsage(force: false) } }
@@ -321,22 +320,16 @@ private struct MacSidebar: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
+            // 맨 아래: 계정마다 이번 주 사용량 가로 막대(폰 서랍과 같음, 12-08 사용자). 마우스를 올리면 초기화 때까지, 누르면 사용량 화면
+            let items = UsageSummary.items(session.usage)
+            if !items.isEmpty {
+                Divider()
+                UsageBars(items: items) { ui.showUsage = true }
+                    .padding(.horizontal, 2)
+                    .help(UsageSummary.detail(items))
+            }
         }
         .background(Theme.bg)
-    }
-
-    /// 이번 주 사용량 한 줄(UsageSummary, 폰 서랍 '사용량' 줄과 같음). 카드 대신 작게(12-08 사용자 "거슬린다").
-    /// 마우스를 올리면 모델별 한도·초기화 때, 누르면 자세한 사용량 화면
-    @ViewBuilder private var usageLine: some View {
-        let items = UsageSummary.items(session.usage)
-        if !items.isEmpty {
-            Button { ui.showUsage = true } label: {
-                UsageSummary.line(items).font(.system(size: 11).monospacedDigit()).lineLimit(1)
-            }
-            .buttonStyle(.plain)
-            .help(UsageSummary.detail(items))
-            .accessibilityIdentifier("macUsageLine")
-        }
     }
 
     private var statusColor: SwiftUI.Color {

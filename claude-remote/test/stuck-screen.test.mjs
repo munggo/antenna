@@ -309,14 +309,14 @@ try {
 
   // 13) 단축어로 시킨 탭(@bg_by shortcut, 시킨 칸 없음. 폰의 단축어 동작이 연 탭): 끝나면 걸린 시간과 상관없이
   //     백그라운드 끝남 알림을 보내고 끝난 때를 적는다(서랍에 '끝남'). 그 뒤 차례의 끝은 보통 탭처럼 알림
-  for (const [k, v] of [["@bg_origin", ""], ["@bg_from", ""], ["@bg_by", "shortcut"], ["@bg_name", "bg 단축어 일"]]) tm("set-option", "-w", "-t", pane, k, v);
+  for (const [k, v] of [["@bg_origin", ""], ["@bg_from", ""], ["@bg_by", "shortcut"], ["@bg_name", "⚙️ 단축어 일"]]) tm("set-option", "-w", "-t", pane, k, v);
   const n13 = pushes.length;
   user("빌드가 깨졌는지 확인해 줘");
   reply([{ type: "text", text: "빌드를 고쳤습니다.\n시험도 모두 통과했습니다." }], "end_turn");
   await waitFor(() => working === true, 3000);
   hook({ hook_event_name: "Stop" });
   const p13 = await waitFor(() => pushes.slice(n13).find((p) => /^백그라운드 작업이 끝났어요/.test(p.title ?? "")), 4000);
-  ok(p13?.kind === "done" && p13.title === "백그라운드 작업이 끝났어요: bg 단축어 일" && p13.background === true && p13.body === "빌드를 고쳤습니다.",
+  ok(p13?.kind === "done" && p13.title === "백그라운드 작업이 끝났어요: ⚙️ 단축어 일" && p13.background === true && p13.body === "빌드를 고쳤습니다.",
     `13) 단축어로 시킨 일이 끝나면 걸린 시간과 상관없이 알림(${JSON.stringify(p13 ?? pushes.slice(n13))})`);
   ok(Boolean(await waitFor(() => Number(tm("show-options", "-w", "-v", "-t", pane, "@bg_done")) > 0, 3000)), "13) 끝난 때를 적음");
   await sleep(GAP);

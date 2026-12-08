@@ -36,13 +36,13 @@ try {
   const { launchBackground } = await import(new URL("../../claude-remote/bg-launch.mjs", import.meta.url).pathname);
   const launched = launchBackground({ agent: "pi", cwd: "/tmp", task: "서랍 시험용 할 일", originPane: origin.pane, by: "user" });
   const opt = (k) => tm("show-options", "-w", "-v", "-t", launched.pane, k) ?? "";
-  ok(launched.session === S && launched.name === "bg 서랍 시험용 할 일", `실행기가 시킨 탭의 세션에 'bg …' 탭을 엶 → ${launched.session}:${launched.window} ${launched.name}`);
+  ok(launched.session === S && launched.name === "⚙️ 서랍 시험용 할 일" && launched.window === 50, `실행기가 시킨 탭의 세션 50번에 '⚙️ …' 탭을 엶 → ${launched.session}:${launched.window} ${launched.name}`);
   ok(opt("@bg_from") === origin.pane && opt("@bg_origin") === origin.pane, "시킨 칸이 @bg_from(남는 것)·@bg_origin(보고 뒤 지우는 것) 둘 다에 적힘");
   ok(Math.abs(Number(opt("@bg_started")) - now) < 30 && opt("@bg_by") === "user", "시작 시각·시킨 쪽");
 
   // 2) 서랍에 보일 여러 경우를 탭 옵션으로 만듦(연결부가 적는 값과 같은 모양)
-  const working = open("bg 일하는 중", { "@bg_by": "user", "@bg_from": origin.pane, "@bg_started": now - 720, "@pi_status": "working" });
-  const done = open("bg 끝난 것", { "@bg_by": "ai", "@bg_from": origin.pane, "@bg_started": now - 7200, "@bg_done": now - 3600, "@pi_status": "yourturn" });
+  const working = open("⚙️ 일하는 중", { "@bg_by": "user", "@bg_from": origin.pane, "@bg_started": now - 720, "@pi_status": "working" });
+  const done = open("⚙️ 끝난 것", { "@bg_by": "ai", "@bg_from": origin.pane, "@bg_started": now - 7200, "@bg_done": now - 3600, "@pi_status": "yourturn" });
   const doneJobs = open("bg 끝났지만 셸", { "@bg_by": "phone", "@bg_from": origin.pane, "@bg_started": now - 600, "@bg_done": now - 60, "@ai_jobs": "셸 1개" });
   const asking = open("bg 다시 묻는 중", { "@bg_by": "user", "@bg_from": origin.pane, "@bg_started": now - 600, "@bg_done": now - 100, "@pi_status": "asking" });
   const plain = open("보통탭", { "@ai_jobs": "셸 2개" });

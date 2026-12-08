@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 const CC_LAUNCHER = `${homedir()}/.claude/pi-remote/bg-launch.mjs`;
 const LAUNCHER = process.env.PI_BG_LAUNCH || (existsSync(CC_LAUNCHER) ? CC_LAUNCHER : fileURLToPath(new URL("./lib/bg-launch.mjs", import.meta.url)));
 
-async function launch(task: string, cwd: string, by: "user" | "ai"): Promise<{ window: number; name: string }> {
+async function launch(task: string, cwd: string, by: "user" | "ai", name = ""): Promise<{ window: number; name: string }> {
   const pane = process.env.TMUX_PANE;
   if (!pane) throw new Error("tmux 안에서 켠 pi 에서만 쓸 수 있어요");
   let mod: any;
@@ -27,7 +27,7 @@ async function launch(task: string, cwd: string, by: "user" | "ai"): Promise<{ w
   } catch {
     throw new Error("백그라운드 탭 도구가 설치되지 않았어요(antenna 의 pi-extension/install.sh)");
   }
-  return mod.launchBackground({ agent: "pi", cwd, task, originPane: pane, by });
+  return mod.launchBackground({ agent: "pi", cwd, task, name, originPane: pane, by });
 }
 
 /** 이 탭이 AI 가 시킨 백그라운드 탭인지(거기서 또 AI 가 백그라운드를 만들지 않게) */
@@ -64,13 +64,14 @@ export default function (pi: ExtensionAPI) {
       "The result summary arrives later as a message and you will continue then. Write `task` as a complete, self-contained instruction.",
     parameters: Type.Object({
       task: Type.String({ description: "Complete, self-contained instruction for the background pi (it cannot see this conversation)" }),
+      name: Type.Optional(Type.String({ description: "Short tab name: a 2-4 word summary of the job, in the user's language (shown as '⚙️ <name>')" })),
     }),
     async execute(_id: string, params: any, _signal: any, _onUpdate: any, ctx: any) {
       if (startedByAi()) {
         return { content: [{ type: "text", text: "refused: this tab is already a background task started by AI. Do the work here instead." }], details: {} };
       }
       try {
-        const r = await launch(String(params?.task ?? ""), ctx?.cwd ?? process.cwd(), "ai");
+        const r = await launch(String(params?.task ?? ""), ctx?.cwd ?? process.cwd(), "ai", String(params?.name ?? ""));
         return {
           content: [{ type: "text", text: `started in tmux tab ${r.window} (${r.name}). The result summary will arrive later as a message; do not wait or poll for it.` }],
           details: { window: r.window, name: r.name },
