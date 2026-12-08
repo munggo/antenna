@@ -592,31 +592,29 @@ struct InputBar: View {
         .accessibilityIdentifier(id)
     }
 
-    /// 녹음 중 줄: ✕(버리기) · ● 지난 시간 · ■(끝내고 입력창에 채우기) · ↑(받아쓰자마자 보내기)
+    /// 녹음 중 줄: ✕(버리기) · ● 지난 시간·소리 막대 · 연필(끝내고 입력창에 글로 넣기, 고쳐서 보낼 때) · ↑(받아쓰자마자 보내기).
+    /// 음성은 대부분 말한 그대로 보내므로 ↑ 를 크게 주 단추로 둔다(12-08 사용자: 음성은 바로 보내기가 가장 좋음). 맥은 녹음 중 ⏎ 도 ↑
     private var recordingRow: some View {
         HStack(spacing: 8) {
             voiceIconButton("xmark", label: "녹음 버리기", id: "voiceCancel") { voice.cancel() }
             RecordingClock(meter: voice.meter, started: voice.started)
                 .layoutPriority(1)   // 소리 막대가 빈칸보다 먼저 폭을 받게
             Spacer(minLength: 0)
-            Button { finishVoice(sendNow: false) } label: {
-                Image(systemName: "stop.fill")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(.white)
-                    .frame(width: 34, height: 34)
-                    .background(Circle().fill(Theme.red))
-            }
-            .accessibilityLabel(Text("녹음 끝내기"))
-            .accessibilityIdentifier("voiceStop")
+            voiceIconButton("pencil", label: "글로 넣기", id: "voiceStop") { finishVoice(sendNow: false) }
+                .help(Text("끝내고 입력창에 글로 넣기(고쳐서 보낼 때)"))
             Button { finishVoice(sendNow: true) } label: {
                 Image(systemName: "arrow.up")
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.system(size: 19, weight: .bold))
                     .foregroundColor(.white)
-                    .frame(width: 34, height: 34)
+                    .frame(width: 40, height: 40)
                     .background(Circle().fill(Theme.accent))
             }
             .accessibilityLabel(Text("받아쓰고 바로 보내기"))
             .accessibilityIdentifier("voiceSendNow")
+            #if os(macOS)
+            .keyboardShortcut(.return, modifiers: [])   // 입력창에 초점이 없을 때도 ⏎ 로
+            .help(Text("받아쓰고 바로 보내기 (⏎)"))
+            #endif
         }
     }
 
@@ -1014,7 +1012,9 @@ struct InputBar: View {
     /// 맥 키보드의 ⏎: 파일(@) 제안이 떠 있으면 첫 파일을 넣고(보내지는 않음), 아니면 보내기.
     /// 명령(/)은 친 그대로 실행한다(제안의 첫 명령을 대신 실행하면 '/c' 에서 '/compact' 가 돌 수 있음. 제안은 눌러서 고름)
     private func submitFromKeyboard() {
-        if atQuery != nil, let f = meta.files.first {
+        if voice.phase == .recording {
+            finishVoice(sendNow: true)   // 녹음 중 ⏎: 받아쓰고 바로 보내기(녹음 줄의 ↑)
+        } else if atQuery != nil, let f = meta.files.first {
             pickFile(f)
         } else {
             send()

@@ -1397,6 +1397,22 @@
         }
       }
     },
+    "글로 넣기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Insert as text"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "글로 넣기"
+          }
+        }
+      }
+    },
     "글자 크기" : {
       "localizations" : {
         "en" : {
@@ -1693,6 +1709,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "끝났어요. 이 탭은 곧 닫혀요."
+          }
+        }
+      }
+    },
+    "끝내고 입력창에 글로 넣기(고쳐서 보낼 때)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop and put the text in the message box (to edit before sending)"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "끝내고 입력창에 글로 넣기(고쳐서 보낼 때)"
           }
         }
       }
@@ -3661,6 +3693,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "받는 중에 맥 파일이 바뀌었어요. 다시 열어 주세요"
+          }
+        }
+      }
+    },
+    "받아쓰고 바로 보내기 (⏎)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcribe and send now (⏎)"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "받아쓰고 바로 보내기 (⏎)"
           }
         }
       }

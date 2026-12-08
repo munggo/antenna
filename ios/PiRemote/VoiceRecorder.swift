@@ -222,6 +222,8 @@ struct RecordingClock: View {
                 Text(verbatim: String(format: "%d:%02d", s / 60, s % 60))
                     .font(.system(size: Typo.row, weight: .medium).monospacedDigit())
                     .foregroundColor(Theme.text)
+                    .lineLimit(1)
+                    .fixedSize()   // 막대가 폭을 먼저 받아도 시간은 줄이거나 꺾지 않음(12-08: 큰 ↑ 로 좁아져 '0:0/1' 로 꺾임)
             }
             VoiceLevelBars(meter: meter)
                 .layoutPriority(1)   // 오른쪽 빈칸보다 먼저 폭을 받아 160pt 까지 채움
@@ -233,7 +235,7 @@ struct RecordingClock: View {
 }
 
 /// 소리 크기 막대: 오른쪽이 지금, 왼쪽으로 흘러감. 조용하면 낮은 점만 남는다.
-/// 남는 폭만큼만 그린다(최대 160pt): 좁은 폰·큰 글자에서도 ■·↑ 단추를 밀어내지 않게
+/// 남는 폭만큼만 그린다(최대 160pt): 좁은 폰·큰 글자에서도 연필·↑ 단추를 밀어내지 않게
 struct VoiceLevelBars: View {
     @ObservedObject var meter: VoiceMeter
     private let height: CGFloat = 22

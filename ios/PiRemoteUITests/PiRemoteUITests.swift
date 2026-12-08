@@ -3182,7 +3182,7 @@ final class PiRemoteUITests: XCTestCase {
 
     /// AAI. 음성 입력. 녹음은 앱의 가짜 마이크(PI_REMOTE_FAKE_MIC), 맥의 받아쓰기는 test/fake-stt.mjs 가 정해 둔 답을 순서대로 준다
     ///      (① 글 ② 셸 명령 ③ 빈 글 ④ 오류). 셸 탭(/tmp/ptest/voice-win)에서:
-    ///      ① 마이크를 누르면 맥이 받아쓰기를 띄우고, 녹음 중 줄(✕·시간·■·↑)이 칩·마이크 자리에 뜸 → ■ 는 받아쓴 글을 입력창에 채우기만(보내지 않음)
+    ///      ① 마이크를 누르면 맥이 받아쓰기를 띄우고, 녹음 중 줄(✕·시간·연필·큰 ↑)이 칩·마이크 자리에 뜸 → 연필(글로 넣기)은 받아쓴 글을 입력창에 채우기만(보내지 않음)
     ///      ② ↑ 는 받아쓰자마자 보냄(셸에서 그 명령이 돌아 /tmp/ptest/voice-sent 가 생김), 입력창은 비워짐
     ///      ③ 말소리가 없으면 입력창 안에 안내, 입력창은 그대로  ④ 받아쓰기 오류도 안내  ⑤ ✕ 는 맥에 보내지 않음
     ///      ↑ 뒤 받아쓰는 동안 입력창은 막히지 않음(마이크·칩이 그대로, 위에 '받아쓰는 중' 줄만, 12-08 사용자)
@@ -3211,10 +3211,11 @@ final class PiRemoteUITests: XCTestCase {
         let mic = el("micButton")
         XCTAssertTrue(mic.waitForExistence(timeout: 10), "입력창에 마이크 단추가 있어야 함")
 
-        // ① 녹음 → ■: 입력창에 채우기만
+        // ① 녹음 → 연필(글로 넣기): 입력창에 채우기만
         mic.tap()
         XCTAssertTrue(el("voiceRecording").waitForExistence(timeout: 5), "녹음 중 표시(빨간 점·시간)가 보여야 함")
-        XCTAssertTrue(el("voiceStop").exists && el("voiceSendNow").exists && el("voiceCancel").exists, "녹음 중에는 ✕·■·↑ 단추")
+        XCTAssertTrue(el("voiceStop").exists && el("voiceSendNow").exists && el("voiceCancel").exists, "녹음 중에는 ✕·연필·↑ 단추")
+        XCTAssertGreaterThan(el("voiceSendNow").frame.width, el("voiceStop").frame.width, "바로 보내기(↑)가 주 단추로 더 커야 함")
         XCTAssertFalse(el("micButton").exists, "녹음 중에는 마이크 단추 대신 ■")
         XCTAssertFalse(el("modelMenu").exists, "녹음 중에는 칩 대신 녹음 표시")
         XCTAssertTrue(waitFile(started), "마이크를 누르면 맥이 받아쓰기를 미리 띄워야 함")
