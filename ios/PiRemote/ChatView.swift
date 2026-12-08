@@ -37,6 +37,11 @@ struct ChatView: View {
         #endif
     }
 
+    /// 이 탭에서 바로 보내기로 녹음한 음성(대화 끝 말풍선). 채우기(■)는 입력창 위 줄에
+    private var voiceBubbles: [VoiceJob] {
+        session.voiceJobs.filter { $0.sendNow && $0.tab == (meta.tabKey ?? "") }
+    }
+
     var body: some View {
         let all = store.items
         // 긴 대화는 최근 것부터 그린다(탭을 바꿀 때마다 300개를 한꺼번에 그리느라 느렸음, 11-25). 위는 '이전 대화 더 보기'로
@@ -75,6 +80,12 @@ struct ChatView: View {
                         }
                         ForEach(store.visiblePending) { p in
                             WaitingBubble(text: p.text, caption: WaitingBubble.caption(p.mode))
+                        }
+                        // 이 탭에서 바로 보내기(↑)로 녹음해 받아쓰는 중이거나 받아쓰지 못한 음성(12-08 사용자)
+                        ForEach(voiceBubbles) { job in
+                            VoiceJobBubble(job: job,
+                                           onRetry: { session.retryVoiceJob(job.id) },
+                                           onDiscard: { session.discardVoiceJob(job.id) })
                         }
                         if session.status != .connected {
                             StatusRow(label: String(localized: "연결 중"), since: nil, animated: false)
@@ -177,6 +188,9 @@ struct ChatView: View {
             }
             .onChange(of: session.status) { _ in
                 // "연결 중"/"연결됨" 상태 줄이 바뀔 때도 맨 아래를 보고 있었다면 따라간다
+                if follow { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("bottom", anchor: .bottom) } }
+            }
+            .onChange(of: voiceBubbles.count) { _ in
                 if follow { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("bottom", anchor: .bottom) } }
             }
             .onChange(of: store.compacting) { _ in
@@ -545,6 +559,66 @@ extension EnvironmentValues {
     }
 }
 
+/// 음성으로 보낸 메시지 표시(말풍선 위 작은 글, 앱에만 보임. AI 에게는 받아쓴 글만 감)
+struct VoiceTag: View {
+    var body: some View {
+        Label("음성 명령", systemImage: "mic.fill")
+            .font(.system(size: Typo.caption))
+            .foregroundColor(Theme.muted)
+            .accessibilityIdentifier("voiceTag")
+    }
+}
+
+/// 바로 보내기(↑)로 녹음해 받아쓰는 중인 음성(내 메시지 자리). 받아쓰면 사라지고 그 글이 보낸 메시지로 온다.
+/// 받아쓰지 못하면 녹음을 남겨 두고 다시 시도·버리기(버리면 ↑ 를 누를 때 입력창에 있던 글·사진은 입력창에 되돌림)
+struct VoiceJobBubble: View {
+    let job: VoiceJob
+    let onRetry: () -> Void
+    let onDiscard: () -> Void
+
+    var body: some View {
+        HStack {
+            Spacer(minLength: 48)
+            VStack(alignment: .trailing, spacing: 6) {
+                HStack(spacing: 8) {
+                    Image(systemName: "mic.fill").foregroundColor(Theme.muted)
+                    switch job.state {
+                    case .transcribing:
+                        Text("받아쓰는 중…")
+                            .font(.system(size: Typo.body))
+                            .foregroundColor(Theme.text)
+                        ProgressView().scaleEffect(0.7).frame(width: 18, height: 18)
+                    case .failed(let why):
+                        Text(why)
+                            .font(.system(size: Typo.body))
+                            .foregroundColor(Theme.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.bubble))
+                .opacity(job.state == .transcribing ? 0.75 : 1)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("voiceBubble")
+                HStack(spacing: 14) {
+                    if case .failed = job.state {
+                        Button("다시 시도", action: onRetry)
+                            .font(.system(size: Typo.caption + 1, weight: .semibold))
+                            .foregroundColor(Theme.accent)
+                            .accessibilityIdentifier("voiceRetry")
+                    }
+                    Button(job.state == .transcribing ? "그만두기" : "버리기", action: onDiscard)
+                        .font(.system(size: Typo.caption + 1))
+                        .foregroundColor(Theme.muted)
+                        .accessibilityIdentifier("voiceDiscard")
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
 struct UserBubble: View {
     let message: ChatMessage
     @Environment(\.rewindAction) private var rewindAction
@@ -554,6 +628,7 @@ struct UserBubble: View {
         HStack {
             Spacer(minLength: 48)
             VStack(alignment: .trailing, spacing: 6) {
+                if VoiceSaid.matches(parts.text) { VoiceTag() }
                 if !parts.paths.isEmpty {
                     ThumbRow(paths: parts.paths)
                 } else if let n = message.images, n > 0 {
@@ -656,6 +731,7 @@ struct WaitingBubble: View {
         HStack {
             Spacer(minLength: 48)
             VStack(alignment: .trailing, spacing: 4) {
+                if VoiceSaid.matches(parts.text) { VoiceTag() }
                 if !parts.paths.isEmpty {
                     ThumbRow(paths: parts.paths).opacity(caption == nil ? 1 : 0.75)
                 }

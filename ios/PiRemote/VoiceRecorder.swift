@@ -6,7 +6,8 @@ import SwiftUI
 /// 상태: 쉼 → 녹음 중(눌러 시작, 다시 눌러 끝) → 받아쓰는 중 → 쉼.
 @MainActor
 final class VoiceRecorder: NSObject, ObservableObject {
-    enum Phase: Equatable { case idle, recording, transcribing }
+    /// 녹음 중인지만. 받아쓰기는 녹음이 끝나면 세션의 일(VoiceJob)로 넘어가 입력창을 막지 않는다
+    enum Phase: Equatable { case idle, recording }
 
     @Published private(set) var phase: Phase = .idle
     /// 녹음을 시작한 때(지난 시간 표시)
@@ -90,13 +91,13 @@ final class VoiceRecorder: NSObject, ObservableObject {
         meter.push(CGFloat((db + 50) / 45))
     }
 
-    /// 녹음 끝 → 녹음 데이터(받아쓰는 중으로 바뀜). 녹음 중이 아니면 nil
+    /// 녹음 끝 → 녹음 데이터. 녹음 중이 아니면 nil
     func finish() -> Data? {
         #if DEBUG
         if Self.fakeMic, phase == .recording {
             stopMeter()
             started = nil
-            phase = .transcribing
+            phase = .idle
             return Data("fake-audio".utf8)
         }
         #endif
@@ -109,13 +110,8 @@ final class VoiceRecorder: NSObject, ObservableObject {
         recorder = nil
         fileURL = nil
         started = nil
-        phase = (data?.isEmpty == false) ? .transcribing : .idle
+        phase = .idle
         return data?.isEmpty == false ? data : nil
-    }
-
-    /// 받아쓰기가 끝났을 때(성공·실패·취소 모두)
-    func done() {
-        if phase == .transcribing { phase = .idle }
     }
 
     /// 녹음 버리기
@@ -259,5 +255,179 @@ struct VoiceLevelBars: View {
         }
         .frame(maxWidth: 160, minHeight: height, maxHeight: height)
         .accessibilityIdentifier("voiceLevel")
+    }
+}
+
+/// 받아쓰는 중이거나 받아쓰지 못한 음성 하나: 어느 탭에서 녹음했는지, 끝나면 바로 보낼지(↑). 받아쓰는 사이 입력창은 그대로 쓸 수 있다.
+/// 바로 보내기가 실패하면 녹음을 남겨 두어 다시 시도할 수 있다(12-08 사용자)
+struct VoiceJob: Identifiable, Equatable {
+    enum State: Equatable { case transcribing, failed(String) }
+    let id: String
+    /// 녹음한 탭(입력창의 draftKey, 칸 번호를 모르는 예전 맥이면 빈 글)
+    let tab: String
+    let sendNow: Bool
+    var state: State = .transcribing
+    let audio: Data
+    /// ↑ 를 누를 때 입력창에 있던 글·맥에 올라간 사진: 받아쓴 글과 함께 보내고, 버리면 그 탭 입력창에 되돌린다
+    let prefix: String
+    let photos: [Attachment]
+
+    static func == (a: VoiceJob, b: VoiceJob) -> Bool { a.id == b.id && a.state == b.state }
+}
+
+/// 음성으로 보낸 글: 대화의 내 메시지에 '음성 명령' 표시를 붙이려고 기기에 최근 100개를 둔다(AI 에게는 받아쓴 글만 감)
+enum VoiceSaid {
+    private static let key = "pi-remote.voiceSaid"
+    private static var list: [String] = UserDefaults.standard.stringArray(forKey: key) ?? []
+
+    static func add(_ s: String) {
+        list.removeAll { $0 == s }
+        list.append(s)
+        list = Array(list.suffix(100))
+        UserDefaults.standard.set(list, forKey: key)
+    }
+
+    /// 이 메시지 글에 음성으로 보낸 글이 들어 있는지
+    static func matches(_ text: String) -> Bool {
+        guard !list.isEmpty, !text.isEmpty else { return false }
+        return list.contains { text.contains($0) }
+    }
+}
+
+extension TerminalSession {
+    private static let draftKeyKey = "pi-remote.draftKey"
+    private static let draftKey = "pi-remote.draft"
+
+    /// 녹음 끝 → 맥에서 받아쓰기(입력창은 막지 않음)
+    @MainActor
+    func startVoiceJob(audio: Data, tab: String, sendNow: Bool, prefix: String, photos: [Attachment]) {
+        let job = VoiceJob(id: UUID().uuidString, tab: tab, sendNow: sendNow, audio: audio, prefix: prefix, photos: photos)
+        voiceJobs.append(job)
+        runVoiceJob(job.id)
+    }
+
+    /// 받아쓰지 못한 음성을 남겨 둔 녹음으로 다시 받아쓰기
+    @MainActor
+    func retryVoiceJob(_ id: String) {
+        guard let i = voiceJobs.firstIndex(where: { $0.id == id }), voiceJobs[i].state != .transcribing else { return }
+        voiceJobs[i].state = .transcribing
+        runVoiceJob(id)
+    }
+
+    /// 버리기·그만두기: 받아쓰기를 멈추고 녹음을 버린다. ↑ 로 비운 글·사진은 그 탭 입력창에 되돌린다
+    @MainActor
+    func discardVoiceJob(_ id: String) {
+        voiceTasks.removeValue(forKey: id)?.cancel()
+        guard let i = voiceJobs.firstIndex(where: { $0.id == id }) else { return }
+        let job = voiceJobs.remove(at: i)
+        restoreAttachments(job.photos, tab: job.tab)
+        if !job.prefix.isEmpty { addToInput(job.prefix, tab: job.tab, atEnd: false) }
+    }
+
+    /// 음성 입력 안내를 입력창 안에 몇 초
+    @MainActor
+    func showVoiceNote(_ s: String) {
+        voiceNote = s
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
+            if self?.voiceNote == s { self?.voiceNote = nil }
+        }
+    }
+
+    @MainActor
+    private func runVoiceJob(_ id: String) {
+        guard let job = voiceJobs.first(where: { $0.id == id }) else { return }
+        voiceTasks[id] = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let said = try await self.transcribe(job.audio, lang: VoiceRecorder.language)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                self.voiceTasks[id] = nil
+                guard !said.isEmpty else { return self.voiceFailed(id, String(localized: "말소리를 듣지 못했어요")) }
+                guard self.voiceJobs.contains(where: { $0.id == id }) else { return }   // 그사이 버림
+                self.voiceJobs.removeAll { $0.id == id }
+                self.deliverVoice(said, job)
+            } catch is CancellationError {
+            } catch {
+                self.voiceTasks[id] = nil
+                self.voiceFailed(id, String(localized: "받아쓰지 못했어요: \(error.localizedDescription)"))
+            }
+        }
+    }
+
+    /// 바로 보내기는 녹음을 남겨 두고 실패로 표시(다시 시도·버리기), 채우기는 안내만
+    @MainActor
+    private func voiceFailed(_ id: String, _ message: String) {
+        guard let i = voiceJobs.firstIndex(where: { $0.id == id }) else { return }
+        if voiceJobs[i].sendNow {
+            voiceJobs[i].state = .failed(message)
+        } else {
+            voiceJobs.remove(at: i)
+            showVoiceNote(message)
+        }
+    }
+
+    /// 받아쓴 글 쓰기. ↑: 녹음한 탭을 보고 있으면 보통 보내기와 같고, 다른 탭으로 옮겼으면 브리지가 녹음한 탭에 넣는다
+    /// (예전 브리지는 탭을 정해 보낼 수 없어 그 탭 입력창에 넣어 둠). ■: 녹음한 탭의 입력창 글 뒤에 붙인다
+    @MainActor
+    private func deliverVoice(_ said: String, _ job: VoiceJob) {
+        guard job.sendNow else {
+            addToInput(said, tab: job.tab, atEnd: true)
+            if job.tab == currentDraftTab {
+                #if os(macOS)
+                inputFocused = true   // 맥: 바로 고치거나 ⏎ 로 보내게. 폰은 키보드가 화면을 가리지 않게 그대로
+                #endif
+            } else {
+                showVoiceNote(String(localized: "받아쓴 글을 '\(tabTitle(job.tab))' 탭 입력창에 넣어 두었어요"))
+            }
+            return
+        }
+        VoiceSaid.add(said)
+        let body = job.prefix.isEmpty ? said : job.prefix + " " + said
+        let paths = job.photos.compactMap(\.path)
+        if job.tab == (chat.meta.tabKey ?? "") {
+            if let q = chat.meta.questions.first, q.allowsOther {
+                // 질문 카드가 떠 있으면 받아쓴 글이 그 질문의 답(기타). 사진은 함께 가지 않으므로 입력창에 되돌림
+                answerQuestion(q.id, answers: [], other: body)
+                restoreAttachments(job.photos, tab: job.tab)
+            } else {
+                sendMessage(body, mode: UserDefaults.standard.string(forKey: "pi-remote.sendMode2") ?? "auto", images: paths)
+            }
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        } else if canSendToTab {
+            sendToTab(body, images: paths, key: job.tab)
+            showVoiceNote(String(localized: "받아쓴 글을 '\(tabTitle(job.tab))' 탭에 보냈어요"))
+        } else {
+            addToInput(body, tab: job.tab, atEnd: false)
+            restoreAttachments(job.photos, tab: job.tab)
+            showVoiceNote(String(localized: "받아쓴 글을 '\(tabTitle(job.tab))' 탭 입력창에 넣어 두었어요"))
+        }
+    }
+
+    /// 입력창 글이 지금 어느 탭 것인지(입력창의 draftKey)
+    private var currentDraftTab: String { UserDefaults.standard.string(forKey: Self.draftKeyKey) ?? "" }
+
+    /// 그 탭 입력창 글에 붙임(atEnd: 뒤에, 아니면 앞에). 지금 입력창의 탭이면 떠 있는 입력창을 고치고, 다른 탭이면 맡겨 둔 글을
+    private func addToInput(_ s: String, tab: String, atEnd: Bool) {
+        let join = { (old: String) -> String in
+            if old.isEmpty { return s }
+            if atEnd { return old + (old.hasSuffix(" ") || old.hasSuffix("\n") ? "" : " ") + s }
+            return s + " " + old
+        }
+        if tab == currentDraftTab {
+            if let editInput {
+                editInput(join)
+            } else {
+                let d = UserDefaults.standard
+                d.set(join(d.string(forKey: Self.draftKey) ?? ""), forKey: Self.draftKey)
+            }
+        } else {
+            TabDrafts.put(tab, join(TabDrafts.take(tab)))
+        }
+    }
+
+    /// 안내에 쓸 탭 이름(모르면 번호)
+    private func tabTitle(_ key: String) -> String {
+        guard let w = windows.first(where: { $0.key == key }) else { return key }
+        return w.name.isEmpty ? "\(w.index)" : w.name
     }
 }

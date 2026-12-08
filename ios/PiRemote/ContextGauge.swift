@@ -89,7 +89,6 @@ struct ContextGauge: View {
     }
 }
 
-#if os(iOS) // 이 창은 아직 폰에서만 쓴다(단계 창의 닫기 단추·모양을 함께 씀)
 /// 게이지를 누르면 뜨는 사용량 창: 큰 원 · 사용 중 토큰 · 자동 압축 지점 · 지금 압축하기
 struct ContextSheet: View {
     @ObservedObject var meta: ChatMeta
@@ -149,7 +148,13 @@ struct ContextSheet: View {
             .padding(.top, 8)
             .frame(maxWidth: .infinity)
             .background(Theme.bg)
+            #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
+            #endif
+            #if os(macOS)
+            // 맥 시트에는 가운데 제목 자리가 없어 창 제목으로
+            .navigationTitle(Text("컨텍스트"))
+            #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     CloseCircle(id: "contextClose") { dismiss() }
@@ -177,4 +182,20 @@ struct ContextSheet: View {
         .font(.system(size: Typo.row))
     }
 }
-#endif
+
+/// 위쪽 오른쪽 컨텍스트 사용량(고리 + %). 누르면 컨텍스트 화면
+struct ContextTopButton: View {
+    @ObservedObject var session: TerminalSession
+    @ObservedObject var meta: ChatMeta
+    @State private var show = false
+
+    var body: some View {
+        if let c = meta.context {
+            Button { show = true } label: { ContextGauge(info: c).fixedSize().padding(.horizontal, -4) }
+                .buttonStyle(.plain)
+                .accessibilityLabel("컨텍스트 \(c.percentText)")
+                .accessibilityIdentifier("contextGauge")
+                .sheet(isPresented: $show) { ContextSheet(meta: meta, session: session).macSheetFrame(height: 460) }
+        }
+    }
+}

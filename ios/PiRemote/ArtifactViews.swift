@@ -218,8 +218,7 @@ struct ArtifactCardLabel: View {
     }
 }
 
-#if os(iOS) // 목록·전체 화면 보기는 폰에서만 쓴다(맥 앱은 파일을 바로 엶)
-/// 이 대화의 아티팩트 목록(최근 것 먼저)
+/// 이 대화의 아티팩트 목록(최근 것 먼저). 폰·맥 공용(맥은 고르면 파일을 기본 앱으로 엶)
 struct ArtifactListSheet: View {
     let refs: [ArtifactRef]
     @Environment(\.dismiss) private var dismiss
@@ -243,7 +242,9 @@ struct ArtifactListSheet: View {
             }
             .background(Theme.bg)
             .navigationTitle("아티팩트 \(refs.count)개")
+            #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
+            #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("닫기") { dismiss() } }
             }
@@ -253,6 +254,7 @@ struct ArtifactListSheet: View {
     }
 }
 
+#if os(iOS) // 전체 화면 보기는 폰에서만 쓴다(맥 앱은 파일을 바로 엶)
 /// 전체 화면 보기: 웹페이지는 실제로 동작하게, 마크다운·글은 글로, 그 밖에는 iOS 미리보기. 공유 가능
 struct ArtifactViewer: View {
     let ref: ArtifactRef
@@ -419,3 +421,24 @@ private struct QuickLookFilePreview: UIViewControllerRepresentable {
     }
 }
 #endif
+
+/// 위쪽 📎 버튼: 이 대화에 아티팩트가 있으면 개수와 함께
+struct ArtifactsButton: View {
+    @ObservedObject var chat: ChatStore
+
+    var body: some View {
+        let n = chat.artifacts.count
+        if n > 0 {
+            Button { ArtifactCenter.shared.showList = true } label: {
+                HStack(spacing: 2) {
+                    Image(systemName: "paperclip").font(.system(size: 15, weight: .medium))
+                    Text("\(n)").font(.system(size: 13, weight: .semibold))
+                }
+                .foregroundColor(Theme.text)
+                .frame(height: 40)
+            }
+            .accessibilityIdentifier("artifactsButton")
+            .accessibilityValue("\(n)")
+        }
+    }
+}

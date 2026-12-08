@@ -42,10 +42,6 @@ struct InputBar: View {
     /// 음성 입력(마이크 → 맥의 Whisper 로 받아쓰기): 눌러 시작, 다시 눌러 끝. 평소엔 받아쓴 글을 입력창에 채우고,
     /// 녹음 중 ↑ 로 끝내면 받아쓰자마자 보낸다(사용자 12-08)
     @StateObject private var voice = VoiceRecorder()
-    /// 받아쓰는 일(✕ 로 그만둘 수 있게)
-    @State private var voiceTask: Task<Void, Never>?
-    /// 음성 입력 안내(말소리 없음·오류·권한): 대화 위 알림은 터미널 보기에서 안 보여서 입력창 안에 몇 초 띄운다
-    @State private var voiceNote: String?
 
     var body: some View {
         VStack(spacing: 6) {
@@ -79,7 +75,7 @@ struct InputBar: View {
                 if meta.outdated { reloadBanner }
                 if clipHasNewImage { clipboardChip }
                 if !session.attachments.isEmpty { attachmentStrip }
-                if let note = voiceNote {
+                if let note = session.voiceNote {
                     Label(note, systemImage: "exclamationmark.circle")
                         .font(.system(size: Typo.row - 1))
                         .foregroundColor(Theme.muted)
@@ -89,6 +85,7 @@ struct InputBar: View {
                         .accessibilityLabel(note)
                         .accessibilityIdentifier("voiceNote")
                 }
+                if !tabVoiceJobs.isEmpty { transcribingRow }
                 if let stage = session.secretStage {
                     // 관리자 권한 확인 창(🔐 탭): 단계에 맞는 화면. 확인 단계에는 글을 넣을 칸이 없다(여기에 비밀번호를 치는 일이 없게)
                     if stage == "confirm" {
@@ -137,27 +134,21 @@ struct InputBar: View {
                     } else {
                         HStack(spacing: 8) {
                             photoButton
-                            if voice.phase == .transcribing {
-                                transcribingLabel
-                                Spacer(minLength: 0)
-                                voiceIconButton("xmark", label: "받아쓰기 그만두기", id: "voiceCancelTranscribe") { voiceTask?.cancel() }
-                            } else {
-                                // 가운데 칩(생각·모델·계획): 글자가 잘리지 않게 넘치면 옆으로 밀어 보기
-                                ScrollView(.horizontal, showsIndicators: false) {
-                                    HStack(spacing: 8) {
-                                        if session.isWorking {
-                                            // 질문에 답하는 중에는 보내기 방식이 의미 없음(쓴 글이 곧 답)
-                                            if meta.questions.isEmpty { modeMenu }
-                                        } else {
-                                            thinkingMenu
-                                            modelMenu
-                                        }
-                                        accountChip   // Claude Code 탭의 계정(일하는 중에도: 끝나면 바꾸기)
-                                        modeChip   // 권한 모드(pi 는 /mode, Claude Code 는 피드가 Shift+Tab 으로 맞춤)
+                            // 가운데 칩(생각·모델·계획): 글자가 잘리지 않게 넘치면 옆으로 밀어 보기
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    if session.isWorking {
+                                        // 질문에 답하는 중에는 보내기 방식이 의미 없음(쓴 글이 곧 답)
+                                        if meta.questions.isEmpty { modeMenu }
+                                    } else {
+                                        thinkingMenu
+                                        modelMenu
                                     }
+                                    accountChip   // Claude Code 탭의 계정(일하는 중에도: 끝나면 바꾸기)
+                                    modeChip   // 권한 모드(pi 는 /mode, Claude Code 는 피드가 Shift+Tab 으로 맞춤)
                                 }
-                                micButton
                             }
+                            micButton
                             actionButton
                         }
                     }
@@ -202,6 +193,7 @@ struct InputBar: View {
         }
         .onAppear {
             checkClipboard()
+            session.editInput = { change in text = change(text) }   // 받아쓴 글을 이 입력창에(세션의 받아쓰기 일이 씀)
             syncDraft(to: meta.tabKey)   // 터미널을 보던 사이 탭을 옮겼으면 그 탭의 글로
         }
         .onChange(of: meta.tabKey) { syncDraft(to: $0) }
@@ -628,20 +620,59 @@ struct InputBar: View {
         }
     }
 
-    private var transcribingLabel: some View {
-        HStack(spacing: 6) {
-            ProgressView().scaleEffect(0.7).frame(width: 18, height: 18)
-            Text("받아쓰는 중…")
-                .font(.system(size: Typo.row))
-                .foregroundColor(Theme.muted)
-                .lineLimit(1)
+    /// 이 입력창 위 줄로 보일 음성: 이 탭에서 녹음한 것 가운데 채우기(■)와, 대화 화면이 없는 탭(셸 등)의 바로 보내기.
+    /// 대화 화면이 있으면 바로 보내기는 대화 끝의 말풍선으로 보인다(ChatView). 다른 탭 것은 보이지 않음
+    private var tabVoiceJobs: [VoiceJob] {
+        session.voiceJobs.filter { $0.tab == draftKey && (!$0.sendNow || !session.chatAvailable) }
+    }
+
+    /// 받아쓰는 중 줄(입력창 위): 입력창은 막지 않아 그사이 다른 글을 쓰거나 또 녹음할 수 있다.
+    /// ✕ 는 그만두기·버리기(↑ 로 비운 글은 입력창에 되돌림), 실패한 바로 보내기는 다시 시도
+    private var transcribingRow: some View {
+        VStack(spacing: 2) {
+            ForEach(tabVoiceJobs) { job in
+                HStack(spacing: 6) {
+                    switch job.state {
+                    case .transcribing:
+                        ProgressView().scaleEffect(0.7).frame(width: 18, height: 18)
+                        Text(job.sendNow ? "받아쓰는 중… 끝나면 바로 보내요" : "받아쓰는 중…")
+                            .font(.system(size: Typo.row - 1))
+                            .foregroundColor(Theme.muted)
+                            .lineLimit(1)
+                            .accessibilityIdentifier("voiceTranscribing")
+                    case .failed(let why):
+                        Image(systemName: "exclamationmark.circle").foregroundColor(Theme.muted)
+                        Text(why)
+                            .font(.system(size: Typo.row - 1))
+                            .foregroundColor(Theme.muted)
+                            .lineLimit(1)
+                            .accessibilityIdentifier("voiceFailed")
+                        Button("다시 시도") { session.retryVoiceJob(job.id) }
+                            .font(.system(size: Typo.row - 1, weight: .semibold))
+                            .foregroundColor(Theme.accent)
+                            .accessibilityIdentifier("voiceRetry")
+                    }
+                    Spacer(minLength: 0)
+                    Button {
+                        session.discardVoiceJob(job.id)
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(Theme.muted)
+                            .frame(width: 26, height: 26)
+                            .contentShape(Circle())
+                    }
+                    .accessibilityLabel(Text(job.state == .transcribing ? "받아쓰기 그만두기" : "녹음 버리기"))
+                    .accessibilityIdentifier("voiceCancelTranscribe")
+                }
+            }
         }
-        .accessibilityIdentifier("voiceTranscribing")
+        .padding(.horizontal, 6)
     }
 
     private func startVoice() {
         guard voice.phase == .idle else { return }
-        voiceNote = nil
+        session.voiceNote = nil
         session.voiceWarm()   // 말하는 동안 맥이 모델을 띄움(처음엔 몇 초)
         voice.onAutoStop = { finishVoice(sendNow: false) }
         Task {
@@ -654,43 +685,22 @@ struct InputBar: View {
         }
     }
 
-    private func showVoiceNote(_ s: String) {
-        voiceNote = s
-        DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
-            if voiceNote == s { voiceNote = nil }
-        }
-    }
+    private func showVoiceNote(_ s: String) { session.showVoiceNote(s) }
 
-    /// 녹음을 끝내고 맥에서 받아쓴다. 받아쓴 글은 입력창 글 뒤에 붙이고, sendNow 면 바로 보낸다
+    /// 녹음을 끝내고 맥에서 받아쓴다. 받아쓰는 동안 입력창은 막지 않는다(12-08 사용자: 바로 보내기 뒤 받아쓰기가 끝날 때까지 입력창이 막혀 있었음).
+    /// ■: 받아쓴 글을 녹음한 탭의 입력창 글 뒤에 붙인다. ↑: 입력창의 글·올라간 사진을 보낸 것처럼 바로 비우고, 받아쓰기가 끝나면
+    /// 받아쓴 글과 함께 녹음한 탭에 보낸다(그사이 다른 탭으로 옮겨도). 받아쓰고 보내는 일은 세션이 한다(VoiceRecorder.swift)
     private func finishVoice(sendNow: Bool) {
         guard let audio = voice.finish() else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        voiceTask = Task { @MainActor in
-            defer {
-                voice.done()
-                voiceTask = nil
-            }
-            do {
-                let said = try await session.transcribe(audio, lang: VoiceRecorder.language)
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !said.isEmpty else {
-                    showVoiceNote(String(localized: "말소리를 듣지 못했어요"))
-                    return
-                }
-                let joiner = text.isEmpty || text.hasSuffix(" ") || text.hasSuffix("\n") ? "" : " "
-                text += joiner + said
-                if sendNow {
-                    send()
-                } else {
-                    #if os(macOS)
-                    focusInput()   // 맥: 바로 고치거나 ⏎ 로 보내게. 폰은 키보드가 화면을 가리지 않게 그대로
-                    #endif
-                }
-            } catch is CancellationError {
-            } catch {
-                showVoiceNote(String(localized: "받아쓰지 못했어요: \(error.localizedDescription)"))
-            }
+        var prefix = ""
+        var photos: [Attachment] = []
+        if sendNow {
+            prefix = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            text = ""
+            photos = session.takeReadyAttachments()
         }
+        session.startVoiceJob(audio: audio, tab: draftKey, sendNow: sendNow, prefix: prefix, photos: photos)
     }
 
     /// 전송(↑) 또는 정지(■). 보낼 게 있으면 전송(사진이 올라가는 중이면 기다림), 비어 있고 작업 중이면 정지.
@@ -1080,16 +1090,7 @@ struct InputBar: View {
         NSLog("[perf] 보내기 누름")
         #endif
         let sent = text
-        let body = sent.trimmingCharacters(in: .whitespacesAndNewlines)
-        if body.hasPrefix("/") {
-            runCommand(body)   // 직접 친 명령도 선택 화면이 필요하면 터미널로
-        } else if let q = meta.questions.first, q.allowsOther, !body.isEmpty {
-            // 질문 카드가 떠 있으면 입력한 글이 그 질문의 답(기타). 여러 개 고르기면 체크한 것과 함께
-            let chosen = picked.sorted().compactMap { q.options.indices.contains($0) ? q.options[$0].label : nil }
-            session.answerQuestion(q.id, answers: q.multi ? chosen : [], other: body)
-        } else {
-            session.sendMessage(body, mode: sendMode)
-        }
+        deliver(sent.trimmingCharacters(in: .whitespacesAndNewlines), images: nil)
         text = ""
         // 한글 조합 중이던 마지막 글자가 비운 뒤에 다시 들어오는 경우가 있어, 잠시 뒤 그 찌꺼기만 지운다.
         // (예전처럼 키보드를 내렸다 올리지 않으므로 입력창이 출렁이지 않음)
@@ -1099,6 +1100,19 @@ struct InputBar: View {
             }
         }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
+    /// 지금 탭에 글 보내기. images 가 nil 이면 입력창에 붙인 사진과 함께(음성 바로 보내기는 누를 때 꺼내 둔 사진을 줌)
+    private func deliver(_ body: String, images: [String]?) {
+        if body.hasPrefix("/") {
+            runCommand(body)   // 직접 친 명령도 선택 화면이 필요하면 터미널로
+        } else if let q = meta.questions.first, q.allowsOther, !body.isEmpty {
+            // 질문 카드가 떠 있으면 입력한 글이 그 질문의 답(기타). 여러 개 고르기면 체크한 것과 함께
+            let chosen = picked.sorted().compactMap { q.options.indices.contains($0) ? q.options[$0].label : nil }
+            session.answerQuestion(q.id, answers: q.multi ? chosen : [], other: body)
+        } else {
+            session.sendMessage(body, mode: sendMode, images: images)
+        }
     }
 
     /// 고른 사진들을 입력창에 붙이고 바로 맥에 미리 올린다. 고르자마자 사진 수만큼 '받는 중' 칸부터 띄우고,

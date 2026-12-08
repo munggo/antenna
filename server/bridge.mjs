@@ -1144,7 +1144,7 @@ wss.on("connection", (ws, req) => {
     if (ws.readyState !== ws.OPEN) return;
     // 맥북 배터리는 이 메시지에 얹는다(새 종류의 메시지를 만들면 예전 앱이 그 글자를 터미널 화면에 그림). 값이 바뀌어도 다시 보냄
     // 새 탭에서 고를 수 있는 도구(newTabTools)도 같은 까닭으로 여기에 얹는다
-    const json = JSON.stringify({ type: "windows", windows: forApp(listWindows()), newTabTools: Object.keys(NEW_TAB_TOOLS), ...(battery ? { battery } : {}), ...(SCREEN_ON ? { screen: true } : {}) });
+    const json = JSON.stringify({ type: "windows", windows: forApp(listWindows()), newTabTools: Object.keys(NEW_TAB_TOOLS), sendToTab: true, ...(battery ? { battery } : {}), ...(SCREEN_ON ? { screen: true } : {}) });
     if (json !== lastWindowsJson) {
       lastWindowsJson = json;
       ws.send(json);
@@ -1205,6 +1205,52 @@ wss.on("connection", (ws, req) => {
     });
     s.on("error", (e) => finish(e.code === "ENOENT" || e.code === "ECONNREFUSED" ? { unavailable: true } : { error: "socket" }));
     s.on("close", () => finish({ error: "closed" }));
+  };
+
+  // 다른 탭에 보내기: 그 탭의 연결부에 잠깐 붙어 보내기 명령을 넣는다(지금 보는 탭의 연결은 그대로).
+  // 연결부가 없거나(셸 등) 보낼 수 없는 탭, /명령·!셸 은 그 탭 입력에 붙여 넣고 Enter
+  const sendToTab = (key, text, mode, images, isCommand) => {
+    const fail = () => ws.readyState === ws.OPEN &&
+      ws.send(JSON.stringify({ type: "chat", d: { t: "notice", text: tr("받아쓴 글을 그 탭에 보내지 못했어요", "Couldn't send the dictated text to that tab") } }));
+    if (!listWindows().some((w) => w.key === key)) return fail();   // 이 세션의 탭만
+    const paste = () => {
+      try {
+        // 사진만 보내 글이 '@경로'로 끝나면 빈칸을 붙임(위 보통 길과 같은 까닭)
+        execFileSync(TMUX_BIN, ["load-buffer", "-b", "antenna-send", "-"], { input: /(^|\s)@\S+$/.test(text) ? `${text} ` : text });
+        execFileSync(TMUX_BIN, ["paste-buffer", "-p", "-d", "-b", "antenna-send", "-t", key]);
+        execFileSync(TMUX_BIN, ["send-keys", "-t", key, "Enter"]);
+      } catch {
+        fail();
+      }
+    };
+    const s = createConnection(`${FEED_DIR}/${key.replace(/\W/g, "")}.sock`);
+    let buf = "";
+    let done = false;
+    const finish = (how) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (how === "paste") paste();
+      else if (how === "fail") fail();
+      // 보냈으면 연결부가 받아 넣을 때까지 잠깐 열어 둠
+      if (how === "sent") setTimeout(() => s.destroy(), 3000);
+      else s.destroy();
+    };
+    const timer = setTimeout(() => finish("fail"), 5000);
+    s.setEncoding("utf8");
+    s.on("connect", () => s.write('{"hello":true}\n'));
+    s.on("data", (d) => {
+      if (done) return;
+      buf += d;
+      const i = buf.indexOf("\n");
+      if (i < 0) return;
+      // 첫 줄(대화 스냅숏)에 보낼 수 있는지가 있음
+      if (isCommand || !buf.slice(0, i).includes('"canSend":true')) return finish("paste");
+      s.write(`${JSON.stringify({ cmd: "send", text, mode, images })}\n`);
+      finish("sent");
+    });
+    s.on("error", (e) => finish(e.code === "ENOENT" || e.code === "ECONNREFUSED" ? "paste" : "fail"));
+    s.on("close", () => finish("fail"));
   };
 
   const winTimer = setInterval(pushWindows, 1000);
@@ -1582,6 +1628,8 @@ wss.on("connection", (ws, req) => {
             .filter((p) => typeof p === "string" && /\/img-\d+\.(jpe?g|png)$/i.test(p))
             .slice(0, 10);
           const isCommand = /^\s*[\/!]/.test(text);
+          // 탭을 정해 보냄(음성 바로 보내기: 받아쓰는 사이 앱이 다른 탭으로 옮겨도 녹음한 탭에 감, 12-08). 지금 탭이면 아래 보통 길로
+          if (typeof msg.key === "string" && /^%\d+$/.test(msg.key) && msg.key !== feedPane) return sendToTab(msg.key, text, mode, images, isCommand);
           if (isCommand && !macEditorEmpty()) {
             ws.send(JSON.stringify({ type: "chat", d: { t: "notice", text: EDITOR_BUSY } }));
             return;

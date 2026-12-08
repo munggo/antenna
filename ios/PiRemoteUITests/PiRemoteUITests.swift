@@ -3185,6 +3185,11 @@ final class PiRemoteUITests: XCTestCase {
     ///      ① 마이크를 누르면 맥이 받아쓰기를 띄우고, 녹음 중 줄(✕·시간·■·↑)이 칩·마이크 자리에 뜸 → ■ 는 받아쓴 글을 입력창에 채우기만(보내지 않음)
     ///      ② ↑ 는 받아쓰자마자 보냄(셸에서 그 명령이 돌아 /tmp/ptest/voice-sent 가 생김), 입력창은 비워짐
     ///      ③ 말소리가 없으면 입력창 안에 안내, 입력창은 그대로  ④ 받아쓰기 오류도 안내  ⑤ ✕ 는 맥에 보내지 않음
+    ///      ↑ 뒤 받아쓰는 동안 입력창은 막히지 않음(마이크·칩이 그대로, 위에 '받아쓰는 중' 줄만, 12-08 사용자)
+    ///      ⑥ ↑ 뒤 받아쓰는 사이 둘째 탭(/tmp/ptest/voice-win2)으로 옮기면: 둘째 탭에는 '받아쓰는 중'이 없고, 받아쓴 글은 녹음한 탭에서 돎
+    ///      ⑦ 탭마다 입력창 글이 따로(둘째 탭에 쓴 글이 첫째 탭에 보이지 않고, 돌아오면 그대로)
+    ///      ⑧ 대화 연결부가 있는 탭(가짜 피드, AAE 의 캐시시험1)에서 ↑: 입력창 위 줄 대신 대화 끝에 '받아쓰는 중' 말풍선,
+    ///         셸 탭으로 옮겨도 그 탭 연결부가 받음  ⑨ 받아쓰지 못하면 말풍선에 다시 시도 → 보내지고 '음성 명령' 표시
     func testAAI_VoiceInput() throws {
         guard let text = try? String(contentsOfFile: "/tmp/ptest/voice-win", encoding: .utf8),
               let win = Int(text.trimmingCharacters(in: .whitespacesAndNewlines)) else { throw XCTSkip("음성 시험 탭 준비 안 됨") }
@@ -3197,6 +3202,8 @@ final class PiRemoteUITests: XCTestCase {
             while Date() < end { if FileManager.default.fileExists(atPath: p) { return true }; usleep(200_000) }
             return false
         }
+        // 가짜 받아쓰기는 이 파일이 생겨야 답함(⑥⑧: 탭을 옮긴 뒤에 받아쓰기가 끝나게)
+        func go() { FileManager.default.createFile(atPath: "/tmp/ptest/voice-go", contents: Data()) }
         relaunch(test: "")
         openTab(win)
         let input = el("composerInput")
@@ -3235,7 +3242,15 @@ final class PiRemoteUITests: XCTestCase {
         mic.tap()
         XCTAssertTrue(el("voiceSendNow").waitForExistence(timeout: 5))
         el("voiceSendNow").tap()
+        // 받아쓰는 동안(가짜는 2.5초 늦게 답함) 입력창은 막히지 않음: 마이크·칩이 그대로이고 위에 '받아쓰는 중' 줄만
+        let busy = el("voiceTranscribing")
+        XCTAssertTrue(busy.waitForExistence(timeout: 2), "받아쓰는 중 줄이 보여야 함")
+        XCTAssertTrue(busy.label.contains("끝나면 바로 보내요"), "바로 보내기면 끝나면 보낸다고 알려야 함(현재: \(busy.label))")
+        XCTAssertTrue(el("micButton").exists && el("modelMenu").exists, "받아쓰는 동안에도 마이크·칩이 그대로여야 함(입력창이 막히지 않음)")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: sent), "아직 받아쓰는 중이라 보내지 않았어야 함")
+        shot("aai-transcribing")
         XCTAssertTrue(waitFile(sent, 15), "↑ 로 끝내면 받아쓴 글이 바로 보내져야 함(셸에서 명령이 돌아 파일이 생김)")
+        XCTAssertTrue(waitGone(busy, 5), "보낸 뒤에는 받아쓰는 중 줄이 사라져야 함")
         XCTAssertEqual((try? String(contentsOfFile: sent, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines), "음성시험")
         let emptied = expectation(for: NSPredicate(format: "value == '' OR value == nil OR NOT (value CONTAINS 'echo')"), evaluatedWith: input)
         XCTAssertEqual(XCTWaiter().wait(for: [emptied], timeout: 5), .completed, "보낸 뒤 입력창은 비어야 함")
@@ -3266,6 +3281,92 @@ final class PiRemoteUITests: XCTestCase {
         XCTAssertTrue(el("micButton").waitForExistence(timeout: 5), "✕ 뒤에는 다시 마이크 단추")
         sleep(2)
         XCTAssertEqual(lines(reqs).count, before, "✕ 로 버린 녹음은 맥에 보내지 않아야 함")
+
+        // ⑥ ↑ 뒤 받아쓰는 사이(가짜는 3초 늦게 답함) 둘째 탭으로 옮김: 받아쓴 글은 녹음한 탭에서 돌아야 함
+        guard let win2 = Int(((try? String(contentsOfFile: "/tmp/ptest/voice-win2", encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)),
+              let pane = try? String(contentsOfFile: "/tmp/ptest/voice-pane", encoding: .utf8) else {
+            XCTFail("둘째 음성 탭 준비 안 됨"); return
+        }
+        let sent2 = "/tmp/ptest/voice-sent2"
+        try? FileManager.default.removeItem(atPath: sent2)
+        mic.tap()
+        XCTAssertTrue(el("voiceSendNow").waitForExistence(timeout: 5))
+        el("voiceSendNow").tap()
+        XCTAssertTrue(el("voiceTranscribing").waitForExistence(timeout: 2), "녹음한 탭에는 받아쓰는 중 줄")
+        openTab(win2)
+        XCTAssertTrue(input.waitForExistence(timeout: 10), "둘째 탭에도 입력창")
+        XCTAssertFalse(el("voiceTranscribing").exists, "다른 탭에는 받아쓰는 중 줄이 없어야 함(탭마다 따로)")
+        go()
+        XCTAssertTrue(waitFile(sent2, 15), "받아쓴 글이 녹음한 탭에 보내져야 함")
+        let ran = ((try? String(contentsOfFile: sent2, encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        XCTAssertEqual(ran, pane.trimmingCharacters(in: .whitespacesAndNewlines), "지금 보는 둘째 탭이 아니라 녹음한 탭에서 돌아야 함")
+        let toldSent = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'voiceNote' AND label CONTAINS %@", "탭에 보냈어요")).firstMatch
+        XCTAssertTrue(toldSent.waitForExistence(timeout: 5), "다른 탭에 보냈다고 알려야 함")
+        shot("aai-sent-other-tab")
+
+        // ⑦ 탭마다 입력창 글이 따로
+        input.tap()
+        input.typeText("second tab draft")
+        openTab(win)
+        XCTAssertTrue(input.waitForExistence(timeout: 10))
+        XCTAssertFalse((input.value as? String ?? "").contains("second tab"), "둘째 탭 글이 첫째 탭 입력창에 보이면 안 됨(현재: \(input.value ?? "-"))")
+        input.tap()
+        input.typeText("first tab draft")
+        openTab(win2)
+        let back = expectation(for: NSPredicate(format: "value CONTAINS 'second tab draft' AND NOT (value CONTAINS 'first tab')"), evaluatedWith: input)
+        XCTAssertEqual(XCTWaiter().wait(for: [back], timeout: 5), .completed, "둘째 탭으로 돌아오면 그 탭 글만(현재: \(input.value ?? "-"))")
+        shot("aai-per-tab-draft")
+        // 정리: 두 탭의 글 지우기
+        input.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+        input.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20))
+        openTab(win)
+        input.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+        input.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20))
+
+        // ⑧ 대화 연결부가 있는 탭에서 ↑ → 받아쓰는 사이 셸 탭으로 옮김: 브리지가 그 탭 연결부에 보내기 명령을 넣어야 함
+        guard let feedWin = (((try? String(contentsOfFile: "/tmp/ptest/cache-wins", encoding: .utf8)) ?? "")
+            .split(separator: " ").compactMap { Int($0) }).first else { XCTFail("캐시 시험 탭 준비 안 됨"); return }
+        let feedSent = "/tmp/ptest/cache1-sent"
+        try? FileManager.default.removeItem(atPath: feedSent)
+        openTab(feedWin)
+        XCTAssertTrue(mic.waitForExistence(timeout: 10), "대화 탭에도 마이크")
+        mic.tap()
+        XCTAssertTrue(el("voiceSendNow").waitForExistence(timeout: 5))
+        el("voiceSendNow").tap()
+        XCTAssertTrue(el("voiceBubble").waitForExistence(timeout: 3), "대화 탭에는 대화 끝에 받아쓰는 중 말풍선")
+        XCTAssertTrue(el("voiceBubble").label.contains("받아쓰는 중"), "말풍선 글(현재: \(el("voiceBubble").label))")
+        XCTAssertFalse(el("voiceTranscribing").exists, "대화 탭에서는 입력창 위 줄 대신 말풍선")
+        XCTAssertTrue(mic.exists, "받아쓰는 동안에도 입력창은 그대로")
+        shot("aai-voice-bubble")
+        openTab(win2)
+        XCTAssertFalse(el("voiceBubble").exists || el("voiceTranscribing").exists, "다른 탭에는 받아쓰는 중 표시가 없어야 함")
+        go()
+        XCTAssertTrue(waitFile(feedSent, 15), "녹음한 대화 탭의 연결부가 보내기를 받아야 함")
+        XCTAssertTrue(lines(feedSent).first?.contains("연결부 탭으로 갈 말") == true, "받아쓴 글이 그대로 가야 함: \(lines(feedSent))")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'voiceNote' AND label CONTAINS %@", "캐시시험1")).firstMatch
+            .waitForExistence(timeout: 5), "어느 탭에 보냈는지 알려야 함")
+
+        // ⑨ 대화 탭에서 ↑ → 받아쓰기 실패: 말풍선에 이유와 다시 시도. 다시 시도하면 보내지고 보낸 메시지에 '음성 명령'
+        openTab(feedWin)
+        XCTAssertTrue(mic.waitForExistence(timeout: 10))
+        mic.tap()
+        XCTAssertTrue(el("voiceSendNow").waitForExistence(timeout: 5))
+        el("voiceSendNow").tap()
+        let retry = el("voiceRetry")
+        XCTAssertTrue(retry.waitForExistence(timeout: 10), "받아쓰지 못하면 말풍선에 다시 시도가 보여야 함")
+        XCTAssertTrue(el("voiceBubble").label.contains("받아쓰지 못했어요"), "실패 까닭(현재: \(el("voiceBubble").label))")
+        XCTAssertTrue(el("voiceDiscard").exists, "버리기도 있어야 함")
+        shot("aai-voice-failed")
+        retry.tap()
+        XCTAssertTrue(waitGone(el("voiceBubble"), 10), "다시 받아쓰면 말풍선이 사라져야 함")
+        let end = Date().addingTimeInterval(10)
+        while Date() < end, lines(feedSent).count < 2 { usleep(200_000) }
+        XCTAssertTrue(lines(feedSent).last?.contains("다시 해서 간 말") == true, "다시 받아쓴 글이 그 탭에 가야 함: \(lines(feedSent))")
+        let bubble = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'userBubble' AND label CONTAINS %@", "다시 해서 간 말")).firstMatch
+        XCTAssertTrue(bubble.waitForExistence(timeout: 10), "보낸 글이 내 메시지로 대화에 들어와야 함")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == '음성 명령'")).firstMatch.waitForExistence(timeout: 5),
+                      "보낸 메시지에 '음성 명령' 표시")
+        shot("aai-voice-tag")
         XCTAssertFalse(el("voiceTranscribing").exists, "✕ 뒤에는 받아쓰는 중이 아니어야 함")
     }
 

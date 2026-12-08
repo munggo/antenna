@@ -65,6 +65,10 @@ struct StepsSheet: View {
                     list
                 }
             }
+            #if os(macOS)
+            // 맥 시트에는 가운데 제목 자리가 없어 창 제목으로
+            .navigationTitle(direct ? StepText.title(request.steps[0]) : StepText.groupTitle(steps))
+            #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     CloseCircle { dismiss() }
@@ -123,6 +127,11 @@ struct CloseCircle: View {
     let action: () -> Void
 
     var body: some View {
+        #if os(macOS)
+        Button("닫기", action: action)
+            .keyboardShortcut(.cancelAction)
+            .accessibilityIdentifier(id)
+        #else
         Button(action: action) {
             Image(systemName: "xmark")
                 .font(.system(size: 14, weight: .semibold))
@@ -132,6 +141,7 @@ struct CloseCircle: View {
         }
         .accessibilityLabel("닫기")
         .accessibilityIdentifier(id)
+        #endif
     }
 }
 
@@ -152,6 +162,17 @@ struct SheetStyle: ViewModifier {
         } else {
             content
         }
+        #endif
+    }
+}
+
+extension View {
+    /// 맥 시트는 내용 크기로 줄어들어(목록·스크롤 칸이 거의 안 보임) 크기를 정해 준다. 폰은 그대로
+    @ViewBuilder func macSheetFrame(width: CGFloat = 560, height: CGFloat = 560) -> some View {
+        #if os(macOS)
+        frame(minWidth: width * 0.8, idealWidth: width, minHeight: height * 0.7, idealHeight: height)
+        #else
+        self
         #endif
     }
 }

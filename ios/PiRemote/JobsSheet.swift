@@ -18,7 +18,13 @@ struct JobsSheet: View {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Theme.bg)
+                #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
+                #endif
+                #if os(macOS)
+                // 맥 시트에는 가운데 제목 자리가 없어 창 제목으로
+                .navigationTitle(Text("백그라운드 작업"))
+                #endif
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         CloseCircle(id: "jobsClose") { dismiss() }

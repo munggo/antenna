@@ -10,6 +10,7 @@
 //   (고른 계정이 지금과 다르면 기다림 → 바꾸는 중 → 그 계정. 자동이면 이 탭의 기본인 개인으로)
 // --tabcache <이름> 을 붙이면 탭마다 대화를 저장해 두는 시험(AAE)용 탭: 이름이 cache1 이면 메시지 70개(앱이 처음엔 최근 것만 그림), 그 밖은 4개.
 //   <신호 폴더>/<이름>-slow 가 있는 동안 새로 붙는 쪽에 처음 대화를 6초 늦게 준다(느린 연결 흉내: 앱은 저장해 둔 것을 먼저 보여야 함)
+// 보내기 명령({cmd:"send"})은 <신호 폴더>/<이름 또는 칸 번호>-sent 에 한 줄씩 적는다(AAI: 다른 탭에서 받아쓴 글이 이 탭에 왔는지)
 //   <신호 폴더>/<이름>-add  가 생기면 새 답을 하나 더하고 탭 상태를 '끝남'으로 바꾼 뒤 신호를 지운다(앱이 이 탭을 미리 받아야 함)
 // 소켓 자리는 진짜 피드와 같은 ~/.cache/pi-remote/feed/<칸 번호>.sock (시험 세션의 칸이라 쓰는 탭과 겹치지 않음). 끝날 때 지운다.
 // 작성: 서문교
@@ -116,8 +117,7 @@ const server = createServer((c) => {
   c.on("error", () => {});
   c.on("close", () => clients.delete(c));
   let buf = "";
-  c.on("data", (d) => {   // 앱이 보내는 요청: 계정 시험의 계정 고르기만 받고, 나머지(명령 목록 등)는 답하지 않는다
-    if (!ACCOUNT) return;
+  c.on("data", (d) => {   // 앱이 보내는 요청: 보내기는 적어 두고, 계정 시험의 계정 고르기를 받는다. 나머지(명령 목록 등)는 답하지 않는다
     buf += d;
     let i;
     while ((i = buf.indexOf("\n")) >= 0) {
@@ -125,7 +125,13 @@ const server = createServer((c) => {
       buf = buf.slice(i + 1);
       try {
         const o = JSON.parse(line);
-        if (o.cmd === "set-account") pickAccount(String(o.account ?? ""));
+        // AAI: 받아쓰는 사이 다른 탭으로 옮겨도 이 탭에 보내졌는지(<신호 폴더>/<이름>-sent 에 한 줄씩)
+        if (o.cmd === "send") {
+          appendFileSync(`${signals}/${CACHE || pane.replace(/\W/g, "")}-sent`, `${JSON.stringify({ text: o.text, mode: o.mode })}\n`);
+          // 맥 연결부처럼 받은 글을 내 메시지로 대화에 넣음(앱이 그 말풍선에 '음성 명령'을 붙이는지)
+          if (CACHE) upsert(user(`sent-${Date.now()}`, String(o.text ?? "")));
+        }
+        if (ACCOUNT && o.cmd === "set-account") pickAccount(String(o.account ?? ""));
       } catch { /* 줄 단위 JSON 이 아님 */ }
     }
   });

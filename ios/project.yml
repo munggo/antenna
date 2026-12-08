@@ -203,6 +203,9 @@ targets:
       - PiRemote/InputBar.swift
       - PiRemote/VoiceRecorder.swift
       - PiRemote/ImageShrink.swift
+      # 왼쪽 탭 목록(폰 서랍과 같은 줄·백그라운드 칸·사용량 고리)과 뒤에서 도는 작업 창
+      - PiRemote/TabDrawer.swift
+      - PiRemote/JobsSheet.swift
       - PiRemote/Localizable.xcstrings
       - PiRemote/InfoPlist.xcstrings
       - PiRemote/Assets.xcassets

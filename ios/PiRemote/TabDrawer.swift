@@ -1,5 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#endif
 
 /// 탭(tmux 창)의 pi 상태 색·글자. 맥 tmux 탭의 점 색과 같은 뜻.
 enum TabStatus {
@@ -172,8 +174,14 @@ struct TabDrawer: View {
     let onCloseWindow: (TmuxWindow) -> Void
     let onCloseFinished: () -> Void
     let onPastSessions: () -> Void
-    let onSettings: () -> Void
+    /// 연결 설정(폰). 맥 앱은 같은 맥에 붙어 있어 nil 로 줄을 뺀다
+    let onSettings: (() -> Void)?
     let onUsage: () -> Void
+    /// 새 탭(+). 맥 앱은 자기 고르기 창(⌘T 와 같은 창)을 연다. nil 이면 폰처럼 + 에서 바로 메뉴
+    var onNewTab: (() -> Void)? = nil
+    /// 서랍(맥: 왼쪽 탭 목록) 높이. 낮으면(맥 창을 작게, 폰 가로) 사용량 카드가 탭 목록을 가리지 않게 카드 대신 '사용량' 줄로
+    @State private var height: CGFloat = 1000
+    private var roomForUsageCard: Bool { height >= 560 }
 
     private var mainTabs: [TmuxWindow] { session.windows.filter { $0.bg == nil } }
     private var bgTabs: [TmuxWindow] { session.windows.filter { $0.bg != nil } }
@@ -186,7 +194,13 @@ struct TabDrawer: View {
                     .foregroundColor(Theme.text)
                 Spacer()
                 // 새 탭: 누르면 무엇을 켤지 고른다. 고를 것을 알려 주지 않는 예전 맥 브리지에서는 전처럼 바로 연다
-                if session.newTabTools.isEmpty {
+                if let onNewTab {
+                    Button(action: onNewTab) { newTabIcon }
+                        .buttonStyle(.plain)
+                        .help(String(localized: "새 탭 (⌘T)"))
+                        .accessibilityLabel(Text("새 탭"))
+                        .accessibilityIdentifier("drawerNewTab")
+                } else if session.newTabTools.isEmpty {
                     Button {
                         session.newWindow()
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -209,18 +223,29 @@ struct TabDrawer: View {
                 .padding(.horizontal, 8)
             }
 
-            UsageMiniCard(usage: session.usage, onOpen: onUsage)
-                .padding(.horizontal, 12)
-                .padding(.bottom, 10)
+            if roomForUsageCard {
+                UsageMiniCard(usage: session.usage, onOpen: onUsage)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 10)
+            }
             Rectangle().fill(Theme.border).frame(height: 1)
             VStack(spacing: 2) {
+                if !roomForUsageCard {
+                    menuRow(String(localized: "사용량"), icon: "chart.bar", id: "drawerUsage", action: onUsage)
+                }
                 menuRow(String(localized: "지난 대화"), icon: "clock.arrow.circlepath", id: "drawerPast", action: onPastSessions)
-                menuRow(String(localized: "연결 설정"), icon: "gearshape", id: "drawerSettings", action: onSettings)
+                if let onSettings {
+                    menuRow(String(localized: "연결 설정"), icon: "gearshape", id: "drawerSettings", action: onSettings)
+                }
             }
             .padding(8)
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .background(Theme.bg.ignoresSafeArea())
+        .background(GeometryReader { g in Color.clear.preference(key: DrawerHeightKey.self, value: g.size.height) })
+        .onPreferenceChange(DrawerHeightKey.self) { h in
+            if abs(h - height) >= 1 { height = h }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("drawer")
     }
@@ -307,6 +332,14 @@ struct TabDrawer: View {
                         }
                     }
                     Spacer(minLength: 0)
+                    #if os(macOS)
+                    // 맥: ⌘0~⌘9 로 그 탭(메뉴 막대 '탭' 메뉴와 같은 번호)
+                    if w.index < 10 {
+                        Text(verbatim: "⌘\(w.index)")
+                            .font(.system(size: 11).monospacedDigit())
+                            .foregroundColor(Theme.muted.opacity(0.7))
+                    }
+                    #endif
                 }
                 .padding(.horizontal, 12)
                 .padding(.top, 10)
@@ -391,4 +424,10 @@ struct TabDrawer: View {
         .buttonStyle(.plain)
         .accessibilityIdentifier(id)
     }
+}
+
+/// 서랍 높이 재기(사용량 카드를 둘 자리가 있는지)
+private struct DrawerHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }

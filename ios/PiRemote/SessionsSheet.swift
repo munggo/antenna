@@ -54,7 +54,6 @@ struct PastSession: Decodable, Identifiable, Equatable {
     }
 }
 
-#if os(iOS) // 화면은 아직 폰에서만 쓴다(맥 앱은 위의 데이터만 함께 씀)
 /// 지난 대화 창. 고르면 이미 열린 탭이면 그 탭으로, 아니면 새 탭에서 이어간다(지금 대화는 그대로).
 struct SessionsSheet: View {
     @ObservedObject var session: TerminalSession
@@ -70,7 +69,13 @@ struct SessionsSheet: View {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Theme.bg)
+                #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
+                #endif
+                #if os(macOS)
+                // 맥 시트에는 가운데 제목 자리가 없어 창 제목으로
+                .navigationTitle(Text("지난 대화"))
+                #endif
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         CloseCircle(id: "sessionsClose") { dismiss() }
@@ -81,7 +86,11 @@ struct SessionsSheet: View {
                             .foregroundColor(Theme.text)
                     }
                 }
+                #if os(iOS)
                 .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "대화 검색")
+                #else
+                .searchable(text: $query, prompt: "대화 검색")
+                #endif
                 .confirmationDialog("방금까지 쓰이던 대화예요",
                                     isPresented: Binding(get: { confirmTarget != nil }, set: { if !$0 { confirmTarget = nil } }),
                                     titleVisibility: .visible, presenting: confirmTarget) { s in
@@ -202,4 +211,3 @@ struct SessionsSheet: View {
             .background(Capsule().fill(Theme.surfaceHigh))
     }
 }
-#endif

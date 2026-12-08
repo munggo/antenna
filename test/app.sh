@@ -71,7 +71,7 @@ cleanup() {
   [ -f "$D/img.pid" ] && kill "$(cat "$D/img.pid")" 2>/dev/null                      # AAD 의 그림 시험 가짜 피드
   [ -f "$D/img.sock" ] && rm -f "$(cat "$D/img.sock")"
   rm -f "$W/img-win" "$W/맥 그림 01.png"
-  rm -f "$W/voice-win" "$W/voice-started" "$W/voice-reqs" "$W/voice-sent"   # AAI
+  rm -f "$W/voice-win" "$W/voice-win2" "$W/voice-pane" "$W/voice-started" "$W/voice-reqs" "$W/voice-sent" "$W/voice-sent2" "$W/cache1-sent" "$W/cache2-sent" "$W/voice-go"   # AAI
   for k in 1 2; do                                                                    # AAE 의 탭 저장 시험 가짜 피드
     [ -f "$D/cache$k.pid" ] && kill "$(cat "$D/cache$k.pid")" 2>/dev/null
     [ -f "$D/cache$k.sock" ] && rm -f "$(cat "$D/cache$k.sock")"
@@ -192,6 +192,9 @@ echo $! > "$D/img.pid"
 echo "$IMGT" > "$W/img-win"
 # AAI: 음성 입력. 셸 탭 하나(바로 보낸 글이 셸에서 돌아 /tmp/ptest/voice-sent 를 만듦). 창 번호는 /tmp/ptest/voice-win 에
 bgwin '음성시험' > "$W/voice-win"
+# 둘째 셸 탭: 받아쓰는 사이 이 탭으로 옮겨도 바로 보내기가 녹음한 탭(voice-pane)에 가는지, 탭마다 입력창 글이 따로인지
+tmux display -p -t "$S:$(cat "$W/voice-win")" '#{pane_id}' > "$W/voice-pane"
+bgwin '음성시험2' > "$W/voice-win2"
 # AAE: 탭마다 저장해 둔 대화. 가짜 피드 둘(cache1 은 메시지 70개). 신호 파일로 대화를 늦게 주거나 새 답을 더함. 창 번호는 /tmp/ptest/cache-wins 에
 CWINS=""
 for k in 1 2; do

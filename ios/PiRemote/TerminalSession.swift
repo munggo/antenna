@@ -170,6 +170,17 @@ final class TerminalSession: NSObject, ObservableObject {
     private var pushSubs = Set<AnyCancellable>()
     /// 새 탭에서 고를 수 있는 도구(맥 브리지가 탭 목록과 함께 알려 줌). 비어 있으면 예전 브리지라 고르지 않고 연다
     @Published var newTabTools: [TabTool] = []
+    /// 브리지가 탭을 정해 보낼 수 있음(음성 바로 보내기를 녹음한 탭에. 예전 브리지는 지금 탭에만 보냄)
+    private(set) var canSendToTab = false
+    /// 받아쓰는 중이거나 받아쓰지 못한 음성(탭마다: 입력창은 막지 않고 녹음한 탭에서만 보인다, 12-08 사용자).
+    /// 바로 보내기(↑)는 그 탭 대화 끝의 말풍선, 채우기(■)와 대화 화면이 없는 탭은 입력창 위 줄. 다루는 일은 VoiceRecorder.swift
+    @Published var voiceJobs: [VoiceJob] = []
+    var voiceTasks: [String: Task<Void, Never>] = [:]
+    /// 떠 있는 입력창의 글을 바꾸는 일(InputBar 가 정함). 없으면 저장된 입력창 글을 바로 고친다
+    var editInput: (((String) -> String) -> Void)?
+    /// 음성 입력 안내(말소리 없음·오류·다른 탭에 보냄): 대화 위 알림은 터미널 보기에서 안 보여서 입력창 안에 몇 초 띄운다.
+    /// 받아쓰는 사이 탭을 옮기면 입력창이 새로 만들어질 수 있어 세션에 둔다
+    @Published var voiceNote: String?
     @Published var chatAvailable = false         // 대화 피드(채팅 화면) 사용 가능 여부
     @Published var chatWorking = false           // 대화 피드 기준 작업 중 여부
 
@@ -562,8 +573,9 @@ final class TerminalSession: NSObject, ObservableObject {
         attachments.removeAll()
     }
 
-    func sendMessage(_ body: String, mode: String) {
-        let paths = attachments.compactMap(\.path)
+    /// images: 함께 보낼 맥의 사진 경로. nil 이면 입력창에 붙인 사진(보낸 뒤 비움)
+    func sendMessage(_ body: String, mode: String, images: [String]? = nil) {
+        let paths = images ?? attachments.compactMap(\.path)
         let text = (paths.map { "@\($0)" } + (body.isEmpty ? [] : [body])).joined(separator: " ")
         guard !text.isEmpty else { return }
         let isCommand = body.hasPrefix("/") || body.hasPrefix("!")
@@ -573,8 +585,32 @@ final class TerminalSession: NSObject, ObservableObject {
         } else {
             sendText(text)   // 확장이 없거나 /명령·!셸: pi 입력창에 붙여넣고 Enter
         }
-        attachments.removeAll()
+        if images == nil { attachments.removeAll() }
         scrolledUp = false
+    }
+
+    /// 다른 탭에 보냄(음성 바로 보내기: 받아쓰는 사이 다른 탭으로 옮겼을 때). 지금 대화에는 넣지 않는다
+    func sendToTab(_ body: String, images: [String], key: String) {
+        let text = (images.map { "@\($0)" } + (body.isEmpty ? [] : [body])).joined(separator: " ")
+        guard !text.isEmpty else { return }
+        sendControl(["type": "pi-send", "text": text, "mode": "auto", "images": images, "key": key])
+    }
+
+    /// 입력창에서 맥에 올라간 사진을 꺼낸다(음성 바로 보내기가 받아쓴 글과 함께 보내려고). 올리는 중인 것은 그대로 둔다
+    func takeReadyAttachments() -> [Attachment] {
+        let ready = attachments.filter { $0.path != nil }
+        attachments.removeAll { $0.path != nil }
+        return ready
+    }
+
+    /// 꺼낸 사진을 그 탭 입력창에 되돌린다(받아쓰기가 안 됐거나 그만뒀을 때)
+    func restoreAttachments(_ list: [Attachment], tab: String) {
+        guard !list.isEmpty else { return }
+        if attachmentsTab == nil || attachmentsTab == tab || tab.isEmpty {
+            attachments.insert(contentsOf: list, at: 0)
+        } else {
+            parkedAttachments[tab, default: []].insert(contentsOf: list, at: 0)
+        }
     }
 
     /// 앱이 다시 앞으로 왔을 때: 연결이 살아 있는지 핑으로 확인하고, 죽었으면 바로 다시 연결.
@@ -839,7 +875,9 @@ final class TerminalSession: NSObject, ObservableObject {
             // 앱이 아는 이름만(브리지가 보낸 순서대로)
             let tools = (obj["newTabTools"] as? [String] ?? []).compactMap(TabTool.init(rawValue:))
             let screenOn = obj["screen"] as? Bool ?? false
+            let toTab = obj["sendToTab"] as? Bool ?? false
             DispatchQueue.main.async {
+                self.canSendToTab = toTab
                 self.windows = wins
                 if self.newTabTools != tools { self.newTabTools = tools }
                 if self.macScreenOn != screenOn { self.macScreenOn = screenOn }

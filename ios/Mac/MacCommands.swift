@@ -7,6 +7,10 @@ final class MacUIState: ObservableObject {
     @Published var finding = false
     /// ⌘T 새 탭(무엇을 켤지 고르기) 창
     @Published var choosingTool = false
+    /// 사용량·메모리 창, 새 대화 확인(위 줄 '더 보기'와 메뉴 막대 '대화' 메뉴가 함께 씀)
+    @Published var showUsage = false
+    @Published var showMemory = false
+    @Published var confirmNewChat = false
 
     /// 채팅·터미널 보기(폰 앱과 같은 설정 이름: 화면 쪽은 @AppStorage 로 같은 값을 봄)
     static let viewModeKey = "pi-remote.viewMode"
@@ -56,6 +60,19 @@ struct MacCommands: Commands {
                 Button("\(w.index)  \(w.name)") { session.selectWindow(w.index) }
                     .keyboardShortcut(KeyEquivalent(Character(String(w.index))), modifiers: .command)
             }
+        }
+        // 폰 앱 위 줄 메뉴의 대화 일(새 대화·지난 대화·사용량·메모리)
+        CommandMenu("대화") {
+            Button("새 대화…") { ui.confirmNewChat = true }
+                .disabled(!session.chatAvailable || session.isWorking)
+            Button("지난 대화…") { session.showSessions = true }
+            Divider()
+            Button("사용량") { ui.showUsage = true }
+            Button("메모리") { ui.showMemory = true }
+        }
+        // 보기 메뉴: 글자 크기(폰 앱 메뉴와 같은 네 가지, 같은 설정)
+        CommandGroup(after: .toolbar) {
+            MacTextScalePicker()
         }
     }
 
@@ -235,5 +252,22 @@ struct MacSearchField: NSViewRepresentable {
             default: return false
             }
         }
+    }
+}
+
+/// 글자 크기(대화 글의 배율, Typo.scale): 폰 앱 메뉴와 같은 네 가지. 바꾸면 창이 대화·입력창을 새로 그린다(MacMainView 의 .id)
+struct MacTextScalePicker: View {
+    @AppStorage(Typo.scaleKey) private var textScale: Double = 1
+
+    var body: some View {
+        Picker(selection: Binding(get: { textScale }, set: { Typo.scale = CGFloat($0); textScale = $0 })) {
+            Text("아주 작게").tag(0.8)
+            Text("작게").tag(0.9)
+            Text("기본").tag(1.0)
+            Text("크게").tag(1.15)
+        } label: {
+            Label("글자 크기", systemImage: "textformat.size")
+        }
+        .pickerStyle(.menu)
     }
 }

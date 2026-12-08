@@ -1317,6 +1317,22 @@
         }
       }
     },
+    "그만두기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "그만두기"
+          }
+        }
+      }
+    },
     "글" : {
       "localizations" : {
         "en" : {
@@ -2113,6 +2129,22 @@
         }
       }
     },
+    "대화" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conversation"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "대화"
+          }
+        }
+      }
+    },
     "대화 검색" : {
       "localizations" : {
         "en" : {
@@ -2237,6 +2269,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "더 보기"
+          }
+        }
+      }
+    },
+    "더 보기 메뉴" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "더 보기 메뉴"
           }
         }
       }
@@ -3617,6 +3665,54 @@
         }
       }
     },
+    "받아쓰는 중… 끝나면 바로 보내요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcribing… sends when done"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "받아쓰는 중… 끝나면 바로 보내요"
+          }
+        }
+      }
+    },
+    "받아쓴 글을 '%@' 탭 입력창에 넣어 두었어요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Put the dictated text in the '%@' tab's message box"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "받아쓴 글을 '%@' 탭 입력창에 넣어 두었어요"
+          }
+        }
+      }
+    },
+    "받아쓴 글을 '%@' 탭에 보냈어요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sent the dictated text to the '%@' tab"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "받아쓴 글을 '%@' 탭에 보냈어요"
+          }
+        }
+      }
+    },
     "발표 자료" : {
       "localizations" : {
         "en" : {
@@ -3737,6 +3833,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "백그라운드로 보내기(새 탭)"
+          }
+        }
+      }
+    },
+    "버리기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "버리기"
           }
         }
       }
@@ -4445,6 +4557,22 @@
         }
       }
     },
+    "새 대화…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Conversation…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 대화…"
+          }
+        }
+      }
+    },
     "새 대화를 시작할까요?" : {
       "localizations" : {
         "en" : {
@@ -4505,6 +4633,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "새 탭"
+          }
+        }
+      }
+    },
+    "새 탭 (⌘T)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Tab (⌘T)"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 탭 (⌘T)"
           }
         }
       }
@@ -5673,6 +5817,38 @@
         }
       }
     },
+    "음성 명령" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice command"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "음성 명령"
+          }
+        }
+      }
+    },
+    "이 대화의 아티팩트" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artifacts in this conversation"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 대화의 아티팩트"
+          }
+        }
+      }
+    },
     "이 맥은 맥 화면이 꺼져 있어요" : {
       "localizations" : {
         "en" : {
@@ -6737,6 +6913,22 @@
         }
       }
     },
+    "지난 대화…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Past Conversations…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "지난 대화…"
+          }
+        }
+      }
+    },
     "지난 대화가 없어요" : {
       "localizations" : {
         "en" : {
@@ -7197,6 +7389,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "컨텍스트 %@"
+          }
+        }
+      }
+    },
+    "컨텍스트 사용량" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Context usage"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "컨텍스트 사용량"
           }
         }
       }
