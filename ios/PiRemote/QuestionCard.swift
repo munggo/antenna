@@ -54,11 +54,16 @@ struct MultiQuestionCard: View {
     @State private var contentHeight: CGFloat = 0
     /// 카드 안 '기타' 칸에 쓰는 중인 질문 번호(키보드가 올라와 있음)
     @FocusState private var otherFocus: Int?
+    @Environment(\.cardMaxHeight) private var macCap
 
     private var subs: [QuestionSub] { item.items ?? [] }
     private var cap: CGFloat {
         let screen = UIScreen.main.bounds.height
+        #if os(macOS)
+        return macCardCap(macCap, screen: screen)
+        #else
         return (compact || otherFocus != nil) ? min(220, screen * 0.25) : screen * 0.55
+        #endif
     }
     private var isLast: Bool { step >= subs.count - 1 }
     private func answered(_ i: Int) -> Bool {
@@ -248,6 +253,24 @@ struct MultiQuestionCard: View {
     }
 }
 
+/// 맥: 질문 카드 스크롤 칸의 최대 높이. 창(가운데 칸) 높이에서 정해 맥 창이 넣어 준다(MacMainView). 0 이면 모름
+private struct CardMaxHeightKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 0
+}
+
+extension EnvironmentValues {
+    var cardMaxHeight: CGFloat {
+        get { self[CardMaxHeightKey.self] }
+        set { self[CardMaxHeightKey.self] = newValue }
+    }
+}
+
+/// 맥의 질문 카드 높이: 화면 키보드가 없으니 입력창·'기타' 칸의 초점과 상관없이 창 높이로만 정한다.
+/// 초점에 따라 줄었다 늘었다 하면, 초점이 잠깐 다른 곳(왼쪽 목록 등)에 갔다 올 때마다 카드와 대화 스크롤바가 같이 덜덜 떨렸다(12-08 사용자 보고)
+func macCardCap(_ fromWindow: CGFloat, screen: CGFloat) -> CGFloat {
+    fromWindow > 0 ? fromWindow : min(300, screen * 0.3)
+}
+
 extension View {
     /// 카드 안 스크롤 칸: 자리가 넉넉하면 이 높이, 모자라면(키보드가 올라옴) 56pt 까지 줄어든다.
     /// 고정 높이였을 때는 카드가 화면을 넘쳐 아래 버튼이 키보드 뒤로 숨었다
@@ -277,13 +300,18 @@ struct QuestionCard: View {
     /// pi 확인 창 취소
     var cancel: () -> Void = {}
     @State private var contentHeight: CGFloat = 0
+    @Environment(\.cardMaxHeight) private var macCap
 
     /// 체크한 것을 선택지 순서대로
     private var ordered: [String] { picked.sorted().compactMap { item.options.indices.contains($0) ? item.options[$0].label : nil } }
     /// 카드 안 스크롤 영역의 최대 높이
     private var cap: CGFloat {
         let screen = UIScreen.main.bounds.height
+        #if os(macOS)
+        return macCardCap(macCap, screen: screen)
+        #else
         return compact ? min(170, screen * 0.2) : screen * 0.5
+        #endif
     }
     private var overflow: Bool { contentHeight > cap + 1 }
 

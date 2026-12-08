@@ -446,16 +446,45 @@ final class TerminalSession: NSObject, ObservableObject {
         return id
     }
 
+    /// 다른 탭에 붙여 둔 사진(칸 번호 → 사진들). 지금 탭 것은 attachments(12-08 사용자: 탭마다 입력창은 따로)
+    private var parkedAttachments: [String: [Attachment]] = [:]
+    /// attachments 가 어느 탭 것인지. 아직 모르면 nil
+    private var attachmentsTab: String?
+
+    /// 입력창이 다른 탭으로 감: 지금 붙인 사진은 그 탭 몫으로 맡겨 두고, 옮긴 탭에 맡겨 둔 사진을 꺼낸다.
+    /// 처음 한 번은 지금 붙인 사진을 그 탭 것으로 본다
+    func switchAttachments(to tab: String) {
+        guard tab != attachmentsTab else { return }
+        defer { attachmentsTab = tab }
+        guard let old = attachmentsTab else { return }
+        parkedAttachments[old] = attachments.isEmpty ? nil : attachments
+        attachments = parkedAttachments.removeValue(forKey: tab) ?? []
+    }
+
+    /// 그 사진 칸을 고친다(지금 탭에 없으면 다른 탭에 맡겨 둔 것에서 찾음: 올리는 사이 탭을 옮겨도 결과가 남게). 칸이 없으면 false
+    @discardableResult
+    private func updateAttachment(_ id: String, _ change: (inout Attachment) -> Void) -> Bool {
+        if let i = attachments.firstIndex(where: { $0.id == id }) {
+            change(&attachments[i])
+            return true
+        }
+        for (tab, var list) in parkedAttachments {
+            guard let i = list.firstIndex(where: { $0.id == id }) else { continue }
+            change(&list[i])
+            parkedAttachments[tab] = list
+            return true
+        }
+        return false
+    }
+
     /// 칸의 그림: 먼저 사진 파일에 들어 있는 미리보기, 줄인 뒤에는 그것으로 만든 선명한 그림
     func setAttachmentPreview(_ id: String, _ preview: Data) {
-        guard let i = attachments.firstIndex(where: { $0.id == id }) else { return }
-        attachments[i].preview = preview
+        updateAttachment(id) { $0.preview = preview }
     }
 
     /// 사진을 받지 못했거나 줄이지 못함(칸은 남겨 실패로 보임: 빼고 다시 고를 수 있게)
     func failAttachment(_ id: String) {
-        guard let i = attachments.firstIndex(where: { $0.id == id }) else { return }
-        attachments[i].state = .failed
+        updateAttachment(id) { $0.state = .failed }
     }
 
     /// 이미 줄인 사진을 붙이고 바로 올린다(복사한 사진 붙여넣기·시험)
@@ -467,14 +496,11 @@ final class TerminalSession: NSObject, ObservableObject {
 
     /// 줄인 사진을 맥에 미리 올린다(보내기 전까지 pi 에는 넣지 않음). 그사이 칸을 뺐으면 올리지 않음
     func uploadAttachment(_ id: String, full: Data) {
-        guard let i = attachments.firstIndex(where: { $0.id == id }) else { return }
-        attachments[i].state = .uploading
+        guard updateAttachment(id, { $0.state = .uploading }) else { return }
         sendControl(["type": "image", "id": id, "name": "image.jpg", "data": full.base64EncodedString()])
         // 45초 안에 저장 응답이 없으면 실패로 표시(빼고 다시 고를 수 있게)
         DispatchQueue.main.asyncAfter(deadline: .now() + 45) { [weak self] in
-            guard let self, let i = self.attachments.firstIndex(where: { $0.id == id }),
-                  self.attachments[i].state == .uploading else { return }
-            self.attachments[i].state = .failed
+            self?.updateAttachment(id) { if $0.state == .uploading { $0.state = .failed } }
         }
     }
 
@@ -832,17 +858,20 @@ final class TerminalSession: NSObject, ObservableObject {
             let id = obj["id"] as? String ?? ""
             let path = obj["path"] as? String
             DispatchQueue.main.async {
-                guard let i = self.attachments.firstIndex(where: { $0.id == id }) else { return }
-                if let path {
-                    #if DEBUG
-                    NSLog("[perf] 사진 맥에 저장됨")
-                    #endif
-                    self.attachments[i].state = .ready(path)
-                    // 보낸 뒤 말풍선에 바로 보이도록 미리보기를 썸네일로 저장
-                    if let preview = self.attachments[i].preview { self.thumbs.store(path, .small, data: preview) }
-                } else {
-                    self.attachments[i].state = .failed
+                var preview: Data?
+                self.updateAttachment(id) { a in
+                    if let path {
+                        #if DEBUG
+                        NSLog("[perf] 사진 맥에 저장됨")
+                        #endif
+                        a.state = .ready(path)
+                        preview = a.preview
+                    } else {
+                        a.state = .failed
+                    }
                 }
+                // 보낸 뒤 말풍선에 바로 보이도록 미리보기를 썸네일로 저장
+                if let path, let preview { self.thumbs.store(path, .small, data: preview) }
             }
             return true
         }

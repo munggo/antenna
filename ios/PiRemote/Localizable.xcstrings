@@ -3261,6 +3261,22 @@
         }
       }
     },
+    "메시지 복사" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy message"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "메시지 복사"
+          }
+        }
+      }
+    },
     "메시지 %lld개" : {
       "localizations" : {
         "en" : {
@@ -6929,18 +6945,18 @@
         }
       }
     },
-    "채팅·터미널 바꾸기 (⌘J)" : {
+    "채팅·터미널 바꾸기 (⌘I)" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Switch between chat and terminal (⌘J)"
+            "value" : "Switch between chat and terminal (⌘I)"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "채팅·터미널 바꾸기 (⌘J)"
+            "value" : "채팅·터미널 바꾸기 (⌘I)"
           }
         }
       }

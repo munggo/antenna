@@ -88,12 +88,20 @@ struct CodeBlockView: View {
             .padding(.top, 4)
             ScrollView(.horizontal, showsIndicators: false) {
                 // 접힌 동안에는 앞의 몇 줄만 그린다(복사는 머리줄의 버튼으로 전체)
+                #if os(macOS)
+                // 맥: 대화 글 전체 끌어 고르기에 함께 들어가게 글 보기로(줄은 바꾸지 않고 가로로 굴림)
+                SelectableText(content: MarkdownText.code(collapsed ? Fold.firstLines(code, Fold.codeFoldedLines) : code, size: Typo.code),
+                               tabsAsSpaces: false)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .padding(12)
+                #else
                 Text(collapsed ? Fold.firstLines(code, Fold.codeFoldedLines) : code)
                     .font(.system(size: Typo.code, design: .monospaced))
                     .foregroundColor(Theme.text)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: true, vertical: false)
                     .padding(12)
+                #endif
             }
             .overlay(alignment: .bottom) {
                 if collapsed { FoldFade(color: Theme.bgElevated, height: 48) }
@@ -119,6 +127,19 @@ struct TableBlockView: View {
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
+            #if os(macOS)
+            // 맥: 대화 글 전체 끌어 고르기에 함께 들어가게 글 보기로(칸은 탭으로 나눠 열을 맞춤, 복사하면 탭으로 나뉜 줄)
+            let t = MarkdownText.table(rows)
+            VStack(alignment: .leading, spacing: 8) {
+                SelectableText(content: t.header, tabsAsSpaces: false)
+                if rows.count > 1 {
+                    Rectangle().fill(Theme.border).frame(width: t.width, height: 1)
+                    SelectableText(content: t.body, tabsAsSpaces: false, tight: true)
+                }
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(12)
+            #else
             Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 8) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { r, row in
                     GridRow {
@@ -135,6 +156,7 @@ struct TableBlockView: View {
                 }
             }
             .padding(12)
+            #endif
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.bgElevated))

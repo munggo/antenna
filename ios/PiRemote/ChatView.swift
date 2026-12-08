@@ -23,6 +23,19 @@ struct ChatView: View {
     @StateObject private var foldEvents = FoldEvents()
     /// '최신 대화 받는 중' 표시(저장해 둔 대화를 보여 주는 동안 0.5초가 넘게 걸릴 때만)
     @State private var showRefreshing = false
+    #if os(macOS)
+    /// 맥: 대화 글 전체에 걸쳐 끌어 고르기(덩어리마다 따로 고르지 않게, 12-08 사용자)
+    @StateObject private var macSelection = MacChatSelection()
+    #endif
+
+    /// 맥에서 대화 글을 끌어 고르는 중(그동안은 새 내용을 따라 내려가지 않음)
+    private var selecting: Bool {
+        #if os(macOS)
+        macSelection.dragging
+        #else
+        false
+        #endif
+    }
 
     var body: some View {
         let all = store.items
@@ -104,6 +117,9 @@ struct ChatView: View {
             })
             .environment(\.stepsPresenter, stepsPresenter)
             .environment(\.foldEvents, foldEvents)
+            #if os(macOS)
+            .environment(\.macChatSelection, macSelection)
+            #endif
             .environment(\.rewindAction) { [weak session] id, text in session?.rewind(id: id, text: text) }
             .sheet(item: $stepsPresenter.request) { r in
                 StepsSheet(request: r, store: store, session: session)
@@ -127,8 +143,8 @@ struct ChatView: View {
             .onPreferenceChange(BottomOffsetKey.self) { y in
                 let bottom = y <= viewportHeight + 80
                 if bottom != atBottom { atBottom = bottom }
-                // 손가락으로 다시 맨 아래까지 내려오면 따라가기 재개
-                if bottom, !userScrolling, !follow { follow = true }
+                // 손가락으로 다시 맨 아래까지 내려오면 따라가기 재개(맥에서 글을 끌어 고르는 동안은 그대로 둠)
+                if bottom, !userScrolling, !follow, !selecting { follow = true }
             }
             // 따라가기를 멈추는 건 "사용자가 직접 스크롤할 때"뿐. 키보드·내용 변화로 위치가 바뀌는 건 무시.
             .modifier(ScrollPhaseTracker { interacting in
@@ -143,6 +159,10 @@ struct ChatView: View {
             .accessibilityIdentifier("chatScroll")
             .modifier(StartAtBottom())
             .onAppear {
+                #if os(macOS)
+                // 글을 끌어 고르기 시작하면 새 내용을 따라 내려가지 않게(고르는 글이 손 밑에서 움직이지 않게)
+                macSelection.onDragStart = { follow = false }
+                #endif
                 scrollToBottomSettled(proxy)
                 if store.refreshing { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { if store.refreshing { showRefreshing = true } } }
             }
@@ -499,10 +519,16 @@ struct ChatItemView: View, Equatable {
         case .summary(let m):
             SummaryRow(message: m)
         case .notice(_, let text, let isError):
+            #if os(macOS)
+            // 맥: 대화 글 전체 끌어 고르기에 함께 들어가게 글 보기로
+            SelectableText(content: MarkdownText.plain(text, font: .systemFont(ofSize: Typo.row - 1),
+                                                       color: isError ? UIColor(Theme.red) : MarkdownText.Colors.muted))
+            #else
             Text(text)
                 .font(.system(size: Typo.row - 1))
                 .foregroundColor(isError ? Theme.red : Theme.muted)
                 .textSelection(.enabled)
+            #endif
         case .copy(_, let text):
             CopyButton(text: text, label: String(localized: "답변 복사"))
         }
@@ -538,12 +564,20 @@ struct UserBubble: View {
                 if !parts.text.isEmpty {
                     // 붙여 넣은 아주 긴 글은 말풍선 안에서 접는다(사용자 결정 11-18)
                     Foldable(guess: Fold.guessBubble(parts.text), fade: Theme.bubble) {
+                        #if os(macOS)
+                        // 맥: 대화 글 전체 끌어 고르기에 함께 들어가게 글 보기로(글 폭에 맞춰 줄이고, 오른쪽 클릭 메뉴도 같게)
+                        SelectableText(content: MarkdownText.plain(parts.text, font: .systemFont(ofSize: Typo.body),
+                                                                   color: MarkdownText.Colors.text, lineSpacing: Typo.bodyLineSpacing),
+                                       hugsWidth: true, extraMenu: macMenu(parts.text))
+                            .accessibilityIdentifier("userBubble")
+                        #else
                         Text(parts.text)
                             .font(.system(size: Typo.body))
                             .lineSpacing(Typo.bodyLineSpacing)
                             .foregroundColor(Theme.text)
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("userBubble")
+                        #endif
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
@@ -561,6 +595,18 @@ struct UserBubble: View {
             }
         }
     }
+
+    #if os(macOS)
+    /// 맥 글 보기의 오른쪽 클릭 메뉴 맨 위(말풍선 둘레를 누를 때의 메뉴와 같은 일)
+    private func macMenu(_ text: String) -> [MacMenuAction] {
+        var items = [MacMenuAction(title: String(localized: "메시지 복사")) { UIPasteboard.general.string = text }]
+        if let rewindAction {
+            let id = message.id, original = message.text ?? ""
+            items.append(MacMenuAction(title: String(localized: "여기서 다시 하기")) { rewindAction(id, original) })
+        }
+        return items
+    }
+    #endif
 }
 
 /// 복사 버튼(누르면 잠깐 체크 표시). 답변 아래·코드 블록에서 쓴다.
@@ -761,18 +807,27 @@ struct BashRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            #if os(macOS)
+            // 맥: 대화 글 전체 끌어 고르기에 함께 들어가게 글 보기로
+            SelectableText(content: MarkdownText.code("$ \(message.command ?? "")", size: Typo.code), tabsAsSpaces: false)
+            #else
             Text("$ \(message.command ?? "")")
                 .font(.system(size: Typo.code, design: .monospaced))
                 .foregroundColor(Theme.text)
                 .textSelection(.enabled)
+            #endif
             if let out = message.output, !out.isEmpty {
                 // 12줄쯤만 보이고, 더 있으면 '더 보기'로 펼친다
                 Foldable(guess: Fold.guess(Self.outputHeight, out, inset: 52, fontSize: Typo.codeSmall, perLine: 18),
                          limit: Self.outputHeight, folded: Self.outputHeight, fade: Theme.bgElevated) {
+                    #if os(macOS)
+                    SelectableText(content: MarkdownText.code(out, size: Typo.codeSmall, color: MarkdownText.Colors.muted), tabsAsSpaces: false)
+                    #else
                     Text(out)
                         .font(.system(size: Typo.codeSmall, design: .monospaced))
                         .foregroundColor(Theme.muted)
                         .textSelection(.enabled)
+                    #endif
                 }
             }
         }

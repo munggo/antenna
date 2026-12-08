@@ -18,6 +18,8 @@ struct InputBar: View {
     @AppStorage("pi-remote.viewMode") private var viewMode = "chat"
     /// 쓰던 글은 기기에 저장(앱이 꺼졌다 켜져도 남음)
     @AppStorage("pi-remote.draft") private var text = ""
+    /// 쓰던 글이 어느 탭(칸 번호) 것인지. 탭을 옮기면 이 글은 그 탭 몫으로 맡기고 옮긴 탭의 글을 꺼낸다(TabDrafts)
+    @AppStorage("pi-remote.draftKey") private var draftKey = ""
     /// 관리자 권한 확인 창(🔐 탭)에 넣는 글: 비밀번호일 수 있어 기기에 저장하지 않고, 가려서 보이고, 보내면 바로 지운다
     @State private var secret = ""
     /// 작업 중에 보낼 때 실행 시점: auto(자동, 기본) | steer(바로 반영) | followUp(끝나고 실행) | interrupt(멈추고 실행)
@@ -85,7 +87,7 @@ struct InputBar: View {
                 } else {
                     #if os(macOS)
                     // 맥: ⏎ 보내기(한글을 조합하던 글자도 함께) · ⇧⏎ 줄바꿈 · ⌘V 로 사진 붙이기(Mac/MacComposerField.swift)
-                    MacComposerField(text: $text, focused: session.inputFocused,
+                    MacComposerField(text: $text, draftKey: draftKey, focused: session.inputFocused,
                                      onFocusChange: { session.inputFocused = $0 },
                                      onSubmit: submitFromKeyboard,
                                      onPasteImages: { MacAttach.add(datas: $0, to: session) },
@@ -170,7 +172,11 @@ struct InputBar: View {
             photoItems = []
             Task { await upload(picked) }
         }
-        .onAppear(perform: checkClipboard)
+        .onAppear {
+            checkClipboard()
+            syncDraft(to: meta.tabKey)   // 터미널을 보던 사이 탭을 옮겼으면 그 탭의 글로
+        }
+        .onChange(of: meta.tabKey) { syncDraft(to: $0) }
         .onReceive(NotificationCenter.default.publisher(for: UIPasteboard.changedNotification)) { _ in checkClipboard() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in checkClipboard() }
         #if DEBUG
@@ -816,6 +822,20 @@ struct InputBar: View {
         focusInput()
     }
 
+    /// 입력창이 그 탭의 것이 되게: 쓰던 글·붙인 사진은 원래 탭 몫으로 맡기고, 옮긴 탭에 맡겨 둔 것을 꺼낸다(12-08 사용자: 탭마다 입력창은 따로).
+    /// 처음(이 기능 전에 쓰던 글)은 지금 탭 것으로 본다. 탭 번호를 모르는 예전 맥이면 전처럼 하나를 같이 씀
+    private func syncDraft(to tab: String?) {
+        guard let tab, !tab.isEmpty, tab != draftKey else { return }
+        session.switchAttachments(to: tab)
+        if draftKey.isEmpty {
+            draftKey = tab
+            return
+        }
+        TabDrafts.put(draftKey, text)
+        text = TabDrafts.take(tab)
+        draftKey = tab
+    }
+
     /// 입력창에 포커스(폰: 키보드를 올림. 맥: 글 넣는 칸이 session.inputFocused 를 따라 키 입력을 받음)
     private func focusInput() {
         #if os(macOS)
@@ -985,6 +1005,32 @@ struct InputBar: View {
         #if DEBUG
         NSLog("[perf] 사진 %d 줄여 올리기 시작 %.0fms", n, Date().timeIntervalSince(t0) * 1000)
         #endif
+    }
+}
+
+/// 다른 탭에서 쓰던 입력창 글(칸 번호 → 글). 지금 탭의 글은 입력창의 'pi-remote.draft' 에 있고, 탭을 옮길 때만 여기를 오간다.
+/// 기기에 저장해 앱을 다시 켜도 남는다. 빈 글은 두지 않는다
+enum TabDrafts {
+    static let storeKey = "pi-remote.drafts"
+
+    private static var all: [String: String] {
+        get { UserDefaults.standard.dictionary(forKey: storeKey) as? [String: String] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: storeKey) }
+    }
+
+    /// 그 탭의 글을 맡긴다(빈 글이면 맡겨 둔 것을 지움)
+    static func put(_ tab: String, _ text: String) {
+        var a = all
+        a[tab] = text.isEmpty ? nil : text
+        all = a
+    }
+
+    /// 그 탭에 맡겨 둔 글을 꺼낸다(꺼낸 것은 지움: 이제 입력창에 있음)
+    static func take(_ tab: String) -> String {
+        var a = all
+        let s = a.removeValue(forKey: tab) ?? ""
+        all = a
+        return s
     }
 }
 

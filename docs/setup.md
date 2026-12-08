@@ -249,7 +249,7 @@ Notifications come at the same times as on the iPhone. Their text (title, tab na
 
 ## Mac app
 
-The Mac app (Antenna for Mac) is a window for using the Mac in place of a terminal app such as iTerm2. The tmux tab list with status dots is on the left, and the chosen tab is in the middle. Claude Code and pi tabs open in the chat view, as in the phone app (with the message box at the bottom); switch to the terminal with the button at the top or ⌘J. Shell, Codex and Gemini CLI tabs show only the terminal. The menu bar icon also opens the tab list; pick a tab and the window opens on it. A dot appears on the icon while a tab is waiting for your answer.
+The Mac app (Antenna for Mac) is a window for using the Mac in place of a terminal app such as iTerm2. The tmux tab list with status dots is on the left, and the chosen tab is in the middle. Claude Code and pi tabs open in the chat view, as in the phone app (with the message box at the bottom); switch to the terminal with the button at the top or ⌘I (I for interface). Shell, Codex and Gemini CLI tabs show only the terminal. The menu bar icon also opens the tab list; pick a tab and the window opens on it. A dot appears on the icon while a tab is waiting for your answer.
 
 | Shortcut | What it does |
 |---|---|
@@ -257,10 +257,12 @@ The Mac app (Antenna for Mac) is a window for using the Mac in place of a termin
 | ⇧⌘] · ⇧⌘[ | Next · previous tab |
 | ⌘K | Find a tab (by name, number or model; ↑↓ and ⏎) |
 | ⌘T | New tab (choose what to start) |
-| ⌘J | Chat ↔ terminal |
+| ⌘I | Chat ↔ terminal (I for interface) |
 | ⌘L | Go to the message box |
 | ⌘. or Esc in the message box | Stop while it is working |
 | ⏎ · ⇧⏎ | Send · new line in the message box (a Korean syllable you are still typing is sent too) |
+
+Drag across the chat to select paragraphs, code, tables and your own messages in one go, and copy with ⌘C. Click the chat text and press ⌘A to select the whole conversation. Each tab has its own message box, so a draft and attached photos stay with their tab.
 
 To attach photos, choose files with + in the message box, drop them on the window, or paste with ⌘V. Clicking an artifact card in an answer opens that file in its default Mac app.
 

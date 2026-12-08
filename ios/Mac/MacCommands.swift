@@ -18,7 +18,7 @@ final class MacUIState: ObservableObject {
 }
 
 /// 메뉴 막대의 '파일'·'탭' 메뉴와 단축키: ⌘0~⌘9 는 그 번호의 탭(맥 tmux 창 번호 그대로), ⇧⌘] / ⇧⌘[ 다음·이전 탭,
-/// ⌘K 탭 찾기, ⌘T 새 탭, ⌘J 채팅↔터미널, ⌘L 입력창으로, ⌘. 멈추기
+/// ⌘K 탭 찾기, ⌘T 새 탭, ⌘I 채팅↔터미널(I 는 인터페이스), ⌘L 입력창으로, ⌘. 멈추기
 struct MacCommands: Commands {
     @ObservedObject var session: TerminalSession
     @ObservedObject var ui: MacUIState
@@ -42,7 +42,7 @@ struct MacCommands: Commands {
                 .disabled(session.windows.count < 2)
             Divider()
             Button(viewMode == "terminal" ? "채팅으로 보기" : "터미널로 보기") { MacUIState.toggleViewMode() }
-                .keyboardShortcut("j")
+                .keyboardShortcut("i")
                 .disabled(!session.chatAvailable)
             Button("입력창으로") { session.inputFocused = true }
                 .keyboardShortcut("l")

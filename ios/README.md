@@ -45,8 +45,8 @@ xcodebuild -project PiRemote.xcodeproj -scheme AntennaMac -destination 'platform
 - `Mac/` — the Mac app
   - `AntennaMacApp.swift` — the entry point: one window and the menu bar
   - `MacMainView.swift`, `MacMenuBar.swift` — the tab list and the chat or terminal; the menu bar menu and open at login
-  - `MacCommands.swift` — the menus and shortcuts (⌘0–⌘9, next and previous tab, ⌘K find tab, ⌘T new tab, ⌘J chat or terminal)
-  - `MacComposerField.swift`, `MacSelectableText.swift`, `MacImages.swift` — the text field of the input bar (⏎ sends, ⇧⏎ new line), selectable answer text, attaching, saving and viewing photos
+  - `MacCommands.swift` — the menus and shortcuts (⌘0–⌘9, next and previous tab, ⌘K find tab, ⌘T new tab, ⌘I chat or terminal)
+  - `MacComposerField.swift`, `MacSelectableText.swift`, `MacImages.swift` — the text field of the input bar (⏎ sends, ⇧⏎ new line), chat text you can select in one drag across paragraphs, code, tables and messages, attaching, saving and viewing photos
   - `MacKeys.swift` — tab order, the Return key and paste decisions, kept apart from the other app files so a check can build it on its own
   - `MacLink.swift` — pairing by itself with the bridge on the same Mac
   - `PlatformCompat.swift` — AppKit stand-ins for the UIKit names the shared files use

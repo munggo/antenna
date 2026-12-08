@@ -169,6 +169,9 @@ final class ChatMeta: ObservableObject {
     /// 이 앱이 쓰는 기능(사용량 게이지·단계 상세·지난 대화 기록)이 들어간 맥 확장의 판
     static let neededVersion = 3
     @Published var commands: [SlashCommand] = []
+    /// 지금 보이는 대화의 탭(칸 번호). 입력창이 탭마다 쓰던 글·붙인 사진을 따로 두는 데 쓴다(12-08 사용자: 탭마다 입력창은 따로).
+    /// 예전 맥(칸 번호를 주지 않음)이면 nil
+    @Published var tabKey: String?
     @Published var context: ContextInfo?
     /// 이 탭의 에이전트 이름(입력창 안내 등): "pi" | "Claude"
     @Published var agentName = "pi"
@@ -257,7 +260,9 @@ final class ChatStore: ObservableObject {
 
     let tabs = TabChats()
     /// 지금 화면의 대화가 어느 탭(칸 번호) 것인지. 예전 맥(칸 번호를 주지 않음)이면 nil
-    private(set) var currentKey: String?
+    private(set) var currentKey: String? {
+        didSet { if meta.tabKey != currentKey { meta.tabKey = currentKey } }
+    }
     /// 지금 대화의 메시지 id → 맥이 준 지문(그 뒤 바뀐 메시지는 빠짐)
     private var msgHash: [String: String] = [:]
     /// 저장해 둔 대화를 보여 주며 맥의 최신 대화를 기다리는 중

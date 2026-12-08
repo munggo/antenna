@@ -1,17 +1,19 @@
 import SwiftTerm
 import SwiftUI
 
-/// 맥 앱 창(Claude 앱처럼): 왼쪽 탭 목록(새 탭·탭 찾기·상태 점), 가운데 그 탭의 채팅(Claude Code·pi) 또는 터미널.
-/// 채팅이 되는 탭은 채팅이 기본이고 ⌘J 나 위 단추로 터미널과 바꾼다. 셸·Codex·Gemini CLI 탭은 터미널만(폰 앱과 같은 방식)
+/// 맥 앱 창(Claude 앱처럼): 왼쪽 탭 목록(새 탭·상태 점), 가운데 그 탭의 채팅(Claude Code·pi) 또는 터미널.
+/// 채팅이 되는 탭은 채팅이 기본이고 ⌘I 나 위 단추로 터미널과 바꾼다. 셸·Codex·Gemini CLI 탭은 터미널만(폰 앱과 같은 방식)
 struct MacMainView: View {
     @EnvironmentObject private var link: MacLink
     @EnvironmentObject private var session: TerminalSession
     @EnvironmentObject private var ui: MacUIState
-    /// 폰 앱과 같은 설정 이름(⌘J 메뉴도 이 값을 바꿈)
+    /// 폰 앱과 같은 설정 이름(⌘I 메뉴도 이 값을 바꿈)
     @AppStorage(MacUIState.viewModeKey) private var viewMode = "chat"
     @State private var renameTarget: TmuxWindow?
     @State private var renameText = ""
     @State private var closeTarget: TmuxWindow?
+    /// 가운데 칸(채팅·터미널) 높이. 질문 카드 최대 높이를 여기서 정한다(창 크기로만 바뀜: 카드 내용·초점과 엮이지 않게)
+    @State private var detailHeight: CGFloat = 0
 
     private var showChat: Bool { session.chatAvailable && viewMode == "chat" }
     private var active: TmuxWindow? { session.windows.first(where: \.active) }
@@ -35,7 +37,7 @@ struct MacMainView: View {
                     }
                     .pickerStyle(.segmented)
                     .labelStyle(.iconOnly)
-                    .help("채팅·터미널 바꾸기 (⌘J)")
+                    .help("채팅·터미널 바꾸기 (⌘I)")
                 }
             }
         }
@@ -102,6 +104,8 @@ struct MacMainView: View {
                         .frame(maxWidth: 792)
                         .frame(maxWidth: .infinity)
                         .layoutPriority(1)
+                        // 질문 카드의 스크롤 칸은 가운데 칸 높이의 40%까지(입력창 초점과 상관없이)
+                        .environment(\.cardMaxHeight, (detailHeight * 0.4).rounded())
                 }
                 // 사진을 창에 끌어다 놓으면 첨부
                 .onDrop(of: [.fileURL, .image], isTargeted: nil) { MacAttach.drop($0, to: session) }
@@ -112,6 +116,12 @@ struct MacMainView: View {
                     .padding()
                     .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 8))
             }
+        }
+        .background(GeometryReader { g in
+            Color.clear.preference(key: DetailHeightKey.self, value: g.size.height)
+        })
+        .onPreferenceChange(DetailHeightKey.self) { h in
+            if abs(h - detailHeight) >= 1 { detailHeight = h }
         }
     }
 
@@ -139,10 +149,12 @@ struct MacMainView: View {
     }
 }
 
-/// 왼쪽 탭 목록: 새 탭·탭 찾기, tmux 탭(상태 점·번호·이름·모델, 오른쪽 클릭으로 이름 바꾸기·닫기), 아래 연결 상태
+/// 왼쪽 탭 목록: 새 탭, tmux 탭(상태 점·번호·이름·모델, 오른쪽 클릭으로 이름 바꾸기·닫기), 아래 연결 상태.
+/// 탭 찾기는 목록에서 뺐다(12-08 사용자). ⌘K 메뉴로는 그대로 연다
 private struct MacSidebar: View {
     @EnvironmentObject private var session: TerminalSession
     @EnvironmentObject private var ui: MacUIState
+    @AppStorage(MacUIState.viewModeKey) private var viewMode = "chat"
     @Binding var renameTarget: TmuxWindow?
     @Binding var renameText: String
     @Binding var closeTarget: TmuxWindow?
@@ -155,7 +167,6 @@ private struct MacSidebar: View {
                         if session.newTabTools.isEmpty { session.newWindow() } else { ui.choosingTool = true }
                     }
                     .disabled(session.status != .connected)
-                    action("탭 찾기", icon: "magnifyingglass", key: "⌘K") { ui.finding = true }
                 }
                 Section("탭") {
                     ForEach(session.windows) { w in
@@ -172,6 +183,7 @@ private struct MacSidebar: View {
                 }
             }
             .listStyle(.sidebar)
+            .background(ListLeavesKeyFocus())
             Divider()
             HStack(spacing: 6) {
                 Circle().fill(statusColor).frame(width: 7, height: 7)
@@ -183,10 +195,15 @@ private struct MacSidebar: View {
         }
     }
 
-    /// 목록에서 고른 탭 = 지금 보는 tmux 창. 고르면 브리지에 그 창으로 바꿔 달라고 한다
+    /// 목록에서 고른 탭 = 지금 보는 tmux 창. 고르면 브리지에 그 창으로 바꿔 달라고 하고, 채팅이면 바로 그 탭의 입력창이 키 입력을 받는다
+    /// (맥이 탭을 바꿨다고 알려 올 때까지 기다리지 않음. 터미널 보기면 터미널이 그대로 받음)
     private var selected: Binding<Int?> {
         Binding(get: { session.windows.first(where: \.active)?.index },
-                set: { if let i = $0 { session.selectWindow(i) } })
+                set: {
+                    guard let i = $0 else { return }
+                    session.selectWindow(i)
+                    if session.chatAvailable, viewMode == "chat" { session.inputFocused = true }
+                })
     }
 
     private func action(_ title: LocalizedStringKey, icon: String, key: String, _ run: @escaping () -> Void) -> some View {
@@ -261,4 +278,49 @@ private struct MacTerminalHost: NSViewRepresentable {
     let view: TerminalView
     func makeNSView(context: Context) -> TerminalView { view }
     func updateNSView(_ nsView: TerminalView, context: Context) {}
+}
+
+/// 왼쪽 탭 목록이 키 입력을 가져가지 않게 한다(12-08 사용자 보고: 탭을 누른 뒤 친 글이 입력창에 제대로 안 들어가고, 입력창을 눌러야 됨).
+/// 누른 순간 목록이 첫 응답자가 되어, 맥이 탭을 바꿨다고 알려 올 때까지(0.1~0.3초) 친 글쇠가 목록의 '글자로 줄 찾기'로 갔고,
+/// 이미 고른 탭을 다시 누르면 목록이 키 입력을 계속 쥐고 있었다. 목록은 마우스로 고르기만 하고, 키 입력은 입력창·터미널이 그대로 받는다
+private struct ListLeavesKeyFocus: NSViewRepresentable {
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ probe: Probe, context: Context) {
+        DispatchQueue.main.async { probe.apply() }
+    }
+
+    /// 목록 뒤에 놓이는 빈 뷰: 가까운 조상부터 올라가며 그 아래의 목록(NSTableView)을 찾아 첫 응답자가 되지 않게 한다
+    final class Probe: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            DispatchQueue.main.async { [weak self] in self?.apply() }
+        }
+
+        func apply() {
+            var v = superview
+            var up = 0
+            while let s = v, up < 6 {
+                if let t = Self.table(in: s) {
+                    if !t.refusesFirstResponder { t.refusesFirstResponder = true }
+                    return
+                }
+                v = s.superview
+                up += 1
+            }
+        }
+
+        private static func table(in v: NSView) -> NSTableView? {
+            if let t = v as? NSTableView { return t }
+            for s in v.subviews {
+                if let t = table(in: s) { return t }
+            }
+            return nil
+        }
+    }
+}
+
+/// 가운데 칸(채팅·터미널) 높이 재기
+private struct DetailHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }

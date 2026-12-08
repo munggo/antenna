@@ -9,6 +9,8 @@ import SwiftUI
 /// SwiftUI 의 TextField 는 맥에서 ⏎ 가 줄바꿈이 아니라 제출이고 한글 조합과도 부딪혀서 글 보기를 직접 쓴다
 struct MacComposerField: NSViewRepresentable {
     @Binding var text: String
+    /// 지금 글이 어느 탭 것인지(입력창의 draftKey). 바뀌면 한글을 조합하던 중이어도 그 탭의 글로 바꾼다
+    var draftKey = ""
     /// 입력 칸이 키 입력을 받을지(session.inputFocused)
     var focused: Bool
     var onFocusChange: (Bool) -> Void
@@ -41,7 +43,20 @@ struct MacComposerField: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
         guard let tv = scroll.documentView as? ComposerTextView else { return }
-        // 바깥에서 바뀐 글(보낸 뒤 비우기·되감은 메시지 넣기). 조합 중에는 건드리지 않는다
+        // 탭을 옮김: 한글을 조합하던 중이면 그 글자까지 옛 탭 글로 맡기고(조합 중인 글자는 입력창 글에 아직 없음) 입력기의 조합을 끝낸 뒤
+        // 새 탭의 글로 바꾼다. 조합을 끝내며 생기는 글 바뀜은 입력창 글(이제 새 탭 것)에 다시 쓰지 않는다
+        let oldKey = context.coordinator.draftKey
+        if oldKey != draftKey {
+            context.coordinator.draftKey = draftKey
+            if !oldKey.isEmpty, tv.hasMarkedText() {
+                TabDrafts.put(oldKey, tv.string)
+                context.coordinator.muted = true
+                tv.inputContext?.discardMarkedText()
+                tv.unmarkText()
+                context.coordinator.muted = false
+            }
+        }
+        // 바깥에서 바뀐 글(보낸 뒤 비우기·되감은 메시지 넣기·탭 옮기기). 조합 중에는 건드리지 않는다
         if tv.string != text, !tv.hasMarkedText() {
             tv.string = text
             tv.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
@@ -67,11 +82,18 @@ struct MacComposerField: NSViewRepresentable {
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: MacComposerField
+        /// 마지막으로 그린 글의 탭(바뀌면 조합을 끝내고 글을 바꿈)
+        var draftKey: String
+        /// 탭을 옮기며 조합을 끝내는 동안: 글 바뀜을 입력창 글에 쓰지 않음
+        var muted = false
 
-        init(_ parent: MacComposerField) { self.parent = parent }
+        init(_ parent: MacComposerField) {
+            self.parent = parent
+            draftKey = parent.draftKey
+        }
 
         func textDidChange(_ notification: Notification) {
-            guard let tv = notification.object as? NSTextView else { return }
+            guard !muted, let tv = notification.object as? NSTextView else { return }
             parent.text = tv.string
         }
 
