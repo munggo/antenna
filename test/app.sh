@@ -28,7 +28,9 @@
 #   AAG 글자 크기(메뉴 › 글자 크기: '아주 작게'·'크게'로 답 제목 높이가 바뀌고, 다시 켜도 그대로, '기본'으로 원래 크기.
 #       대화는 test/fake-feed.mjs --image 가 줌) ·
 #   AAH 맥 화면(메뉴 › 맥 화면: 장면이 보이고, 탭하면 그 위치로 클릭·특수 키·입력한 글이 맥 쪽에 가고, 닫으면 도우미가 끝남.
-#       가짜 도우미 test/fake-screen-helper.mjs 를 씀: 맥 화면을 찍거나 클릭하지 않음)
+#       가짜 도우미 test/fake-screen-helper.mjs 를 씀: 맥 화면을 찍거나 클릭하지 않음) ·
+#   AAI 음성 입력(마이크를 누르면 맥이 받아쓰기를 미리 띄우고, 녹음 중 줄 ✕·시간·■·↑, ■ 는 받아쓴 글을 입력창에 채우기만, ↑ 는 받아쓰자마자 보냄,
+#       말소리가 없거나 오류면 알림, ✕ 는 맥에 보내지 않음. 녹음은 앱의 가짜 마이크(PI_REMOTE_FAKE_MIC), 받아쓰기는 test/fake-stt.mjs)
 # 쓰기: sh test/app.sh [시험 이름 일부…]   예) sh test/app.sh QQ     (sh test.sh --app 으로도 부름)
 # 하는 일: 시험용 tmux 세션과 시험 브리지(이 맥 안에서만 닿는 127.0.0.1)를 띄우고, 시뮬레이터를 켜서 시험한 뒤 모두 치운다.
 #          쓰는 tmux 세션(antenna)·쓰는 브리지·켜져 있는 다른 시뮬레이터는 건드리지 않는다.
@@ -69,6 +71,7 @@ cleanup() {
   [ -f "$D/img.pid" ] && kill "$(cat "$D/img.pid")" 2>/dev/null                      # AAD 의 그림 시험 가짜 피드
   [ -f "$D/img.sock" ] && rm -f "$(cat "$D/img.sock")"
   rm -f "$W/img-win" "$W/맥 그림 01.png"
+  rm -f "$W/voice-win" "$W/voice-started" "$W/voice-reqs" "$W/voice-sent"   # AAI
   for k in 1 2; do                                                                    # AAE 의 탭 저장 시험 가짜 피드
     [ -f "$D/cache$k.pid" ] && kill "$(cat "$D/cache$k.pid")" 2>/dev/null
     [ -f "$D/cache$k.sock" ] && rm -f "$(cat "$D/cache$k.sock")"
@@ -113,7 +116,10 @@ sips -s format jpeg -z 520 800 "$REPO/ios/PiRemote/Assets.xcassets/AppIcon.appic
 : > "$W/screen.log"
 printf '#!/bin/sh\nexec "%s" "%s" "$@"\n' "$NODE" "$REPO/test/fake-screen-helper.mjs" > "$D/fake-screen.sh"
 chmod +x "$D/fake-screen.sh"
-tmux new-session -d -s "$B" -c "$REPO/server" "env PI_REMOTE_SCREEN=1 PI_REMOTE_SCREEN_HELPER=$D/fake-screen.sh FAKE_SCREEN_JPEG=$W/screen.jpg FAKE_SCREEN_LOG=$W/screen.log PI_REMOTE_ENV=$D/conf/env PI_REMOTE_TOKEN=$TOKEN HOST=127.0.0.1 PORT=$PORT PI_TMUX_SESSION=$S PI_REMOTE_SESSION_DIR=$D/sessions PI_REMOTE_PUSH_FILE=$D/push.json PI_REMOTE_PUSH_DRYRUN=1 PI_REMOTE_FAKE_LOCKED_FILE=$D/locked PI_REMOTE_FAKE_BATTERY_FILE=$W/battery PI_REMOTE_BATTERY_SEC=1 PI_REMOTE_TABS_FILE=$D/tabs.json PI_REMOTE_USAGE_DIR=$D/usage PI_REMOTE_FAKE_USAGE_FILE=$W/usage.json PI_ACCOUNTS_CACHE=$W/accounts.json PI_REMOTE_CRASH_LOG=$D/crash.log PI_BG_CLAUDE_CMD=true PI_BG_PI_CMD=true PI_NEW_TAB_PREFIX='echo started:' $NODE bridge.mjs > $D/bridge.log 2>&1"
+# AAI: 받아쓰기는 진짜 Whisper 대신 가짜(test/fake-stt.mjs)가 정해 둔 답을 순서대로 준다(모델을 띄우지 않음)
+printf '#!/bin/sh\nexec "%s" "%s" "$@"\n' "$NODE" "$REPO/test/fake-stt.mjs" > "$D/fake-stt.sh"
+chmod +x "$D/fake-stt.sh"
+tmux new-session -d -s "$B" -c "$REPO/server" "env PI_REMOTE_SCREEN=1 PI_REMOTE_SCREEN_HELPER=$D/fake-screen.sh FAKE_SCREEN_JPEG=$W/screen.jpg FAKE_SCREEN_LOG=$W/screen.log PI_REMOTE_STT_CMD=$D/fake-stt.sh PI_REMOTE_ENV=$D/conf/env PI_REMOTE_TOKEN=$TOKEN HOST=127.0.0.1 PORT=$PORT PI_TMUX_SESSION=$S PI_REMOTE_SESSION_DIR=$D/sessions PI_REMOTE_PUSH_FILE=$D/push.json PI_REMOTE_PUSH_DRYRUN=1 PI_REMOTE_FAKE_LOCKED_FILE=$D/locked PI_REMOTE_FAKE_BATTERY_FILE=$W/battery PI_REMOTE_BATTERY_SEC=1 PI_REMOTE_TABS_FILE=$D/tabs.json PI_REMOTE_USAGE_DIR=$D/usage PI_REMOTE_FAKE_USAGE_FILE=$W/usage.json PI_ACCOUNTS_CACHE=$W/accounts.json PI_REMOTE_CRASH_LOG=$D/crash.log PI_BG_CLAUDE_CMD=true PI_BG_PI_CMD=true PI_NEW_TAB_PREFIX='echo started:' $NODE bridge.mjs > $D/bridge.log 2>&1"
 i=0
 while [ $i -lt 40 ] && ! nc -z 127.0.0.1 "$PORT" >/dev/null 2>&1; do sleep 0.5; i=$((i + 1)); done
 nc -z 127.0.0.1 "$PORT" >/dev/null 2>&1 || { echo "시험 브리지가 뜨지 않았어요:"; tail -5 "$D/bridge.log"; exit 1; }
@@ -184,6 +190,8 @@ echo "$HOME/.cache/pi-remote/feed/$(printf '%s' "$IMGT_PANE" | tr -d '%').sock" 
 "$NODE" "$REPO/test/fake-feed.mjs" "$IMGT_PANE" "$W" --image > "$D/img.log" 2>&1 &
 echo $! > "$D/img.pid"
 echo "$IMGT" > "$W/img-win"
+# AAI: 음성 입력. 셸 탭 하나(바로 보낸 글이 셸에서 돌아 /tmp/ptest/voice-sent 를 만듦). 창 번호는 /tmp/ptest/voice-win 에
+bgwin '음성시험' > "$W/voice-win"
 # AAE: 탭마다 저장해 둔 대화. 가짜 피드 둘(cache1 은 메시지 70개). 신호 파일로 대화를 늦게 주거나 새 답을 더함. 창 번호는 /tmp/ptest/cache-wins 에
 CWINS=""
 for k in 1 2; do
@@ -222,7 +230,7 @@ xcrun simctl keychain "$SIM" reset
 echo $! > "$D/pb.pid"
 
 ONLY=""
-for t in testLL_TokenScreenQR testPP_PairLinkHosts testQQ_SecretInput testQQ_PasswordTab testRR_PairCode testSS_BackgroundDrawer testTT_PhotoPicker testUU_MacBattery testVV_UpdatesAndTildes testWW_ShortcutTask testXX_ClaudeContext testYY_FoldLongMessages testZZ_NewTabTool testAAA_UsageRings testAAB_WorkingDotsStay testAAC_AccountChip testAAD_MacImagePath testAAE_TabCache testAAF_SelectAcrossParagraphs testAAG_TextSize testAAH_MacScreen testB_RemoveAttachment; do
+for t in testLL_TokenScreenQR testPP_PairLinkHosts testQQ_SecretInput testQQ_PasswordTab testRR_PairCode testSS_BackgroundDrawer testTT_PhotoPicker testUU_MacBattery testVV_UpdatesAndTildes testWW_ShortcutTask testXX_ClaudeContext testYY_FoldLongMessages testZZ_NewTabTool testAAA_UsageRings testAAB_WorkingDotsStay testAAC_AccountChip testAAD_MacImagePath testAAE_TabCache testAAF_SelectAcrossParagraphs testAAG_TextSize testAAH_MacScreen testAAI_VoiceInput testB_RemoveAttachment; do
   if [ $# -eq 0 ]; then ONLY="$ONLY -only-testing:PiRemoteUITests/PiRemoteUITests/$t"; continue; fi
   for want in "$@"; do case "$t" in *"$want"*) ONLY="$ONLY -only-testing:PiRemoteUITests/PiRemoteUITests/$t" ;; esac; done
 done

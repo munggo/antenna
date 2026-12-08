@@ -39,6 +39,13 @@ struct InputBar: View {
     @State private var clipHasImage = false
     @AppStorage("pi-remote.clipSeen") private var clipSeen = 0
     @FocusState private var focused: Bool
+    /// 음성 입력(마이크 → 맥의 Whisper 로 받아쓰기): 눌러 시작, 다시 눌러 끝. 평소엔 받아쓴 글을 입력창에 채우고,
+    /// 녹음 중 ↑ 로 끝내면 받아쓰자마자 보낸다(사용자 12-08)
+    @StateObject private var voice = VoiceRecorder()
+    /// 받아쓰는 일(✕ 로 그만둘 수 있게)
+    @State private var voiceTask: Task<Void, Never>?
+    /// 음성 입력 안내(말소리 없음·오류·권한): 대화 위 알림은 터미널 보기에서 안 보여서 입력창 안에 몇 초 띄운다
+    @State private var voiceNote: String?
 
     var body: some View {
         VStack(spacing: 6) {
@@ -72,6 +79,16 @@ struct InputBar: View {
                 if meta.outdated { reloadBanner }
                 if clipHasNewImage { clipboardChip }
                 if !session.attachments.isEmpty { attachmentStrip }
+                if let note = voiceNote {
+                    Label(note, systemImage: "exclamationmark.circle")
+                        .font(.system(size: Typo.row - 1))
+                        .foregroundColor(Theme.muted)
+                        .padding(.horizontal, 6)
+                        // 아이콘 이름('오류')이 아니라 안내 글이 읽히게 한 요소로
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(note)
+                        .accessibilityIdentifier("voiceNote")
+                }
                 if let stage = session.secretStage {
                     // 관리자 권한 확인 창(🔐 탭): 단계에 맞는 화면. 확인 단계에는 글을 넣을 칸이 없다(여기에 비밀번호를 치는 일이 없게)
                     if stage == "confirm" {
@@ -115,23 +132,34 @@ struct InputBar: View {
                         .accessibilityIdentifier("composerInput")
                     #endif
 
-                    HStack(spacing: 8) {
-                        photoButton
-                        // 가운데 칩(생각·모델·계획): 글자가 잘리지 않게 넘치면 옆으로 밀어 보기
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                if session.isWorking {
-                                    // 질문에 답하는 중에는 보내기 방식이 의미 없음(쓴 글이 곧 답)
-                                    if meta.questions.isEmpty { modeMenu }
-                                } else {
-                                    thinkingMenu
-                                    modelMenu
+                    if voice.phase == .recording {
+                        recordingRow
+                    } else {
+                        HStack(spacing: 8) {
+                            photoButton
+                            if voice.phase == .transcribing {
+                                transcribingLabel
+                                Spacer(minLength: 0)
+                                voiceIconButton("xmark", label: "받아쓰기 그만두기", id: "voiceCancelTranscribe") { voiceTask?.cancel() }
+                            } else {
+                                // 가운데 칩(생각·모델·계획): 글자가 잘리지 않게 넘치면 옆으로 밀어 보기
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 8) {
+                                        if session.isWorking {
+                                            // 질문에 답하는 중에는 보내기 방식이 의미 없음(쓴 글이 곧 답)
+                                            if meta.questions.isEmpty { modeMenu }
+                                        } else {
+                                            thinkingMenu
+                                            modelMenu
+                                        }
+                                        accountChip   // Claude Code 탭의 계정(일하는 중에도: 끝나면 바꾸기)
+                                        modeChip   // 권한 모드(pi 는 /mode, Claude Code 는 피드가 Shift+Tab 으로 맞춤)
+                                    }
                                 }
-                                accountChip   // Claude Code 탭의 계정(일하는 중에도: 끝나면 바꾸기)
-                                modeChip   // 권한 모드(pi 는 /mode, Claude Code 는 피드가 Shift+Tab 으로 맞춤)
+                                micButton
                             }
+                            actionButton
                         }
-                        actionButton
                     }
                 }
             }
@@ -177,6 +205,10 @@ struct InputBar: View {
             syncDraft(to: meta.tabKey)   // 터미널을 보던 사이 탭을 옮겼으면 그 탭의 글로
         }
         .onChange(of: meta.tabKey) { syncDraft(to: $0) }
+        .onDisappear {
+            // 입력창이 사라지면(터미널 보기 등) 녹음을 버리고 마이크를 놓는다
+            voice.cancel()
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIPasteboard.changedNotification)) { _ in checkClipboard() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in checkClipboard() }
         #if DEBUG
@@ -545,6 +577,119 @@ struct InputBar: View {
         guard let fam = parts.first else { return id }
         let ver = parts.dropFirst().filter { Int($0) != nil }.joined(separator: ".")
         return ver.isEmpty ? fam.capitalized : "\(fam.capitalized) \(ver)"
+    }
+
+    // MARK: 음성 입력
+
+    /// 마이크: 눌러 녹음 시작(맥이 받아쓰기 모델을 미리 띄움). 맥에 연결돼 있을 때만
+    private var micButton: some View {
+        voiceIconButton("mic", label: "말로 입력", id: "micButton", action: startVoice)
+            .disabled(session.status != .connected)
+            .opacity(session.status == .connected ? 1 : 0.4)
+    }
+
+    private func voiceIconButton(_ icon: String, label: LocalizedStringKey, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: icon == "mic" ? 17 : 14, weight: icon == "mic" ? .regular : .semibold))
+                .foregroundColor(icon == "mic" ? Theme.text : Theme.muted)
+                .frame(width: 34, height: 34)
+                .contentShape(Circle())
+        }
+        .accessibilityLabel(Text(label))
+        .accessibilityIdentifier(id)
+    }
+
+    /// 녹음 중 줄: ✕(버리기) · ● 지난 시간 · ■(끝내고 입력창에 채우기) · ↑(받아쓰자마자 보내기)
+    private var recordingRow: some View {
+        HStack(spacing: 8) {
+            voiceIconButton("xmark", label: "녹음 버리기", id: "voiceCancel") { voice.cancel() }
+            RecordingClock(meter: voice.meter, started: voice.started)
+            Spacer(minLength: 0)
+            Button { finishVoice(sendNow: false) } label: {
+                Image(systemName: "stop.fill")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(.white)
+                    .frame(width: 34, height: 34)
+                    .background(Circle().fill(Theme.red))
+            }
+            .accessibilityLabel(Text("녹음 끝내기"))
+            .accessibilityIdentifier("voiceStop")
+            Button { finishVoice(sendNow: true) } label: {
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundColor(.white)
+                    .frame(width: 34, height: 34)
+                    .background(Circle().fill(Theme.accent))
+            }
+            .accessibilityLabel(Text("받아쓰고 바로 보내기"))
+            .accessibilityIdentifier("voiceSendNow")
+        }
+    }
+
+    private var transcribingLabel: some View {
+        HStack(spacing: 6) {
+            ProgressView().scaleEffect(0.7).frame(width: 18, height: 18)
+            Text("받아쓰는 중…")
+                .font(.system(size: Typo.row))
+                .foregroundColor(Theme.muted)
+                .lineLimit(1)
+        }
+        .accessibilityIdentifier("voiceTranscribing")
+    }
+
+    private func startVoice() {
+        guard voice.phase == .idle else { return }
+        voiceNote = nil
+        session.voiceWarm()   // 말하는 동안 맥이 모델을 띄움(처음엔 몇 초)
+        voice.onAutoStop = { finishVoice(sendNow: false) }
+        Task {
+            do {
+                try await voice.start()
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            } catch {
+                showVoiceNote(error.localizedDescription)
+            }
+        }
+    }
+
+    private func showVoiceNote(_ s: String) {
+        voiceNote = s
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+            if voiceNote == s { voiceNote = nil }
+        }
+    }
+
+    /// 녹음을 끝내고 맥에서 받아쓴다. 받아쓴 글은 입력창 글 뒤에 붙이고, sendNow 면 바로 보낸다
+    private func finishVoice(sendNow: Bool) {
+        guard let audio = voice.finish() else { return }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        voiceTask = Task { @MainActor in
+            defer {
+                voice.done()
+                voiceTask = nil
+            }
+            do {
+                let said = try await session.transcribe(audio, lang: VoiceRecorder.language)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !said.isEmpty else {
+                    showVoiceNote(String(localized: "말소리를 듣지 못했어요"))
+                    return
+                }
+                let joiner = text.isEmpty || text.hasSuffix(" ") || text.hasSuffix("\n") ? "" : " "
+                text += joiner + said
+                if sendNow {
+                    send()
+                } else {
+                    #if os(macOS)
+                    focusInput()   // 맥: 바로 고치거나 ⏎ 로 보내게. 폰은 키보드가 화면을 가리지 않게 그대로
+                    #endif
+                }
+            } catch is CancellationError {
+            } catch {
+                showVoiceNote(String(localized: "받아쓰지 못했어요: \(error.localizedDescription)"))
+            }
+        }
     }
 
     /// 전송(↑) 또는 정지(■). 보낼 게 있으면 전송(사진이 올라가는 중이면 기다림), 비어 있고 작업 중이면 정지.

@@ -37,6 +37,7 @@ import { accountsState, claimsFromUsage, dailyUsage, MIXED_TEXT, mixedDirection,
 import { loadPiAuth, PI_AUTH_FILE, USAGE_AUTH_FILE, usageToken } from "./usage-auth.mjs";
 import { acceptFolderTrust } from "./folder-trust.mjs";
 import { ensureHelper, handleScreen, screenEnabled } from "./screen.mjs";
+import { createVoice } from "./voice.mjs";
 import { tr } from "../pi-extension/lib/lang.mjs";   // 폰에 보내는 글의 언어(PI_REMOTE_LANG)
 
 // launchd 로 실행되면 언어 설정이 없어 tmux 가 한글(창 이름 등)을 "_" 로 바꿔 출력한다 → UTF-8 지정.
@@ -594,6 +595,10 @@ function macEditorEmpty() {
   }
 }
 const EDITOR_BUSY = tr("맥 입력창에 쓰던 글이 있어 명령을 보내지 않았어요", "There's text in the Mac input box, so the command wasn't sent");
+
+// 음성 입력: 앱의 녹음을 이 맥의 Whisper 로 받아쓴다(server/voice.mjs). 처음 쓸 때 띄우고 1시간 안 쓰면 끈다.
+// PI_REMOTE_STT_CMD(실행 파일 경로)는 앱 화면 시험에서 받아쓰기 프로그램을 흉내 낼 때만 쓴다(test/fake-stt.mjs)
+const voice = createVoice({ command: process.env.PI_REMOTE_STT_CMD ? [process.env.PI_REMOTE_STT_CMD] : undefined });
 
 // 폰에서 보낸 사진(~/.cache/pi-remote/img-*)과 썸네일은 7일 지나면 지운다(디스크가 계속 차지 않게)
 const IMG_DIR = `${process.env.HOME}/.cache/pi-remote`;
@@ -1530,6 +1535,23 @@ wss.on("connection", (ws, req) => {
             console.warn(`[pi-remote] 이미지 저장 실패: ${e.message}`);
             if (typeof msg.id === "string") ws.send(JSON.stringify({ type: "image-saved", id: msg.id, error: e.message }));
           }
+          return;
+        }
+        if (msg.type === "voice-warm") {
+          // 마이크를 누른 순간: 말하는 동안 받아쓰기 모델을 띄워 둔다
+          voice.warm();
+          return;
+        }
+        if (msg.type === "voice" && typeof msg.data === "string") {
+          // 녹음 → 받아쓴 글(id 로 짝 맞춤). 녹음 파일은 받아쓰고 바로 지운다
+          const id = typeof msg.id === "string" ? msg.id : "";
+          const reply = (o) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: "voice-text", id, ...o })); };
+          voice.transcribe({ data: Buffer.from(msg.data, "base64"), name: msg.name, lang: msg.lang })
+            .then((r) => reply({ text: r.text }))
+            .catch((e) => {
+              console.warn(`[pi-remote] 받아쓰기 실패: ${e.message}`);
+              reply({ error: e.message });
+            });
           return;
         }
         if (msg.type === "bg-start" && typeof msg.text === "string") {

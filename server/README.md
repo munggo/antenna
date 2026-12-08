@@ -32,6 +32,8 @@ PI_TMUX_SESSION=antenna node bridge.mjs
 - `battery.mjs` — the MacBook's battery and charger state
 - `screen.mjs` — Mac Screen (`/screen`, off unless `PI_REMOTE_SCREEN=1`): starts the screen helper while the app shows the Mac screen, relays frames on the app's acknowledgement and filters the app's input commands
 - `screen/antenna-screen.swift` — the screen helper, compiled on the Mac on first use: captures the main display as JPEG (ScreenCaptureKit) and posts clicks, drags, scrolls, text and shortcuts (CGEvent)
+- `voice.mjs` — voice input: transcribes recordings from the apps on this Mac (`voice-warm` starts the transcriber early, `voice` → `voice-text`), stops it after an hour unused, deletes each recording right away and never logs the text
+- `stt/whisper.py` — the transcriber the bridge keeps running (uv script, mlx-whisper large-v3-turbo): one JSON request per line, filters out text Whisper makes up on silence or noise
 - `deps.mjs` — guarding `node_modules`: if it is deleted (a disk cleanup did this once), the bridge reinstalls it from the lock file while it keeps running
 
 ## Modules

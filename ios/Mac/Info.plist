@@ -29,5 +29,7 @@
 	<string>public.app-category.developer-tools</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>음성 입력에 마이크를 씁니다. 녹음은 연결된 맥이 받아쓰고 바로 지웁니다.</string>
 </dict>
 </plist>

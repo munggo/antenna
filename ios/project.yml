@@ -68,6 +68,8 @@ targets:
         # 저장하기: 사진·동영상을 사진 앱에(추가만), 문서는 파일 앱 › 나의 iPhone › pi-remote 폴더에
         NSPhotoLibraryAddUsageDescription: "pi·Claude Code가 보낸 사진·동영상을 사진 앱에 저장합니다."
         NSCameraUsageDescription: "맥 화면의 연결 QR 코드를 찍으려고 카메라를 씁니다."
+        # 음성 입력: 녹음을 맥으로 보내 맥의 Whisper 로 받아쓴다(server/voice.mjs)
+        NSMicrophoneUsageDescription: "음성 입력에 마이크를 씁니다. 녹음은 연결된 맥이 받아쓰고 바로 지웁니다."
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         NSBonjourServices:
@@ -199,8 +201,10 @@ targets:
       - PiRemote/Foldable.swift
       - PiRemote/StepsSheet.swift
       - PiRemote/InputBar.swift
+      - PiRemote/VoiceRecorder.swift
       - PiRemote/ImageShrink.swift
       - PiRemote/Localizable.xcstrings
+      - PiRemote/InfoPlist.xcstrings
       - PiRemote/Assets.xcassets
     dependencies:
       - package: SwiftTerm
@@ -217,6 +221,8 @@ targets:
           - en
         LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
         LSApplicationCategoryType: public.app-category.developer-tools
+        # 음성 입력(폰과 같은 문구, 영어는 PiRemote/InfoPlist.xcstrings)
+        NSMicrophoneUsageDescription: "음성 입력에 마이크를 씁니다. 녹음은 연결된 맥이 받아쓰고 바로 지웁니다."
     settings:
       base:
         PRODUCT_NAME: Antenna

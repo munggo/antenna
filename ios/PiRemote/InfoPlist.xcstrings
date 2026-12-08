@@ -51,6 +51,23 @@
           }
         }
       }
+    },
+    "NSMicrophoneUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "음성 입력에 마이크를 씁니다. 녹음은 연결된 맥이 받아쓰고 바로 지웁니다."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antenna uses the microphone for voice input. Your Mac transcribes the recording and deletes it right away."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

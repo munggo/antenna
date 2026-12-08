@@ -296,7 +296,7 @@ final class TerminalSession: NSObject, ObservableObject {
         cancelCandidates()
         active = nil
         setStatus(.closed)
-        DispatchQueue.main.async { self.activeHost = nil; self.windows = []; self.chat.markDisconnected() }
+        DispatchQueue.main.async { self.activeHost = nil; self.windows = []; self.chat.markDisconnected(); self.failVoiceWaiters() }
     }
 
     /// 특수키 바 등에서 임의 바이트를 서버로 전송.
@@ -492,6 +492,51 @@ final class TerminalSession: NSObject, ObservableObject {
         let id = reserveAttachment()
         setAttachmentPreview(id, preview)
         uploadAttachment(id, full: full)
+    }
+
+    // MARK: 음성 입력: 녹음을 맥으로 보내 받아쓴 글을 받는다(맥의 Whisper, server/voice.mjs)
+
+    /// 받아쓴 글을 기다리는 요청(메인 스레드에서만 만짐)
+    private var voiceWaiters: [String: CheckedContinuation<String, Error>] = [:]
+
+    /// 마이크를 누른 순간: 맥이 받아쓰기 모델을 미리 띄워 말하는 동안 준비가 끝나게
+    func voiceWarm() {
+        sendControl(["type": "voice-warm"])
+    }
+
+    /// 녹음 → 받아쓴 글(말소리가 없으면 빈 글). 연결돼 있지 않거나, 기다리는 사이 끊기거나, 5분 안에 답이 없으면 오류
+    @MainActor
+    func transcribe(_ audio: Data, name: String = "voice.m4a", lang: String) async throws -> String {
+        guard let ws = active, status == .connected else { throw VoiceError.offline }
+        let id = UUID().uuidString
+        let obj: [String: Any] = ["type": "voice", "id": id, "name": name, "lang": lang, "data": audio.base64EncodedString()]
+        guard let json = try? JSONSerialization.data(withJSONObject: obj),
+              let s = String(data: json, encoding: .utf8) else { throw VoiceError.failed("") }
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (c: CheckedContinuation<String, Error>) in
+                voiceWaiters[id] = c
+                ws.send(.string(s)) { [weak self] err in
+                    guard let err else { return }
+                    DispatchQueue.main.async { self?.finishVoice(id, .failure(VoiceError.failed(err.localizedDescription))) }
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 300) { [weak self] in
+                    self?.finishVoice(id, .failure(VoiceError.timeout))
+                }
+            }
+        } onCancel: {
+            DispatchQueue.main.async { [weak self] in self?.finishVoice(id, .failure(CancellationError())) }
+        }
+    }
+
+    private func finishVoice(_ id: String, _ r: Result<String, Error>) {
+        voiceWaiters.removeValue(forKey: id)?.resume(with: r)
+    }
+
+    /// 연결이 끊기면 기다리던 받아쓰기는 모두 오류로(맥의 답은 끊긴 연결로 와서 받을 수 없다)
+    private func failVoiceWaiters() {
+        let all = voiceWaiters
+        voiceWaiters = [:]
+        for c in all.values { c.resume(throwing: VoiceError.offline) }
     }
 
     /// 줄인 사진을 맥에 미리 올린다(보내기 전까지 pi 에는 넣지 않음). 그사이 칸을 뺐으면 올리지 않음
@@ -854,6 +899,15 @@ final class TerminalSession: NSObject, ObservableObject {
             }
             return true
         }
+        if type == "voice-text" {
+            let id = obj["id"] as? String ?? ""
+            let text = obj["text"] as? String
+            let err = obj["error"] as? String
+            DispatchQueue.main.async {
+                self.finishVoice(id, text.map { .success($0) } ?? .failure(VoiceError.failed(err ?? "")))
+            }
+            return true
+        }
         if type == "image-saved" {
             let id = obj["id"] as? String ?? ""
             let path = obj["path"] as? String
@@ -1066,6 +1120,7 @@ extension TerminalSession: URLSessionWebSocketDelegate {
                 self.active = nil
                 self.activeHost = nil
                 self.chat.markDisconnected()
+                self.failVoiceWaiters()
                 self.scheduleReconnect()      // 연결 중이던 것이 끊김 → 재시도
             } else {
                 self.candidates.removeAll { $0 === task }

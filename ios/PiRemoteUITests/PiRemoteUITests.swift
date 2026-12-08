@@ -25,6 +25,7 @@ final class PiRemoteUITests: XCTestCase {
         app.launchEnvironment["PI_REMOTE_PERF"] = "1"
         app.launchEnvironment["PI_REMOTE_RESET_SENDMODE"] = "1"
         app.launchEnvironment["PI_REMOTE_NO_PUSH"] = "1"   // 알림 권한 창이 화면을 가리지 않게
+        app.launchEnvironment["PI_REMOTE_FAKE_MIC"] = "1"  // 음성 입력은 마이크 없이 녹음하는 척(AAI, 마이크 권한 창이 뜨지 않게)
         app.launch()
     }
 
@@ -3177,6 +3178,93 @@ final class PiRemoteUITests: XCTestCase {
         XCTAssertNotNil(images, "칸에 그림이 채워져야 함")
         XCTAssertNotNil(ready, "두 장 모두 맥에 올라가야 함(현재: \(thumbs.allElementsBoundByIndex.map { $0.value as? String ?? "-" }))")
         while el("attachmentRemove").exists { el("attachmentRemove").tap() }   // 정리: 붙인 사진 빼기
+    }
+
+    /// AAI. 음성 입력. 녹음은 앱의 가짜 마이크(PI_REMOTE_FAKE_MIC), 맥의 받아쓰기는 test/fake-stt.mjs 가 정해 둔 답을 순서대로 준다
+    ///      (① 글 ② 셸 명령 ③ 빈 글 ④ 오류). 셸 탭(/tmp/ptest/voice-win)에서:
+    ///      ① 마이크를 누르면 맥이 받아쓰기를 띄우고, 녹음 중 줄(✕·시간·■·↑)이 칩·마이크 자리에 뜸 → ■ 는 받아쓴 글을 입력창에 채우기만(보내지 않음)
+    ///      ② ↑ 는 받아쓰자마자 보냄(셸에서 그 명령이 돌아 /tmp/ptest/voice-sent 가 생김), 입력창은 비워짐
+    ///      ③ 말소리가 없으면 입력창 안에 안내, 입력창은 그대로  ④ 받아쓰기 오류도 안내  ⑤ ✕ 는 맥에 보내지 않음
+    func testAAI_VoiceInput() throws {
+        guard let text = try? String(contentsOfFile: "/tmp/ptest/voice-win", encoding: .utf8),
+              let win = Int(text.trimmingCharacters(in: .whitespacesAndNewlines)) else { throw XCTSkip("음성 시험 탭 준비 안 됨") }
+        let started = "/tmp/ptest/voice-started", reqs = "/tmp/ptest/voice-reqs", sent = "/tmp/ptest/voice-sent"
+        func lines(_ p: String) -> [String] {
+            ((try? String(contentsOfFile: p, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+        }
+        func waitFile(_ p: String, _ timeout: TimeInterval = 10) -> Bool {
+            let end = Date().addingTimeInterval(timeout)
+            while Date() < end { if FileManager.default.fileExists(atPath: p) { return true }; usleep(200_000) }
+            return false
+        }
+        relaunch(test: "")
+        openTab(win)
+        let input = el("composerInput")
+        XCTAssertTrue(input.waitForExistence(timeout: 15), "입력창이 보여야 함")
+        let mic = el("micButton")
+        XCTAssertTrue(mic.waitForExistence(timeout: 10), "입력창에 마이크 단추가 있어야 함")
+
+        // ① 녹음 → ■: 입력창에 채우기만
+        mic.tap()
+        XCTAssertTrue(el("voiceRecording").waitForExistence(timeout: 5), "녹음 중 표시(빨간 점·시간)가 보여야 함")
+        XCTAssertTrue(el("voiceStop").exists && el("voiceSendNow").exists && el("voiceCancel").exists, "녹음 중에는 ✕·■·↑ 단추")
+        XCTAssertFalse(el("micButton").exists, "녹음 중에는 마이크 단추 대신 ■")
+        XCTAssertFalse(el("modelMenu").exists, "녹음 중에는 칩 대신 녹음 표시")
+        XCTAssertTrue(waitFile(started), "마이크를 누르면 맥이 받아쓰기를 미리 띄워야 함")
+        shot("aai-recording")
+        el("voiceStop").tap()
+        let filled = expectation(for: NSPredicate(format: "value CONTAINS %@", "시험으로 받아쓴 글"), evaluatedWith: input)
+        XCTAssertEqual(XCTWaiter().wait(for: [filled], timeout: 15), .completed, "받아쓴 글이 입력창에 채워져야 함")
+        XCTAssertTrue(el("micButton").waitForExistence(timeout: 5), "받아쓰기가 끝나면 다시 마이크 단추")
+        XCTAssertTrue(el("sendButton").exists, "채운 글은 보내지 않고 보내기 단추가 켜져 있어야 함")
+        let r1 = lines(reqs)
+        XCTAssertEqual(r1.count, 1, "맥에 받아쓰기 요청 하나")
+        XCTAssertTrue(r1.first?.contains("\"lang\":\"ko\"") == true && r1.first?.contains("\"size\":10") == true && r1.first?.contains("\"hint\":true") == true,
+                      "녹음·언어(ko)·힌트가 맥에 가야 함: \(r1)")
+        shot("aai-filled")
+        // 글 끝을 눌러 커서를 끝에 두고 지움(가운데를 누르면 커서가 글 중간에 가 앞 글이 남을 수 있음)
+        input.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+        input.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 24))
+        let cleared = expectation(for: NSPredicate(format: "NOT (value CONTAINS %@)", "받아쓴"), evaluatedWith: input)
+        XCTAssertEqual(XCTWaiter().wait(for: [cleared], timeout: 5), .completed, "다음 단계 전에 입력창이 비어야 함(\(input.value ?? "-"))")
+
+        // ② 녹음 → ↑: 받아쓰자마자 보냄
+        try? FileManager.default.removeItem(atPath: sent)
+        mic.tap()
+        XCTAssertTrue(el("voiceSendNow").waitForExistence(timeout: 5))
+        el("voiceSendNow").tap()
+        XCTAssertTrue(waitFile(sent, 15), "↑ 로 끝내면 받아쓴 글이 바로 보내져야 함(셸에서 명령이 돌아 파일이 생김)")
+        XCTAssertEqual((try? String(contentsOfFile: sent, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines), "음성시험")
+        let emptied = expectation(for: NSPredicate(format: "value == '' OR value == nil OR NOT (value CONTAINS 'echo')"), evaluatedWith: input)
+        XCTAssertEqual(XCTWaiter().wait(for: [emptied], timeout: 5), .completed, "보낸 뒤 입력창은 비어야 함")
+
+        // ③ 말소리 없음 → 입력창 안에 안내, 입력창은 그대로
+        mic.tap()
+        XCTAssertTrue(el("voiceStop").waitForExistence(timeout: 5))
+        el("voiceStop").tap()
+        let none = el("voiceNote")
+        XCTAssertTrue(none.waitForExistence(timeout: 10), "말소리가 없으면 안내가 떠야 함")
+        XCTAssertTrue(none.label.contains("말소리를 듣지 못했어요"), "안내 글: \(none.label)")
+        XCTAssertFalse(el("sendButton").exists, "빈 글이면 입력창에 아무것도 채우지 않아야 함")
+        shot("aai-no-speech")
+
+        // ④ 받아쓰기 오류 → 안내
+        mic.tap()
+        XCTAssertTrue(el("voiceStop").waitForExistence(timeout: 5))
+        el("voiceStop").tap()
+        let err = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'voiceNote' AND label CONTAINS %@", "흉내 오류")).firstMatch
+        XCTAssertTrue(err.waitForExistence(timeout: 10), "받아쓰기 오류가 안내로 떠야 함")
+        XCTAssertTrue(err.label.contains("받아쓰지 못했어요"), "안내 글: \(err.label)")
+
+        // ⑤ ✕: 맥에 보내지 않음
+        let before = lines(reqs).count
+        mic.tap()
+        XCTAssertTrue(el("voiceCancel").waitForExistence(timeout: 5))
+        el("voiceCancel").tap()
+        XCTAssertTrue(el("micButton").waitForExistence(timeout: 5), "✕ 뒤에는 다시 마이크 단추")
+        sleep(2)
+        XCTAssertEqual(lines(reqs).count, before, "✕ 로 버린 녹음은 맥에 보내지 않아야 함")
+        XCTAssertFalse(el("voiceTranscribing").exists, "✕ 뒤에는 받아쓰는 중이 아니어야 함")
     }
 
     /// README 화면 사진(시험이 아님): test/readme-shots.sh 가 띄운 예시 세션의 화면 넷을 PI_REMOTE_SHOTS_DIR 에 찍는다.

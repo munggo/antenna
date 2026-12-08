@@ -108,6 +108,7 @@ run usage-login "회사·추가 개인 계정 조회용 로그인 명령: 그 �
 run status-line "맥 화면 상태 줄에서 모델·생각 깊이 읽기, 입력창이 비었는지" "$NODE" server/test/status-line.test.mjs
 run live-activity "작업 표시(잠금 화면)" "$NODE" server/test/live-activity.test.mjs
 run screen "맥 화면: 켜는 설정·앱 명령 거르기·장면 흐름·도우미 컴파일, 진짜 도우미와 끝까지(맥에 넣지 않음)" "$NODE" server/test/screen.test.mjs
+run voice "음성 입력: uv 찾기·힌트 문장·받아쓰기 프로그램 관리(한 번만 띄우기·죽으면 다시·시간 초과·안 쓰면 끄기·묶음째 끄기)·녹음 파일 지우기" "$NODE" server/test/voice.test.mjs
 run mac-screen-tool "Claude 의 맥 화면 도구: 동작 글 → 명령(사진 픽셀 → 0~1)·키 이름·폰 알림(맥 화면을 누르지 않음)" "$NODE" claude-remote/test/mac-screen.test.mjs
 run relay "알림 중계: 본문은 폰만 풀게 잠그고, 중계가 알림 모양을 직접 만들고(받은 글은 싣지 않음), 작업 표시는 상태만" "$NODE" server/test/relay.test.mjs
 run fcm "안드로이드 알림(구글 푸시): 서비스 계정 키로 서명한 인증, 데이터 메시지 모양, 접근 토큰 재사용, 없어진 기기 지움(가짜 구글 서버)" "$NODE" server/test/fcm.test.mjs
@@ -192,6 +193,7 @@ if command -v tmux >/dev/null 2>&1; then
   run bg-drawer "서랍의 백그라운드 칸: 실행기·탭 목록·끝난 것 모두 닫기" "$NODE" server/test/bg-drawer.test.mjs
   run tasks "단축어로 시킨 일: 새 백그라운드 탭에서 시작·같은 요청은 한 번만·없는 폴더와 토큰 없는 접속은 거절" "$NODE" server/test/tasks.test.mjs
   run battery-bridge "맥북 배터리를 앱에 보내고, 낮으면 폰에 한 번 알림" "$NODE" server/test/battery-bridge.test.mjs
+  run voice-bridge "음성 입력을 진짜 브리지로: 마이크를 누르면 받아쓰기를 미리 띄움(한 번만)·받아쓴 글·빈 글·오류가 앱에 감·녹음 파일 지움·기록에 글 없음·브리지가 꺼지면 같이 끝남" "$NODE" server/test/voice-bridge.test.mjs
   run new-tab "새 탭에서 고른 도구(Claude Code·pi·Codex·Gemini CLI)를 보던 탭의 폴더에서 켬, 예전 앱은 전처럼, 모르는 값은 무시" "$NODE" server/test/new-tab.test.mjs
   run folder-trust "연결부가 새로 켠 Claude Code 탭(앱의 새 탭·단축어)의 '이 폴더를 믿나요' 창에서 '예'를 누름, pi 는 그대로" "$NODE" server/test/folder-trust.test.mjs
   run usage-limits "사용량 한도를 계정별로, 모든 모델과 모델별(예: Fable)을 나눠 앱에 보냄(앱의 두 겹 고리가 기대는 구분, 회사·추가 개인 조회 포함)" "$NODE" server/test/usage-limits.test.mjs
@@ -216,6 +218,7 @@ else
   skip bg-drawer "tmux 가 없음"
   run tasks "단축어로 시킨 일: 요청 판정(판정만)" "$NODE" server/test/tasks.test.mjs
   skip battery-bridge "tmux 가 없음"
+  skip voice-bridge "tmux 가 없음"
   skip new-tab "tmux 가 없음"
   run folder-trust "'이 폴더를 믿나요' 창 판정(판정만)" "$NODE" server/test/folder-trust.test.mjs
   skip usage-limits "tmux 가 없음"

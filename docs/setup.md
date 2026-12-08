@@ -12,6 +12,7 @@
 - [Mac app](#mac-app)
 - [Usage](#usage)
 - [Shortcuts](#shortcuts)
+- [Voice input](#voice-input)
 - [Optional features](#optional-features)
 - [Updating](#updating)
 - [Troubleshooting](#troubleshooting)
@@ -314,6 +315,20 @@ Things to know:
 - The agent starts with the same settings it normally has in that folder. If it asks for an approval, the card and the notification reach the phone as usual.
 - The first time Claude Code starts in a folder it asks whether you trust the folder ("Yes, I trust this folder"). Antenna answers yes for you, since you picked that folder. A new tab opened from the app works the same way.
 - If the Antenna on the Mac is an older version that does not know this action, the shortcut says so. [Update](#updating) the Mac.
+
+## Voice input
+
+Tap the microphone in the input bar and speak: the recording goes to the Mac, and the text the Mac transcribes lands in the input bar. It works in both the phone app and the Mac app. Instead of iPhone dictation, Whisper (large-v3-turbo) on the Mac does the transcribing, so English terms inside Korean speech (commit, TestFlight, GitHub PR and the like) come out right.
+
+- Tapping the microphone starts recording, with a red dot and the elapsed time. ■ only fills the input bar with the transcript (edit it, then send), ↑ sends it as soon as it is transcribed, and ✕ discards the recording (nothing goes to the Mac). Recording stops and is transcribed automatically after 10 minutes.
+- The Mac needs Apple silicon and [uv](https://docs.astral.sh/uv/) (`brew install uv`). The first transcription is slow because uv downloads the transcription package (mlx-whisper) and the model (about 1.5 GB, in `~/.cache/huggingface`). To download them ahead of time, run `uv run --script server/stt/whisper.py < /dev/null` once in the repository folder.
+- The Mac warms up the transcriber the moment you tap the microphone (a few seconds). After that a sentence takes about a second. If it goes unused for an hour, it is shut down to free the memory.
+- Recordings are deleted on the Mac right after transcription, and transcripts are never written to the bridge log. Recordings and text travel only between the phone and the Mac, never to an outside service.
+- If there is no speech, only noise, the app says no speech was heard. This comes from filtering out text Whisper makes up on quiet recordings (such as "Thank you.").
+- The language is the first preferred language of the phone (or Mac).
+- Names and terms you use often can go in `~/.config/pi-remote/voice-words.txt` on the Mac, one per line, as hints for the transcriber (lines starting with `#` are ignored).
+- The first tap asks for microphone access. If you declined, turn it on in Settings › Antenna on iPhone, or System Settings › Privacy & Security › Microphone on the Mac.
+- To use another Whisper model, add `PI_REMOTE_STT_MODEL=mlx-community/whisper-…` to `~/.config/pi-remote/env` and restart the bridge.
 
 ## Optional features
 
