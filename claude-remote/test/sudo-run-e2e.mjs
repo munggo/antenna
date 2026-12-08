@@ -4,7 +4,7 @@
 // 준비: 시험 tmux 세션(창 0 은 셸). 시험 브리지가 그 세션을 보고 있으면 알림 기록도 확인한다(PI_REMOTE_BRIDGE_LOG).
 // 쓰기: node sudo-run-e2e.mjs [세션=pitest]
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,6 +26,14 @@ const sudoWin = () => tm("list-windows", "-t", SESSION, "-F", "#{window_index} #
 const leftovers = () => readdirSync(TMP).filter((f) => f.startsWith("claude-sudo-"));
 const notifyCount = () => (existsSync(LOG) ? (readFileSync(LOG, "utf8").match(/알림\(시험·안 보냄\) prompt/g) ?? []).length : -1);
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64");
+// 탭이 실행 전에 비밀번호를 확인하는 sudo(12-08)는 가짜로(test/fake-sudo.sh): 진짜 sudo 를 부르지 않고 틀린 비밀번호 기록도 남기지 않는다.
+// mode 가 cached 면 '이미 기억됨'(비밀번호 단계를 건너뜀), need 면 'right-pw' 만 맞음
+const FAKE = join(TMP, "fake-sudo.sh");
+copyFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../test/fake-sudo.sh"), FAKE);
+chmodSync(FAKE, 0o755);
+writeFileSync(join(TMP, "mode"), "cached");
+process.env.PI_REMOTE_SUDO_BIN = FAKE;
+const fakeLog = () => (existsSync(join(TMP, "log")) ? readFileSync(join(TMP, "log"), "utf8") : "");
 
 /** 실행기를 띄우고, 탭이 열리면 act(창 번호)를 한 뒤 끝날 때까지 기다림 */
 async function run(job, act, env = {}, arg) {
@@ -114,6 +122,57 @@ r = await run({ cmd: "sleep 3; echo 단계끝" }, async (w) => {
   ok(stage() === "running", `단계: 실행하면 running → ${stage()}`);
 });
 ok(r.code === 0 && r.out.includes("단계끝"), "단계를 적어도 실행 결과는 그대로");
+
+// 3-3-3. 실행 전 비밀번호(12-08): 비밀번호가 필요하면 단계 password 에서 한 번 받아 sudo 에 넘기고, 틀리면 badpass 로 다시 묻는다.
+//        폰은 password 를 보면 Face ID 로 저장해 둔 비밀번호를 넣는다. 화면·출력·임시 폴더 어디에도 비밀번호가 남지 않아야 함
+writeFileSync(join(TMP, "mode"), "need");
+const stageOf = (w) => { try { return tm("show-options", "-w", "-v", "-t", `${SESSION}:${w}`, "@sudo_stage"); } catch { return "(없음)"; } };
+const waitStage = (w, want) => waitFor(() => stageOf(w) === want, 4000);
+r = await run({ cmd: "echo 비번맞음끝" }, async (w) => {
+  key("Enter")(w);
+  ok(await waitStage(w, "password"), `비밀번호: 필요하면 실행 전에 단계 password → ${stageOf(w)}`);
+  key("-l", "right-pw")(w); key("Enter")(w);
+  await sleep(800);
+  const s = tm("capture-pane", "-p", "-t", `${SESSION}:${w}`);
+  ok(!s.includes("right-pw") && s.includes("확인했어요"), "비밀번호: 맞으면 확인했다고 알리고 화면에 비밀번호가 보이지 않음");
+});
+ok(r.code === 0 && r.out.includes("비번맞음끝") && !r.out.includes("right-pw") && fakeLog().includes("맞음"), "비밀번호: 맞으면 명령이 실행되고 출력에 비밀번호가 없음");
+ok(r.left.length === 0, "비밀번호: 끝나면 임시 폴더(도우미·관)가 남지 않음");
+
+writeFileSync(join(TMP, "log"), "");
+r = await run({ cmd: "echo 다시맞음끝" }, async (w) => {
+  key("Enter")(w);
+  await waitStage(w, "password");
+  key("-l", "wrong-pw")(w); key("Enter")(w);
+  ok(await waitStage(w, "badpass1"), `비밀번호: 틀리면 단계 badpass1(틀린 횟수)로 다시 물음 → ${stageOf(w)}`);
+  const s = tm("capture-pane", "-p", "-t", `${SESSION}:${w}`);
+  ok(s.includes("맞지 않아요") && !s.includes("wrong-pw"), "비밀번호: 틀렸다고 알리고 화면에 비밀번호가 보이지 않음");
+  key("-l", "right-pw")(w); key("Enter")(w);
+});
+ok(r.code === 0 && r.out.includes("다시맞음끝"), "비밀번호: 다시 넣어 맞으면 실행");
+ok(/틀림 다시부름=1/.test(fakeLog()), `비밀번호: 틀렸을 때 sudo 가 도우미를 다시 불러도 멈추지 않고 실패로 끝남 → ${JSON.stringify(fakeLog().trim())}`);
+
+r = await run({ cmd: "echo 세번틀림끝" }, async (w) => {
+  key("Enter")(w);
+  await waitStage(w, "password");
+  for (const n of [1, 2]) { key("-l", `nope${n}`)(w); key("Enter")(w); await waitStage(w, `badpass${n}`); }
+  ok(stageOf(w) === "badpass2", `비밀번호: 두 번 틀리면 badpass2(앞과 다른 단계) → ${stageOf(w)}`);
+  key("-l", "nope3")(w); key("Enter")(w);
+  ok(await waitStage(w, "badpass3"), `비밀번호: 세 번 틀리면 badpass3 을 잠깐 보여 줌 → ${stageOf(w)}`);
+});
+ok(r.code === 0 && r.out.includes("세번틀림끝"), "비밀번호: 세 번 틀리면 묻기를 그치고 실행(sudo 가 직접 물음)");
+
+r = await run({ cmd: "echo 건너뜀끝" }, async (w) => {
+  key("Enter")(w);
+  await waitStage(w, "password");
+  key("Enter")(w);
+  ok(await waitFor(() => ["running", "done"].includes(stageOf(w)) || !sudoWin(), 4000), "비밀번호: 그냥 Enter 면 건너뛰고 실행(sudo 가 직접 물음)");
+});
+ok(r.code === 0 && r.out.includes("건너뜀끝"), "비밀번호: 건너뛰어도 명령은 실행");
+
+r = await run({ cmd: "echo 취소안됨" }, async (w) => { key("Enter")(w); await waitStage(w, "password"); key("C-c")(w); });
+ok(r.code === 1 && /cancelled this sudo command/i.test(r.err) && !r.out.includes("취소안됨"), "비밀번호: 묻는 중에 Ctrl+C 면 취소");
+writeFileSync(join(TMP, "mode"), "cached");
 
 // 3-4. 실행 중 Ctrl+C: 멈추고 취소로 알림, 탭이 닫힘
 r = await run({ cmd: "sleep 25; echo 끝까지감" }, async (w) => { key("Enter")(w); await sleep(1500); key("C-c")(w); });

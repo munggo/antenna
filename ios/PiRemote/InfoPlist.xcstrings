@@ -18,6 +18,23 @@
         }
       }
     },
+    "NSFaceIDUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Face ID unlocks the Mac login password saved on this phone when an admin command needs it."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 폰에 저장한 맥 로그인 비밀번호를 관리자 권한 명령에 넣을 때 Face ID로 확인합니다."
+          }
+        }
+      }
+    },
     "NSLocalNetworkUsageDescription" : {
       "extractionState" : "manual",
       "localizations" : {

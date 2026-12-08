@@ -70,6 +70,8 @@ targets:
         NSCameraUsageDescription: "맥 화면의 연결 QR 코드를 찍으려고 카메라를 씁니다."
         # 음성 입력: 녹음을 맥으로 보내 맥의 Whisper 로 받아쓴다(server/voice.mjs)
         NSMicrophoneUsageDescription: "음성 입력에 마이크를 씁니다. 녹음은 연결된 맥이 받아쓰고 바로 지웁니다."
+        # 맥 관리자 권한(🔐sudo 탭): 이 폰에 Face ID 로 잠가 둔 맥 비밀번호를 꺼낼 때(MacPassword.swift)
+        NSFaceIDUsageDescription: "이 폰에 저장한 맥 로그인 비밀번호를 관리자 권한 명령에 넣을 때 Face ID로 확인합니다."
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         NSBonjourServices:
@@ -177,6 +179,7 @@ targets:
       - PiRemote/TerminalSession.swift
       - PiRemote/ConnectionSettings.swift
       - PiRemote/KeychainHelper.swift
+      - PiRemote/MacPassword.swift
       - PiRemote/Pairing.swift
       - PiRemote/ChatModels.swift
       - PiRemote/ChatDelta.swift

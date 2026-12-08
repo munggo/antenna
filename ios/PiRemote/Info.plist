@@ -53,6 +53,8 @@
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>맥 화면의 연결 QR 코드를 찍으려고 카메라를 씁니다.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>이 폰에 저장한 맥 로그인 비밀번호를 관리자 권한 명령에 넣을 때 Face ID로 확인합니다.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>같은 Wi-Fi의 맥 브리지를 자동으로 찾아 연결하기 위해 로컬 네트워크를 사용합니다.</string>
 	<key>NSMicrophoneUsageDescription</key>

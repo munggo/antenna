@@ -29,6 +29,52 @@ unset ans
 # 미리 눌러 둔 글자가 뒤따르는 비밀번호 칸으로 흘러 들어가지 않게 비운다
 /usr/bin/perl -MPOSIX -e 'tcflush(0, TCIFLUSH)' 2>/dev/null
 
+# 실행 전에 비밀번호를 한 번 받는다(12-08): 단계 password 를 보면 폰이 Face ID 로 저장해 둔 맥 비밀번호를 넣는다.
+# 비밀번호 도우미 방식(sudo -A)으로 넘겨 맥 화면에 Touch ID 창을 띄우지 않는다(Touch ID 모듈이 이 방식이면 창을 띄우지 않음).
+# 맞으면 sudo 가 이 터미널에 몇 분 기억해 두어 아래 명령의 sudo 는 다시 묻지 않는다. 틀리면 단계 badpass<틀린 횟수>로 다시 묻고(세 번까지,
+# 횟수를 붙여 폰이 틀릴 때마다 바뀐 것을 알게: 직접 넣은 비밀번호가 맞았을 때만 저장을 물음),
+# 이미 기억돼 있거나 비밀번호가 필요 없으면 건너뛴다. 그냥 Enter 면 전처럼 실행 중에 sudo 가 직접 묻는다(Touch ID 포함)
+SUDO=${PI_REMOTE_SUDO_BIN:-/usr/bin/sudo}
+# 비밀번호를 도우미에게 한 번만 넘긴다: 이름 붙은 관(FIFO)으로 넘겨 파일에 남지 않게(bash 내장 printf 라 프로세스 목록에도 안 보임).
+# 틀리면 sudo 가 도우미를 다시 부르는데, 두 번째부터는 빈손으로 끝내 sudo 가 멈추지 않고 실패하게 한다
+sudo_with() {
+  rm -f "$D/pw" "$D/pw-used" "$D/askpass"
+  mkfifo -m 600 "$D/pw" || return 1
+  printf '#!/bin/sh\n[ -e %s ] && exit 1\n: > %s\nexec cat %s\n' "'$D/pw-used'" "'$D/pw-used'" "'$D/pw'" > "$D/askpass"
+  chmod 700 "$D/askpass"
+  printf '%s\n' "$1" > "$D/pw" &
+  local w=$! rc
+  SUDO_ASKPASS="$D/askpass" "$SUDO" -A -p '' -v < /dev/null > /dev/null 2>&1
+  rc=$?
+  kill "$w" 2>/dev/null; wait "$w" 2>/dev/null
+  rm -f "$D/pw" "$D/pw-used" "$D/askpass"
+  return $rc
+}
+if ! "$SUDO" -n -v < /dev/null > /dev/null 2>&1; then
+  st=password; tries=0
+  while [ $tries -lt 3 ]; do
+    stage $st
+    if [ $st = password ]; then
+      printf '\n  맥 로그인 비밀번호를 넣어 주세요(폰은 저장해 두면 Face ID 로 넣어요).\n'
+    else
+      printf '\n  \033[1;31m비밀번호가 맞지 않아요.\033[0m 다시 넣어 주세요.\n'
+    fi
+    printf '  그냥 Enter 면 실행할 때 sudo 가 직접 물어요(Touch ID 도 돼요).\n  비밀번호: '
+    IFS= read -rs pw
+    printf '\n'
+    [ -z "$pw" ] && break
+    if sudo_with "$pw"; then printf '  비밀번호를 확인했어요.\n'; break; fi
+    tries=$((tries + 1)); st=badpass$tries
+    if [ $tries -ge 3 ]; then
+      # 세 번째도 틀림: 잠깐 그 단계를 보여 주고(폰이 1초마다 봄) 실행으로 넘어가 sudo 가 직접 묻게 한다
+      stage $st
+      printf '  \033[1;31m세 번 틀렸어요.\033[0m 실행할 때 sudo 가 직접 물어요.\n'
+      sleep 1.5
+    fi
+  done
+  unset pw
+fi
+
 stage running
 printf '\n  실행 중이에요(멈추려면 Ctrl+C).\n\n'
 # 실행하는 동안에도 누른 글자를 화면에 찍지 않는다: 비밀번호를 묻기 전이나 물은 뒤에 쳐도 드러나지 않게(sudo 는 원래 가려서 받음)

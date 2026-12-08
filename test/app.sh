@@ -86,7 +86,8 @@ cleanup() {
   xcrun simctl uninstall "$SIM" "$ID" >/dev/null 2>&1   # 시험이 깐 앱은 남기지 않는다
   [ "$WAS_BOOTED" = 0 ] && xcrun simctl shutdown "$SIM" 2>/dev/null
   rm -rf "$D" "$W/secret-win" "$W/secret-win2" "$W/secret-cancel-flag" "$W/secret-got" "$W/password-win" "$W/password-got" "$W/pair-hosts-ok" "$W/pair-code-link" "$W/bg-wins" "$W/battery" "$W/shortcut-ok" "$W/assistant-win" "$W/assistant-said" "$W/video-ok" \
-    "$W/fold-win" "$W/fold-arrive" "$W/fold-link" "$W/fold-grow" "$W/fold-busy" "$W/acct-win" "$W/acct-cmds" "$W/pb-ask" "$W/pb-out" "$W/pb-out.tmp" "$W/usage.json" "$W/accounts.json"
+    "$W/fold-win" "$W/fold-arrive" "$W/fold-link" "$W/fold-grow" "$W/fold-busy" "$W/acct-win" "$W/acct-cmds" "$W/pb-ask" "$W/pb-out" "$W/pb-out.tmp" "$W/usage.json" "$W/accounts.json" \
+    "$W/secret-win3" "$W/secret-win4" "$W/secret-ran3" "$W/secret-ran4" "$W"/fakesudo1 "$W"/fakesudo2 "$W"/fakesudo3 "$W"/fakesudo4
   rm -f "$HOME/.cache/pi-remote/notify-$S.sock"
 }
 trap cleanup EXIT
@@ -126,17 +127,29 @@ i=0
 while [ $i -lt 40 ] && ! nc -z 127.0.0.1 "$PORT" >/dev/null 2>&1; do sleep 0.5; i=$((i + 1)); done
 nc -z 127.0.0.1 "$PORT" >/dev/null 2>&1 || { echo "시험 브리지가 뜨지 않았어요:"; tail -5 "$D/bridge.log"; exit 1; }
 
-# 관리자 권한 창 두 개(QQ: 하나는 실행 흐름, 하나는 취소). 진짜 sudo·진짜 비밀번호는 쓰지 않는다:
-# 창의 명령은 'Password:' 를 찍고 터미널에서 가려 받은 글을 파일에 적는다
-for n in 1 2; do
+# 관리자 권한 창 넷(QQ: 1번은 실행 흐름, 2번은 취소, 3·4번은 실행 전 맥 비밀번호를 Face ID 로). 진짜 sudo·진짜 비밀번호는 쓰지 않는다:
+# 1·2번 창의 명령은 'Password:' 를 찍고 터미널에서 가려 받은 글을 파일에 적는다. 창이 실행 전에 비밀번호를 확인할 때는 가짜 sudo
+# (test/fake-sudo.sh, 받은 것은 $W/fakesudo<n>/log)를 쓴다: 1·2번은 '이미 기억됨'(전처럼 바로 실행), 3·4번은 비밀번호가 필요함(맞는 것 right-pw)
+for n in 1 2 3 4; do
   J="$D/sudo$n"
-  mkdir -p "$J"
-  printf '%s\n' "printf 'Password:'; IFS= read -rs p < /dev/tty; echo; printf '%s' \"\$p\" > $W/secret-got; echo \"받은 글자 수 \${#p}\"; sleep 2" > "$J/cmd"
+  mkdir -p "$J" "$W/fakesudo$n"
+  cp "$REPO/test/fake-sudo.sh" "$W/fakesudo$n/sudo"
+  if [ $n -le 2 ]; then echo cached > "$W/fakesudo$n/mode"; else echo need > "$W/fakesudo$n/mode"; fi
+  if [ $n -le 2 ]; then
+    printf '%s\n' "printf 'Password:'; IFS= read -rs p < /dev/tty; echo; printf '%s' \"\$p\" > $W/secret-got; echo \"받은 글자 수 \${#p}\"; sleep 2" > "$J/cmd"
+    echo "시험 $n: 가려진 입력란으로 넣은 글이 이 창에 그대로 오는지 확인해요" > "$J/explain"
+  else
+    printf '%s\n' "echo 실행됨 > $W/secret-ran$n" > "$J/cmd"
+    echo "시험 $n: 실행 전에 맥 비밀번호를 물으면 폰이 넣는지 확인해요" > "$J/explain"
+  fi
   echo /tmp > "$J/cwd"
-  echo "시험 $n: 가려진 입력란으로 넣은 글이 이 창에 그대로 오는지 확인해요" > "$J/explain"
-  N=$(tmux new-window -d -P -F '#{window_index}' -t "$S:" -n '🔐sudo' "bash $REPO/pi-extension/sudo-tab.sh $J")
+  N=$(tmux new-window -d -P -F '#{window_index}' -t "$S:" -n '🔐sudo' -e "PI_REMOTE_SUDO_BIN=$W/fakesudo$n/sudo" "bash $REPO/pi-extension/sudo-tab.sh $J")
   tmux set-option -w -t "$S:$N" cursor-style block
-  if [ $n = 1 ]; then echo "$N" > "$W/secret-win"; else echo "$N" > "$W/secret-win2"; echo "$J/cancelled" > "$W/secret-cancel-flag"; fi
+  case $n in
+    1) echo "$N" > "$W/secret-win" ;;
+    2) echo "$N" > "$W/secret-win2"; echo "$J/cancelled" > "$W/secret-cancel-flag" ;;
+    *) echo "$N" > "$W/secret-win$n" ;;
+  esac
 done
 # QQ: 로그인 비밀번호 받기 창(🔐암호). 진짜 탭(password-tab.sh)은 맥 클립보드에 넣으므로, 받은 글을 파일에 적는 창으로 흉내 낸다
 #     (단계는 그 탭처럼 running. 맥 쪽 동작은 claude-remote/test/password-run-e2e.mjs 가 따로 시험)
@@ -246,7 +259,7 @@ xcrun simctl keychain "$SIM" reset
 echo $! > "$D/pb.pid"
 
 ONLY=""
-for t in testLL_TokenScreenQR testPP_PairLinkHosts testQQ_SecretInput testQQ_PasswordTab testRR_PairCode testSS_BackgroundDrawer testTT_PhotoPicker testUU_MacBattery testVV_UpdatesAndTildes testWW_ShortcutTask testXX_ClaudeContext testYY_FoldLongMessages testZZ_NewTabTool testAAA_UsageRings testAAB_WorkingDotsStay testAAC_AccountChip testAAD_MacImagePath testAAE_TabCache testAAF_SelectAcrossParagraphs testAAG_TextSize testAAH_MacScreen testAAI_VoiceInput testAAJ_AssistantTab testAAK_VideoAttach testB_RemoveAttachment; do
+for t in testLL_TokenScreenQR testPP_PairLinkHosts testQQ_SecretInput testQQ_SecretFaceID testQQ_PasswordTab testRR_PairCode testSS_BackgroundDrawer testTT_PhotoPicker testUU_MacBattery testVV_UpdatesAndTildes testWW_ShortcutTask testXX_ClaudeContext testYY_FoldLongMessages testZZ_NewTabTool testAAA_UsageRings testAAB_WorkingDotsStay testAAC_AccountChip testAAD_MacImagePath testAAE_TabCache testAAF_SelectAcrossParagraphs testAAG_TextSize testAAH_MacScreen testAAI_VoiceInput testAAJ_AssistantTab testAAK_VideoAttach testB_RemoveAttachment; do
   if [ $# -eq 0 ]; then ONLY="$ONLY -only-testing:PiRemoteUITests/PiRemoteUITests/$t"; continue; fi
   for want in "$@"; do case "$t" in *"$want"*) ONLY="$ONLY -only-testing:PiRemoteUITests/PiRemoteUITests/$t" ;; esac; done
 done

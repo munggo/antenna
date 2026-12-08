@@ -58,7 +58,9 @@ try {
   const [paneId, sessionId, name] = tmux("display", "-p", "-t", pane, "#{pane_id}:::#{session_id}:::#{session_name}").split(":::");
   if (paneId !== pane || !sessionId) throw new Error("the tmux pane of this session was not found");
   session = name;
-  [winId, winIndex] = tmux("new-window", "-P", "-F", "#{window_id} #{window_index}", "-t", `${sessionId}:`, "-n", "🔐sudo", "-c", process.cwd(),
+  // 시험: 탭의 비밀번호 확인에 진짜 sudo 대신 가짜를 쓰게(PI_REMOTE_SUDO_BIN). 새 창은 tmux 서버의 환경을 받으므로 따로 넘긴다
+  const testEnv = process.env.PI_REMOTE_SUDO_BIN ? ["-e", `PI_REMOTE_SUDO_BIN=${process.env.PI_REMOTE_SUDO_BIN}`] : [];
+  [winId, winIndex] = tmux("new-window", "-P", "-F", "#{window_id} #{window_index}", "-t", `${sessionId}:`, "-n", "🔐sudo", "-c", process.cwd(), ...testEnv,
     `bash ${JSON.stringify(SUDO_TAB)} ${JSON.stringify(dir)}`).split(" ");
 } catch (e) {
   cleanup();

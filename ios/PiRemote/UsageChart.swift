@@ -201,100 +201,49 @@ struct DailyUsageChart: View {
     }
 }
 
-/// 서랍 아래 작은 카드: 계정별 이번 주 사용률 막대 · 초기화 시각(회사는 'N시간 전 기준'). 누르면 사용량 화면.
-/// 모델별 주간 한도(예: Fable)가 있는 계정은 막대 아래에 'Fable 74%' 가 붙는다
-struct UsageMiniCard: View {
-    let usage: UsageInfo?
-    let onOpen: () -> Void
-    /// 계정 이름 칸 폭: 가장 긴 이름에 맞춰 막대가 줄마다 같은 곳에서 시작(영어 'Personal' 이 잘리던 것, 12-08)
-    @State private var labelW: CGFloat = 52
+/// 이번 주 사용량 한 줄: '개인 43% · 추가 12% · 회사 6%'. 맥 사이드바 아래 줄과 폰 서랍 '사용량' 줄이 함께 쓴다(12-08 사용자: 카드가 너무 큼).
+/// 값 없는 계정은 빼고, 90% 넘으면 빨강. 모델별 주간 한도(예: Fable)는 90%를 넘을 때만 붙이고, 자세한 것(모델별·초기화 때)은 detail 로
+enum UsageSummary {
+    struct Item { let label: String; let week: Double?; let model: Double?; let modelName: String?; let note: String? }
 
-    private struct Cell: Identifiable {
-        let label: String; let color: Color; let percent: Double?; let note: String?
-        let model: UsageInfo.Limit?
-        var id: String { label }
-    }
-    private var cells: [Cell] {
-        if let a = usage?.accounts, !a.isEmpty {
-            return a.map { Cell(label: $0.label, color: $0.color, percent: $0.weekLimit?.percent,
-                                note: $0.staleText ?? UsageFormat.reset($0.weekLimit?.resetsAt), model: $0.modelWeekLimit) }
-        }
-        return [Cell(label: String(localized: "이번 주"), color: Theme.accent, percent: usage?.weekLimit?.percent,
-                     note: UsageFormat.reset(usage?.weekLimit?.resetsAt), model: usage?.modelWeekLimit)]
-    }
-
-    var body: some View {
-        let cells = cells
-        // 계정마다 한 줄: 이름 · 막대 · %, 그 아래 모델별 한도와 초기화 때(12-08 디자인 C안, 고리 대신 막대)
-        Button(action: onOpen) {
-            VStack(alignment: .leading, spacing: 9) {
-                Text("이번 주 사용량").font(.system(size: Typo.caption, weight: .semibold)).foregroundColor(Theme.text)
-                ForEach(cells) { c in
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 10) {
-                            Text(c.label)
-                                .font(.system(size: Typo.caption))
-                                .foregroundColor(Theme.text)
-                                .lineLimit(1)
-                                .fixedSize()
-                                .background(GeometryReader { g in
-                                    Color.clear.preference(key: MiniLabelWidthKey.self, value: g.size.width)
-                                })
-                                .frame(width: labelW, alignment: .leading)
-                            MiniBar(percent: c.percent, color: c.color)
-                            Text(c.percent.map { "\(Int($0.rounded()))%" } ?? "–")
-                                .font(.system(size: Typo.caption, weight: .semibold).monospacedDigit())
-                                .foregroundColor((c.percent ?? 0) >= 90 ? Theme.red : Theme.text)
-                                .frame(minWidth: 34, alignment: .trailing)
-                        }
-                        if c.model != nil || c.note != nil {
-                            let m = c.model
-                            (Text(m.map { "\($0.weekModel ?? "") \(Int($0.percent.rounded()))%" } ?? "")
-                                .foregroundColor((m?.percent ?? 0) >= 90 ? Theme.red : UsageInfo.modelColor)
-                             + Text(m != nil && c.note != nil ? " · " : "").foregroundColor(Theme.muted)
-                             + Text(c.note ?? "").foregroundColor(Theme.muted))
-                                .font(.system(size: Typo.caption - 1))
-                                .lineLimit(1)
-                                .padding(.leading, labelW + 10)
-                        }
-                    }
-                }
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.surface))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.border))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onPreferenceChange(MiniLabelWidthKey.self) { w in
-            let v = min(max(w, 28), 140)
-            if abs(v - labelW) >= 1 { labelW = v }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("usageMiniCard")
-    }
-}
-
-/// 서랍 사용량 카드의 가는 막대. 90% 넘으면 빨강
-private struct MiniBar: View {
-    let percent: Double?
-    let color: Color
-    var body: some View {
-        GeometryReader { g in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Theme.surfaceHigh)
-                Capsule()
-                    .fill((percent ?? 0) >= 90 ? Theme.red : color)
-                    .frame(width: g.size.width * CGFloat(min(max(percent ?? 0, 0), 100)) / 100)
+    static func items(_ usage: UsageInfo?) -> [Item] {
+        guard let u = usage else { return [] }
+        if let a = u.accounts, !a.isEmpty {
+            // 이름은 짧게(좁은 자리에 세 계정이 들어가게: '추가 개인' → '추가')
+            return a.filter { $0.weekLimit?.percent != nil }.map {
+                Item(label: $0.key == "personal2" ? String(localized: "추가") : $0.label, week: $0.weekLimit?.percent,
+                     model: $0.modelWeekLimit?.percent, modelName: $0.modelWeekLimit?.weekModel,
+                     note: $0.staleText ?? UsageFormat.reset($0.weekLimit?.resetsAt))
             }
         }
-        .frame(height: 6)
+        guard let w = u.weekLimit else { return [] }
+        return [Item(label: String(localized: "이번 주"), week: w.percent, model: u.modelWeekLimit?.percent,
+                     modelName: u.modelWeekLimit?.weekModel, note: UsageFormat.reset(w.resetsAt))]
     }
-}
 
-/// 서랍 사용량 카드의 가장 긴 계정 이름 폭
-private struct MiniLabelWidthKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+    private static func pct(_ v: Double?) -> String { v.map { "\(Int($0.rounded()))%" } ?? "–" }
+
+    /// 보이는 한 줄(글꼴은 쓰는 쪽에서)
+    static func line(_ items: [Item]) -> Text {
+        items.enumerated().reduce(Text(verbatim: "")) { line, e in
+            let (i, it) = e
+            var t = line + Text(verbatim: i > 0 ? " · " : "").foregroundColor(Theme.muted)
+                + Text(verbatim: "\(it.label) ").foregroundColor(Theme.muted)
+                + Text(verbatim: pct(it.week)).foregroundColor((it.week ?? 0) >= 90 ? Theme.red : Theme.text)
+            if let m = it.model, m >= 90 {
+                t = t + Text(verbatim: " (\(it.modelName ?? "") \(pct(m)))").foregroundColor(Theme.red)
+            }
+            return t
+        }
+    }
+
+    /// 자세히(맥은 마우스를 올렸을 때, 폰은 읽어 주기): 계정마다 '개인 43% · Fable 74% · 5일 뒤 초기화'
+    static func detail(_ items: [Item], separator: String = "\n") -> String {
+        items.map { it in
+            var s = "\(it.label) \(pct(it.week))"
+            if let m = it.model { s += " · \(it.modelName ?? "") \(pct(m))" }
+            if let n = it.note { s += " · \(n)" }
+            return s
+        }.joined(separator: separator)
+    }
 }

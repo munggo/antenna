@@ -3,15 +3,19 @@ import SwiftUI
 
 /// 음성 입력의 녹음기(폰·맥 공용). 마이크를 AAC(16kHz 모노 24kbps, 1분에 약 180KB)로 녹음해 맥으로 보내고,
 /// 맥의 Whisper 가 받아쓴다(server/voice.mjs). 아이폰 받아쓰기는 쓰지 않는다(사용자 12-08: 한국어 속 영어 용어를 잘 못 받아씀).
-/// 상태: 쉼 → 녹음 중(눌러 시작, 다시 눌러 끝) → 받아쓰는 중 → 쉼.
+/// 상태: 쉼 → 녹음 중(눌러 시작, 다시 눌러 끝, 그사이 일시 정지·이어서 녹음) → 받아쓰는 중 → 쉼.
 @MainActor
 final class VoiceRecorder: NSObject, ObservableObject {
     /// 녹음 중인지만. 받아쓰기는 녹음이 끝나면 세션의 일(VoiceJob)로 넘어가 입력창을 막지 않는다
     enum Phase: Equatable { case idle, recording }
 
     @Published private(set) var phase: Phase = .idle
-    /// 녹음을 시작한 때(지난 시간 표시)
+    /// 지금 이어 녹음하는 토막을 시작한 때(지난 시간 표시). 일시 정지 중이면 nil
     @Published private(set) var started: Date?
+    /// 일시 정지 중인지(12-08 사용자: 말하다 생각할 틈). 녹음 중(phase .recording) 안에서만 참
+    @Published private(set) var paused = false
+    /// 앞 토막들에 녹음한 시간(일시 정지 전까지). 지난 시간 = 이것 + 지금 토막
+    @Published private(set) var recordedBefore: TimeInterval = 0
     /// 최근 소리 크기(0~1). 녹음 중 0.1초마다 바뀌어서 입력창 전체가 다시 그려지지 않게 따로 둔다(그 표시만 지켜봄)
     let meter = VoiceMeter()
     /// 10분이면 저절로 끝내고 받아쓴다(맥은 8MB 까지 받음, 10분은 약 1.8MB)
@@ -39,6 +43,7 @@ final class VoiceRecorder: NSObject, ObservableObject {
             let t0 = Date()
             meterTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
                 Task { @MainActor in
+                    guard self?.paused == false else { return }
                     let t = Date().timeIntervalSince(t0)
                     self?.meter.push(CGFloat(0.15 + 0.8 * abs(sin(t * 3.1)) * abs(sin(t * 1.3 + 0.5))))
                 }
@@ -81,8 +86,9 @@ final class VoiceRecorder: NSObject, ObservableObject {
     }
 
     private func tick() {
-        guard phase == .recording, let r = recorder else { return }
-        if !r.isRecording {
+        guard phase == .recording, !paused, let r = recorder else { return }
+        // 이어서 녹음하면 처음의 10분 한도(record(forDuration:))가 이어지지 않을 수 있어 직접 잰다
+        if !r.isRecording || recordedBefore + Date().timeIntervalSince(started ?? Date()) >= Self.maxSeconds {
             onAutoStop?()   // 10분이 찼거나 끊김: 녹음된 데까지 받아씀
             return
         }
@@ -91,12 +97,42 @@ final class VoiceRecorder: NSObject, ObservableObject {
         meter.push(CGFloat((db + 50) / 45))
     }
 
-    /// 녹음 끝 → 녹음 데이터. 녹음 중이 아니면 nil
+    /// 일시 정지: 녹음 파일은 그대로 두고 마이크 입력만 멈춘다(지난 시간도 멈춤). 이어서 녹음하면 같은 파일 뒤에 붙는다
+    func pause() {
+        guard phase == .recording, !paused else { return }
+        #if DEBUG
+        if !Self.fakeMic { recorder?.pause() }
+        #else
+        recorder?.pause()
+        #endif
+        recordedBefore += Date().timeIntervalSince(started ?? Date())
+        started = nil
+        paused = true
+        meter.push(0)
+    }
+
+    /// 이어서 녹음. 다시 시작하지 못하면 false(그때까지 녹음한 것은 그대로라 끝내고 받아쓸 수 있음)
+    @discardableResult
+    func resume() -> Bool {
+        guard phase == .recording, paused else { return false }
+        #if DEBUG
+        if !Self.fakeMic, recorder?.record() != true { return false }
+        #else
+        if recorder?.record() != true { return false }
+        #endif
+        started = Date()
+        paused = false
+        return true
+    }
+
+    /// 녹음 끝 → 녹음 데이터. 녹음 중이 아니면 nil(일시 정지 중이어도 그때까지 녹음한 것)
     func finish() -> Data? {
         #if DEBUG
         if Self.fakeMic, phase == .recording {
             stopMeter()
             started = nil
+            paused = false
+            recordedBefore = 0
             phase = .idle
             return Data("fake-audio".utf8)
         }
@@ -110,6 +146,8 @@ final class VoiceRecorder: NSObject, ObservableObject {
         recorder = nil
         fileURL = nil
         started = nil
+        paused = false
+        recordedBefore = 0
         phase = .idle
         return data?.isEmpty == false ? data : nil
     }
@@ -124,6 +162,8 @@ final class VoiceRecorder: NSObject, ObservableObject {
         recorder = nil
         fileURL = nil
         started = nil
+        paused = false
+        recordedBefore = 0
         phase = .idle
     }
 
@@ -209,27 +249,38 @@ enum VoiceError: LocalizedError {
 /// 녹음 중 표시: 빨간 점, 지난 시간(0:12), 최근 소리 크기 막대(말하면 오르내림: 마이크에 소리가 들어가는지 보임)
 struct RecordingClock: View {
     @ObservedObject var meter: VoiceMeter
+    /// 지금 토막을 시작한 때(일시 정지 중이면 nil) · 앞 토막들에 녹음한 시간 · 일시 정지 중인지
     let started: Date?
+    var before: TimeInterval = 0
+    var paused = false
+
+    private func clock(_ s: Int) -> String { String(format: "%d:%02d", s / 60, s % 60) }
 
     var body: some View {
         HStack(spacing: 8) {
-            Circle()
-                .fill(Theme.red)
-                .frame(width: 10, height: 10)
-                .frame(width: 14, height: 18)
+            Group {
+                if paused {
+                    Image(systemName: "pause.fill").font(.system(size: 11, weight: .bold)).foregroundColor(Theme.muted)
+                } else {
+                    Circle().fill(Theme.red).frame(width: 10, height: 10)
+                }
+            }
+            .frame(width: 14, height: 18)
             TimelineView(.periodic(from: started ?? Date(), by: 1)) { ctx in
-                let s = max(0, Int(ctx.date.timeIntervalSince(started ?? ctx.date)))
-                Text(verbatim: String(format: "%d:%02d", s / 60, s % 60))
+                let s = max(0, Int(before + (started.map { ctx.date.timeIntervalSince($0) } ?? 0)))
+                Text(verbatim: clock(s))
                     .font(.system(size: Typo.row, weight: .medium).monospacedDigit())
-                    .foregroundColor(Theme.text)
+                    .foregroundColor(paused ? Theme.muted : Theme.text)
                     .lineLimit(1)
                     .fixedSize()   // 막대가 폭을 먼저 받아도 시간은 줄이거나 꺾지 않음(12-08: 큰 ↑ 로 좁아져 '0:0/1' 로 꺾임)
             }
             VoiceLevelBars(meter: meter)
+                .opacity(paused ? 0.35 : 1)   // 멈춘 동안은 흐리게(막대도 더 흐르지 않음)
                 .layoutPriority(1)   // 오른쪽 빈칸보다 먼저 폭을 받아 160pt 까지 채움
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("녹음 중"))
+        .accessibilityLabel(paused ? Text("일시 정지됨") : Text("녹음 중"))
+        .accessibilityValue(paused ? Text(verbatim: clock(Int(before))) : Text(verbatim: ""))
         .accessibilityIdentifier("voiceRecording")
     }
 }

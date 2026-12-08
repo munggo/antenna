@@ -1841,6 +1841,22 @@
         }
       }
     },
+    "녹음을 이어 가지 못했어요. 녹음한 데까지 보낼 수 있어요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't resume recording. You can still send what was recorded"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "녹음을 이어 가지 못했어요. 녹음한 데까지 보낼 수 있어요"
+          }
+        }
+      }
+    },
     "높음" : {
       "localizations" : {
         "en" : {
@@ -2045,6 +2061,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "다음 탭"
+          }
+        }
+      }
+    },
+    "다음부터 관리자 권한 명령은 Face ID 한 번으로 넣어요. 이 폰에만 두고 아이클라우드로 넘어가지 않아요." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next time, admin commands take just Face ID. It stays on this phone and never goes to iCloud."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다음부터 관리자 권한 명령은 Face ID 한 번으로 넣어요. 이 폰에만 두고 아이클라우드로 넘어가지 않아요."
           }
         }
       }
@@ -2669,6 +2701,38 @@
         }
       }
     },
+    "맥 관리자 권한 명령에 넣을 비밀번호를 꺼내요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlock the password to use for the Mac admin command"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맥 관리자 권한 명령에 넣을 비밀번호를 꺼내요"
+          }
+        }
+      }
+    },
+    "맥 로그인 비밀번호(가려서 보내요)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac login password (sent hidden)"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맥 로그인 비밀번호(가려서 보내요)"
+          }
+        }
+      }
+    },
     "맥 배터리 %lld%%" : {
       "localizations" : {
         "en" : {
@@ -2681,6 +2745,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "맥 배터리 %lld%%"
+          }
+        }
+      }
+    },
+    "맥 비밀번호를 Face ID 로 저장할까요?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save the Mac password with Face ID?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맥 비밀번호를 Face ID 로 저장할까요?"
+          }
+        }
+      }
+    },
+    "맥 비밀번호를 저장했어요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved the Mac password"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맥 비밀번호를 저장했어요"
           }
         }
       }
@@ -3637,6 +3733,22 @@
         }
       }
     },
+    "무엇을 하는지는 위 화면에 적혀 있어요. 실행하면 Face ID 로 저장한 맥 비밀번호를 넣어요." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What it does is shown on the screen above. Run uses Face ID to enter your saved Mac password."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "무엇을 하는지는 위 화면에 적혀 있어요. 실행하면 Face ID 로 저장한 맥 비밀번호를 넣어요."
+          }
+        }
+      }
+    },
     "문서" : {
       "localizations" : {
         "en" : {
@@ -4441,6 +4553,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "비서에서 빼기"
+          }
+        }
+      }
+    },
+    "비워 보내면 실행할 때 맥이 직접 물어요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send empty and the Mac will ask when it runs"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "비워 보내면 실행할 때 맥이 직접 물어요"
           }
         }
       }
@@ -5529,6 +5657,22 @@
         }
       }
     },
+    "안 함" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not now"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "안 함"
+          }
+        }
+      }
+    },
     "알림" : {
       "localizations" : {
         "en" : {
@@ -6421,6 +6565,22 @@
         }
       }
     },
+    "이어서 녹음" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resume recording"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이어서 녹음"
+          }
+        }
+      }
+    },
     "이전" : {
       "localizations" : {
         "en" : {
@@ -6541,6 +6701,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "일 시키기"
+          }
+        }
+      }
+    },
+    "일시 정지" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "일시 정지"
+          }
+        }
+      }
+    },
+    "일시 정지(그때까지 녹음한 것은 그대로)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause (what you've recorded so far is kept)"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "일시 정지(그때까지 녹음한 것은 그대로)"
+          }
+        }
+      }
+    },
+    "일시 정지됨" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paused"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "일시 정지됨"
           }
         }
       }
@@ -6945,6 +7153,22 @@
         }
       }
     },
+    "저장 지우기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete saved"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "저장 지우기"
+          }
+        }
+      }
+    },
     "저장…" : {
       "localizations" : {
         "en" : {
@@ -6973,6 +7197,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "저장하지 못했어요"
+          }
+        }
+      }
+    },
+    "저장하지 못했어요(Face ID 를 켜 두어야 해요)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't save it (Face ID must be turned on)"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "저장하지 못했어요(Face ID 를 켜 두어야 해요)"
+          }
+        }
+      }
+    },
+    "저장한 맥 비밀번호 지우기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete saved Mac password"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "저장한 맥 비밀번호 지우기"
+          }
+        }
+      }
+    },
+    "저장한 맥 비밀번호를 지웠어요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deleted the saved Mac password"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "저장한 맥 비밀번호를 지웠어요"
+          }
+        }
+      }
+    },
+    "저장한 비밀번호가 맞지 않아요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The saved password is wrong"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "저장한 비밀번호가 맞지 않아요"
           }
         }
       }
@@ -7645,6 +7933,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "최신 대화 받는 중"
+          }
+        }
+      }
+    },
+    "추가" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "P2"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "추가"
           }
         }
       }

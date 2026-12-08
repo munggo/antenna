@@ -49,6 +49,11 @@ enum BackgroundText {
         let n = s.split(separator: "·").compactMap { Int($0.filter(\.isNumber)) }.reduce(0, +)
         return n > 0 ? String(localized: "백그라운드 작업 \(n)") : String(localized: "백그라운드 작업")
     }
+    /// 뒤에서 도는 일 수(맥 탭 줄의 작은 표시). 수를 모르면 1
+    static func jobCount(_ s: String) -> Int {
+        if s.isEmpty { return 0 }
+        return max(1, s.split(separator: "·").compactMap { Int($0.filter(\.isNumber)) }.reduce(0, +))
+    }
 
     /// 생각 깊이 → 짧은 한글(맥 화면의 '백그라운드: …' 줄과 같은 낱말, claude-remote/bg-launch.mjs thinkingKo). 모르는 값은 ""
     static func thinking(_ level: String) -> String {
@@ -179,9 +184,8 @@ struct TabDrawer: View {
     let onUsage: () -> Void
     /// 새 탭(+). 맥 앱은 자기 고르기 창(⌘T 와 같은 창)을 연다. nil 이면 폰처럼 + 에서 바로 메뉴
     var onNewTab: (() -> Void)? = nil
-    /// 서랍(맥: 왼쪽 탭 목록) 높이. 낮으면(맥 창을 작게, 폰 가로) 사용량 카드가 탭 목록을 가리지 않게 카드 대신 '사용량' 줄로
-    @State private var height: CGFloat = 1000
-    private var roomForUsageCard: Bool { height >= 560 }
+    /// 아래 '사용량' 줄(오른쪽에 '개인 43% · 회사 6%'). 맥 앱은 false 로 빼고 아래 연결 상태 줄에 같은 한 줄을 둔다(12-08 사용자: 카드가 너무 큼)
+    var showUsage: Bool = true
 
     /// 비서 탭은 맨 위에 따로 고정하므로 보통 탭 목록에서는 뺀다(12-08)
     private var assistantTab: TmuxWindow? { session.windows.first { $0.assistant && $0.bg == nil } }
@@ -242,15 +246,14 @@ struct TabDrawer: View {
                 .padding(.horizontal, 8)
             }
 
-            if roomForUsageCard {
-                UsageMiniCard(usage: session.usage, onOpen: onUsage)
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 10)
-            }
             Rectangle().fill(Theme.border).frame(height: 1)
             VStack(spacing: 2) {
-                if !roomForUsageCard {
-                    menuRow(String(localized: "사용량"), icon: "chart.bar", id: "drawerUsage", action: onUsage)
+                if showUsage {
+                    let items = UsageSummary.items(session.usage)
+                    menuRow(String(localized: "사용량"), icon: "chart.bar", id: "drawerUsage", action: onUsage,
+                            detail: items.isEmpty ? nil : UsageSummary.line(items))
+                        .accessibilityLabel(items.isEmpty ? String(localized: "사용량")
+                                            : String(localized: "사용량") + ", " + UsageSummary.detail(items, separator: ", "))
                 }
                 menuRow(String(localized: "지난 대화"), icon: "clock.arrow.circlepath", id: "drawerPast", action: onPastSessions)
                 if let onSettings {
@@ -262,10 +265,6 @@ struct TabDrawer: View {
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .background(Theme.bg.ignoresSafeArea())
-        .background(GeometryReader { g in Color.clear.preference(key: DrawerHeightKey.self, value: g.size.height) })
-        .onPreferenceChange(DrawerHeightKey.self) { h in
-            if abs(h - height) >= 1 { height = h }
-        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("drawer")
     }
@@ -337,8 +336,14 @@ struct TabDrawer: View {
     /// 뒤에서 도는 일이 있으면 그 아래 따로 누르는 '백그라운드 작업 N ›'(줄 단추 안에 단추를 겹치지 않게 둘로 나눔)
     private func row(_ w: TmuxWindow, now: Int = 0) -> some View {
         let isBg = w.bg != nil
+        #if os(macOS)
+        // 맥: 보통 탭은 한 줄(상태는 왼쪽 그림 색, 마우스를 올리면 글), 뒤에서 도는 일은 같은 줄의 작은 표시(12-08 사용자: 목록이 세로로 김)
+        let compact = !isBg
+        #else
+        let compact = false
+        #endif
         let title = isBg ? BackgroundText.title(w) : (w.name.isEmpty ? String(localized: "창 \(w.index)") : w.name)
-        let sub = isBg ? BackgroundText.line(w, now: now) : TabStatus.label(w.status)
+        let sub = isBg ? BackgroundText.line(w, now: now) : compact ? "" : TabStatus.label(w.status)
         let model = isBg ? BackgroundText.model(w) : ""
         let jobs = BackgroundText.jobs(w.jobs)
         let subColor: Color = {
@@ -373,6 +378,8 @@ struct TabDrawer: View {
                     }
                     Spacer(minLength: 0)
                     #if os(macOS)
+                    // 같은 줄 작업 표시 자리(표시는 줄 단추 위에 따로 얹어 누를 수 있게: 단추 안에 단추를 겹치지 않음)
+                    if compact, !jobs.isEmpty { Color.clear.frame(width: 38, height: 1) }
                     // 맥: ⌘0~⌘9 로 그 탭(메뉴 막대 '탭' 메뉴와 같은 번호)
                     if w.index < 10 {
                         Text(verbatim: "⌘\(w.index)")
@@ -382,15 +389,36 @@ struct TabDrawer: View {
                     #endif
                 }
                 .padding(.horizontal, 12)
-                .padding(.top, 10)
-                .padding(.bottom, jobs.isEmpty ? 10 : 2)
+                .padding(.top, compact ? 8 : 10)
+                .padding(.bottom, compact ? 8 : jobs.isEmpty ? 10 : 2)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("tab-\(w.index)")
             .accessibilityValue(w.active ? "선택됨" : "")
-            if !jobs.isEmpty {
+            #if os(macOS)
+            .help(compact ? TabStatus.label(w.status) : "")
+            .overlay(alignment: .trailing) {
+                if compact, !jobs.isEmpty {
+                    Button { onJobs(w) } label: {
+                        HStack(spacing: 3) {
+                            Image(systemName: "gearshape.2").font(.system(size: 10, weight: .semibold))
+                            Text(verbatim: "\(BackgroundText.jobCount(w.jobs))").font(.system(size: 11, weight: .semibold).monospacedDigit())
+                        }
+                        .foregroundColor(Theme.accent)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Capsule().fill(Theme.accent.opacity(0.12)))
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help(jobs)
+                    .padding(.trailing, w.index < 10 ? 44 : 12)   // ⌘번호 앞
+                    .accessibilityIdentifier("tab-jobs-\(w.index)")
+                }
+            }
+            #endif
+            if !jobs.isEmpty, !compact {
                 Button {
                     onJobs(w)
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -458,7 +486,7 @@ struct TabDrawer: View {
     }
 
     private func menuRow(_ title: String, icon: String, id: String, action: @escaping () -> Void,
-                         status: (String, Color)? = nil) -> some View {
+                         status: (String, Color)? = nil, detail: Text? = nil) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
                 Image(systemName: icon)
@@ -468,7 +496,10 @@ struct TabDrawer: View {
                 Text(title)
                     .font(.system(size: Typo.row))
                     .foregroundColor(Theme.text)
-                Spacer(minLength: 0)
+                Spacer(minLength: 8)
+                if let detail {
+                    detail.font(.system(size: Typo.caption).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.75)
+                }
                 if let (label, color) = status {
                     HStack(spacing: 5) {
                         Circle().fill(color).frame(width: 7, height: 7)
@@ -488,10 +519,6 @@ struct TabDrawer: View {
 }
 
 /// 서랍 높이 재기(사용량 카드를 둘 자리가 있는지)
-private struct DrawerHeightKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
-}
 
 /// 위 줄의 '승인 기다림'·'답 기다림' 알약(12-08 디자인 C안: 사용자를 기다리는 것은 모두 보라).
 /// 기다리는 것이 없으면 그리지 않는다. 폰 위 줄(제목 아래)과 맥 창 도구 막대가 함께 쓴다

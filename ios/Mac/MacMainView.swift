@@ -264,7 +264,7 @@ struct MacMainView: View {
 }
 
 /// 왼쪽 탭 목록: 폰 앱 서랍(TabDrawer)을 그대로 쓴다. 탭 줄(상태 그림·이름·작업 중/답을 기다려요/끝났어요, 오른쪽 ⌘번호),
-/// 백그라운드 칸(끝난 것 모두 닫기·뒤에서 도는 작업 N ›), 이번 주 사용량 고리, 지난 대화. 아래 줄은 연결 상태.
+/// 백그라운드 칸(끝난 것 모두 닫기·뒤에서 도는 작업 N ›), 지난 대화. 아래 줄은 연결 상태와 이번 주 사용량 한 줄.
 /// 목록이 버튼이라 키 입력을 가져가지 않는다(12-08 사용자 보고: 예전 목록은 누른 뒤 친 글쇠를 '글자로 줄 찾기'로 가져감).
 /// 탭 찾기는 목록에서 뺐다(12-08 사용자). ⌘K 메뉴로는 그대로 연다
 private struct MacSidebar: View {
@@ -303,17 +303,40 @@ private struct MacSidebar: View {
                       onNewTab: {
                           // ⌘T 와 같이: 고를 것이 있으면 고르기 창, 없으면(예전 브리지) 바로 새 탭
                           if session.newTabTools.isEmpty { session.newWindow() } else { ui.choosingTool = true }
-                      })
+                      },
+                      showUsage: false)
             Divider()
             HStack(spacing: 6) {
                 Circle().fill(statusColor).frame(width: 7, height: 7)
                 Text(statusText).font(.system(size: 12)).foregroundColor(Theme.muted).lineLimit(1)
-                Spacer()
+                    .help(statusText)
+                Spacer(minLength: 8)
+                usageLine.layoutPriority(1)   // 자리가 모자라면 '연결됨' 글자가 먼저 줄어듦
+            }
+            // 사이드바는 늘 열려 있어 폰처럼 '서랍을 열 때'가 없다: 연결될 때와 5분마다 받아 온다(브리지가 1분 저장)
+            .onAppear { if session.status == .connected { session.requestUsage(force: false) } }
+            .onChange(of: session.status == .connected) { if $0 { session.requestUsage(force: false) } }
+            .onReceive(Timer.publish(every: 300, on: .main, in: .common).autoconnect()) { _ in
+                if session.status == .connected { session.requestUsage(force: false) }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
         }
         .background(Theme.bg)
+    }
+
+    /// 이번 주 사용량 한 줄(UsageSummary, 폰 서랍 '사용량' 줄과 같음). 카드 대신 작게(12-08 사용자 "거슬린다").
+    /// 마우스를 올리면 모델별 한도·초기화 때, 누르면 자세한 사용량 화면
+    @ViewBuilder private var usageLine: some View {
+        let items = UsageSummary.items(session.usage)
+        if !items.isEmpty {
+            Button { ui.showUsage = true } label: {
+                UsageSummary.line(items).font(.system(size: 11).monospacedDigit()).lineLimit(1)
+            }
+            .buttonStyle(.plain)
+            .help(UsageSummary.detail(items))
+            .accessibilityIdentifier("macUsageLine")
+        }
     }
 
     private var statusColor: SwiftUI.Color {

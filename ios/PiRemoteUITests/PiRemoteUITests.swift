@@ -1104,16 +1104,16 @@ final class PiRemoteUITests: XCTestCase {
         _ = waitGone(el("stopButton"), 30)
     }
 
-    /// V. 주간 사용량: 서랍 아래 카드(이번 주 %·7일 작은 막대) → 누르면 사용량 화면(주간 추이 그래프·하루 사용량)
+    /// V. 주간 사용량: 서랍 아래 '사용량' 줄(오른쪽에 계정별 이번 주 %, 12-08 카드에서 바꿈) → 누르면 사용량 화면(주간 추이 그래프·하루 사용량)
     ///    (시험 브리지는 가짜 7일 기록 폴더를 봄: PI_REMOTE_USAGE_DIR)
     func testV_UsageGraph() {
         relaunch(test: "")
         openDrawer()
-        let card = el("usageMiniCard")
-        XCTAssertTrue(card.waitForExistence(timeout: 10), "서랍 아래 사용량 카드가 보여야 함")
+        let card = el("drawerUsage")
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "서랍 아래 '사용량' 줄이 보여야 함")
         let pct = expectation(for: NSPredicate(format: "label CONTAINS '%'"), evaluatedWith: card)
-        XCTAssertEqual(XCTWaiter().wait(for: [pct], timeout: 15), .completed, "카드에 이번 주 %가 보여야 함(현재: \(card.label))")
-        XCTAssertTrue(card.label.contains("개인") || card.label.contains("이번 주"), "카드에 계정별 사용량 막대(이름·%)가 보여야 함(현재: \(card.label))")
+        XCTAssertEqual(XCTWaiter().wait(for: [pct], timeout: 15), .completed, "'사용량' 줄에 이번 주 %가 보여야 함(현재: \(card.label))")
+        XCTAssertTrue(card.label.contains("개인") || card.label.contains("이번 주"), "'사용량' 줄에 계정별 사용량(이름·%)이 보여야 함(현재: \(card.label))")
         shot("usage-mini")
         card.tap()
         XCTAssertTrue(waitGone(el("drawer"), 5), "카드를 누르면 서랍이 닫혀야 함")
@@ -1841,6 +1841,60 @@ final class PiRemoteUITests: XCTestCase {
         XCTAssertFalse((input.value as? String ?? "").contains("Tst"), "쓰던 글 저장에 남으면 안 됨")
     }
 
+    /// QQ. 맥 비밀번호를 Face ID 로(12-08): 🔐sudo 창이 실행 전에 맥 비밀번호를 물으면(단계 password)
+    ///     ① 저장해 둔 비밀번호를 '실행' 한 번에 넣는다(시험에서는 Face ID 를 건너뜀: PI_REMOTE_TEST_MACPW)
+    ///     ② 저장 안 된 채로 직접 넣으면: 틀린 것은 묻지 않고, 맞으면 'Face ID 로 저장할까요?'를 묻고 저장한다
+    ///     맥 쪽: 시험 세션의 🔐sudo 창 3·4번(가짜 sudo, 맞는 비밀번호 right-pw, 받은 것은 /tmp/ptest/fakesudo<n>/log)
+    func testQQ_SecretFaceID() throws {
+        let num: (String) -> Int? = { (try? String(contentsOfFile: $0)).flatMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) } }
+        guard let n3 = num("/tmp/ptest/secret-win3"), let n4 = num("/tmp/ptest/secret-win4") else { throw XCTSkip("맥 비밀번호 창 시험 준비 안 됨") }
+        let log: (Int) -> String = { (try? String(contentsOfFile: "/tmp/ptest/fakesudo\($0)/log")) ?? "" }
+        let ran: (Int) -> Bool = { FileManager.default.fileExists(atPath: "/tmp/ptest/secret-ran\($0)") }
+        func within(_ sec: Int, _ ok: () -> Bool) -> Bool {
+            for _ in 0..<sec where !ok() { sleep(1) }
+            return ok()
+        }
+        defer { app.launchEnvironment["PI_REMOTE_TEST_MACPW"] = nil }
+
+        // ① 저장돼 있음: 확인 단계에 Face ID 로 넣는다고 알리고, 실행 한 번에 비밀번호까지
+        app.launchEnvironment["PI_REMOTE_TEST_MACPW"] = "right-pw"
+        relaunch(test: "")
+        openTab(n3)
+        XCTAssertTrue(el("secretRun").waitForExistence(timeout: 10), "확인 단계에는 실행 버튼")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Face ID 로 저장한'")).firstMatch.exists, "저장돼 있으면 실행할 때 Face ID 로 넣는다고 알려야 함")
+        shot("qq-faceid-confirm")
+        el("secretRun").tap()
+        XCTAssertTrue(within(15) { log(3).contains("맞음") }, "실행 한 번에 저장한 비밀번호가 들어가야 함(맥이 받은 것: \(log(3)))")
+        XCTAssertTrue(within(10) { ran(3) }, "비밀번호가 맞으면 명령이 실행돼야 함")
+        XCTAssertFalse(el("macPwOffer").exists, "저장해 둔 것을 넣었으면 저장을 묻지 않음")
+
+        // ② 저장 안 됨: 직접 넣기. 틀리면 묻지 않고, 맞으면 저장할지 묻는다
+        app.launchEnvironment["PI_REMOTE_TEST_MACPW"] = ""
+        relaunch(test: "")
+        openTab(n4)
+        XCTAssertTrue(el("secretRun").waitForExistence(timeout: 10), "확인 단계에는 실행 버튼")
+        el("secretRun").tap()
+        let field = el("secretInput")
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "실행하면 가려진 입력란")
+        let pwStage = expectation(for: NSPredicate(format: "placeholderValue == %@", "맥 로그인 비밀번호(가려서 보내요)"), evaluatedWith: field)
+        XCTAssertEqual(XCTWaiter().wait(for: [pwStage], timeout: 10), .completed, "실행 전 비밀번호 단계 안내가 보여야 함(지금: \(field.placeholderValue ?? "-"))")
+        field.tap()
+        field.typeText("wrong-pw")
+        el("secretSend").tap()
+        XCTAssertTrue(within(10) { log(4).contains("틀림") }, "틀린 비밀번호가 맥에 가야 함(맥이 받은 것: \(log(4)))")
+        sleep(2)
+        XCTAssertFalse(el("macPwOffer").exists, "틀린 비밀번호는 저장을 묻지 않음")
+        field.tap()
+        field.typeText("right-pw")
+        el("secretSend").tap()
+        XCTAssertTrue(el("macPwOffer").waitForExistence(timeout: 15), "직접 넣은 비밀번호가 맞으면 Face ID 로 저장할지 물어야 함")
+        XCTAssertTrue(within(10) { ran(4) }, "비밀번호가 맞으면 명령이 실행돼야 함")
+        shot("qq-faceid-offer")
+        el("macPwOfferSave").tap()
+        XCTAssertTrue(waitGone(el("macPwOffer"), 5), "저장하면 묻는 카드가 사라져야 함")
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'right-pw' OR label CONTAINS 'wrong-pw'")).count, 0, "비밀번호가 화면에 보이면 안 됨")
+    }
+
     /// QQ. 로그인 비밀번호 받기 창(🔐암호, 맥의 password-run.mjs 가 엶): 확인 단계 없이 바로 가려진 칸이 나오고, 안내 글은 키보드 위 '암호'에서 고르라고 한다.
     ///     넣은 글은 화면에 보이지 않고 그 창에 그대로 전달된다.
     ///     맥 쪽: 시험 세션에 🔐암호 창을 띄우고(진짜 탭은 맥 클립보드에 넣으므로 받은 글을 /tmp/ptest/password-got 에 적는 창으로 흉내) 창 번호를 /tmp/ptest/password-win 에 적는다
@@ -2461,20 +2515,20 @@ final class PiRemoteUITests: XCTestCase {
         XCTAssertTrue(grew(count), "Gemini CLI 를 고르면 탭이 하나 늘어야 함(전 \(count)개, 지금 \(tabCount())개)")
     }
 
-    /// AAA. 서랍의 이번 주 사용량 카드(11-18 사용자 '전체와 Fable 의 색을 구분해서'). 12-08 디자인 C안부터 고리 대신 계정마다 막대, 모델별 주간 한도가 있는 계정은 막대 아래 'Fable 74%'
-    ///      (바깥: 모든 모델, 안쪽: 모델별)이고 이름 아래에 'Fable 74%'가 붙는다. 없으면 전처럼 한 겹.
+    /// AAA. 서랍의 이번 주 사용량(11-18 사용자 '전체와 Fable 의 색을 구분해서'). 12-08 저녁부터 카드 대신 '사용량' 줄 오른쪽에 '개인 43% · 회사 6%'
+    ///      (모델별 한도는 90%를 넘을 때만 보이고), 읽어 주는 글(접근성)에는 계정마다 'Fable 74%'·초기화 때까지 담긴다. 그 글로 값을 본다.
     ///      값은 시험 브리지가 /tmp/ptest/usage.json(사용량 조회 응답)·accounts.json(회사 계정 값)에서 읽는다(test/app.sh):
     ///      ① 개인 43%·Fable 74%, 회사 6%  ② 사용량 화면의 계정 카드에 모델별 막대  ③ 모델별 한도가 없어지면 한 겹(글도 없음)
     ///      ④ 모델별 한도가 여럿이면 가장 많이 쓴 것 하나(Fable 95%), 회사 계정에 적힌 Fable 값(구분 이름 oi → 'Fable 31%'),
     ///        회사 탭이 Fable 한도에 걸려 적힌 값은 100%, 풀렸다는 표시로 바뀌면 다시 한 겹
     ///      ⑤ 둘 다 100%  ⑥ 모델별 한도를 아직 안 씀(0%)
-    ///      막대 모양과 색(모델별 글은 보라, 90%를 넘으면 빨강)은 사진으로 본다(/tmp/usage-rings-*.png)
+    ///      90%를 넘으면 빨강인지는 사진으로 본다(/tmp/usage-rings-*.png)
     func testAAA_UsageRings() throws {
         try XCTSkipUnless(FileManager.default.fileExists(atPath: "/tmp/ptest/usage.json"), "시험용 사용량 값이 없음(test/app.sh 가 준비)")
         defer { setUsage(week: 43, models: [("Fable", 74)]) }   // 뒤에 도는 시험을 위해 처음 값으로
         setUsage(week: 43, models: [("Fable", 74)])
         relaunch(test: "")
-        let card = el("usageMiniCard")
+        let card = el("drawerUsage")
         func shows(_ format: String, _ what: String) {
             let e = expectation(for: NSPredicate(format: format), evaluatedWith: card)
             XCTAssertEqual(XCTWaiter().wait(for: [e], timeout: 15), .completed, "\(what) (카드의 글: \(card.label))")
@@ -2492,7 +2546,7 @@ final class PiRemoteUITests: XCTestCase {
 
         // ① 모든 모델 43% · Fable 74%, 회사 6%
         openDrawer()
-        XCTAssertTrue(card.waitForExistence(timeout: 10), "서랍 아래 사용량 카드가 보여야 함")
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "서랍 아래 '사용량' 줄이 보여야 함")
         shows("label CONTAINS '개인' AND label CONTAINS '43%' AND label CONTAINS 'Fable 74%'", "개인 계정에 모든 모델 43%와 Fable 74%가 보여야 함")
         shows("label CONTAINS '회사' AND label CONTAINS '6%'", "회사 계정 6%가 보여야 함")
         XCTAssertEqual(card.label.components(separatedBy: "Fable").count - 1, 1, "모델별 글은 그 한도가 있는 계정에만 한 번(카드의 글: \(card.label))")
@@ -3307,7 +3361,8 @@ final class PiRemoteUITests: XCTestCase {
 
     /// AAI. 음성 입력. 녹음은 앱의 가짜 마이크(PI_REMOTE_FAKE_MIC), 맥의 받아쓰기는 test/fake-stt.mjs 가 정해 둔 답을 순서대로 준다
     ///      (① 글 ② 셸 명령 ③ 빈 글 ④ 오류). 셸 탭(/tmp/ptest/voice-win)에서:
-    ///      ① 마이크를 누르면 맥이 받아쓰기를 띄우고, 녹음 중 줄(✕·시간·연필·큰 ↑)이 칩·마이크 자리에 뜸 → 연필(글로 넣기)은 받아쓴 글을 입력창에 채우기만(보내지 않음)
+    ///      ① 마이크를 누르면 맥이 받아쓰기를 띄우고, 녹음 중 줄(✕·시간·⏸·연필·큰 ↑)이 칩·마이크 자리에 뜸 → 일시 정지하면 시간이 서고 이어서 녹음 →
+    ///         연필(글로 넣기)은 받아쓴 글을 입력창에 채우기만(보내지 않음)
     ///      ② ↑ 는 받아쓰자마자 보냄(셸에서 그 명령이 돌아 /tmp/ptest/voice-sent 가 생김), 입력창은 비워짐
     ///      ③ 말소리가 없으면 입력창 안에 안내, 입력창은 그대로  ④ 받아쓰기 오류도 안내  ⑤ ✕ 는 맥에 보내지 않음
     ///      ↑ 뒤 받아쓰는 동안 입력창은 막히지 않음(마이크·칩이 그대로, 위에 '받아쓰는 중' 줄만, 12-08 사용자)
@@ -3347,6 +3402,20 @@ final class PiRemoteUITests: XCTestCase {
         shot("aai-recording")
         usleep(700_000)
         shot("aai-recording-2")   // 소리 막대가 흘러가는지 앞 사진과 견줌(가짜 마이크가 오르내리는 크기를 냄)
+        // 일시 정지(12-08): 시간이 서고, 이어서 녹음하면 다시 '녹음 중'. 멈춘 채로도 끝낼 수 있으나 여기서는 이어서 끝냄
+        let rec = el("voiceRecording")
+        XCTAssertTrue(el("voicePause").exists && el("voicePause").label == "일시 정지", "녹음 중에는 일시 정지 단추")
+        sleep(1)
+        el("voicePause").tap()
+        XCTAssertEqual(rec.label, "일시 정지됨", "일시 정지하면 표시가 바뀌어야 함")
+        XCTAssertEqual(el("voicePause").label, "이어서 녹음", "일시 정지 중에는 이어서 녹음 단추")
+        let frozen = rec.value as? String ?? ""
+        sleep(2)
+        XCTAssertFalse(frozen.isEmpty, "멈춘 시간이 보여야 함")
+        XCTAssertEqual(rec.value as? String ?? "", frozen, "일시 정지 중에는 시간이 멈춰야 함")
+        shot("aai-paused")
+        el("voicePause").tap()
+        XCTAssertEqual(rec.label, "녹음 중", "이어서 녹음하면 다시 녹음 중")
         el("voiceStop").tap()
         let filled = expectation(for: NSPredicate(format: "value CONTAINS %@", "시험으로 받아쓴 글"), evaluatedWith: input)
         XCTAssertEqual(XCTWaiter().wait(for: [filled], timeout: 15), .completed, "받아쓴 글이 입력창에 채워져야 함")
@@ -3577,8 +3646,8 @@ final class PiRemoteUITests: XCTestCase {
         noHangul("pi 탭(질문 카드)")
         openDrawer()
         noHangul("서랍")
-        if el("usageMiniCard").exists {
-            el("usageMiniCard").tap()
+        if el("drawerUsage").exists {
+            el("drawerUsage").tap()
             sleep(2)
             noHangul("사용량")
             app.swipeDown(velocity: .fast)

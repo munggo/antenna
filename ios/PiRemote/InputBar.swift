@@ -22,6 +22,13 @@ struct InputBar: View {
     @AppStorage("pi-remote.draftKey") private var draftKey = ""
     /// 관리자 권한 확인 창(🔐 탭)에 넣는 글: 비밀번호일 수 있어 기기에 저장하지 않고, 가려서 보이고, 보내면 바로 지운다
     @State private var secret = ""
+    /// 🔐sudo 탭의 맥 비밀번호(12-08, MacPassword): Face ID 로 꺼내 비밀번호 단계를 기다리는 것 · 직접 넣어 확인을 기다리는 것 ·
+    /// 맞았으니 저장할지 물을 것 · 저장한 것을 넣었는지(틀리면 알리고 다시 넣지 않음) · 저장돼 있는지
+    @State private var macPwPending: String? = nil
+    @State private var macPwTyped: String? = nil
+    @State private var macPwOffer: String? = nil
+    @State private var macPwAutoSent = false
+    @State private var macPwSaved = MacPassword.isSaved
     /// 작업 중에 보낼 때 실행 시점: auto(자동, 기본) | steer(바로 반영) | followUp(끝나고 실행) | interrupt(멈추고 실행)
     /// 자동: 생각·답을 쓰는 중이면 멈추고 바로 넣고, 명령 실행 중이면 그 명령이 끝나는 즉시 넣는다
     @AppStorage("pi-remote.sendMode2") private var sendMode = "auto"
@@ -84,6 +91,7 @@ struct InputBar: View {
                          other: { focusInput() },
                          cancel: { session.answerQuestion(q.id, answers: [], cancel: true) })
         }
+        if macPwOffer != nil { macPwOfferCard }
         if meta.outdated { reloadBanner }
         if clipHasNewImage { clipboardChip }
         if !session.attachments.isEmpty { attachmentStrip }
@@ -238,6 +246,13 @@ struct InputBar: View {
             syncDraft(to: meta.tabKey)   // 터미널을 보던 사이 탭을 옮겼으면 그 탭의 글로
         }
         .onChange(of: meta.tabKey) { syncDraft(to: $0) }
+        .onChange(of: session.secretStage) { secretStageChanged($0) }
+        .task(id: macPwOffer) {
+            // 저장 묻기는 2분 뒤 스스로 접음(비밀번호를 오래 들고 있지 않게)
+            guard macPwOffer != nil else { return }
+            try? await Task.sleep(nanoseconds: 120_000_000_000)
+            macPwOffer = nil
+        }
         .onDisappear {
             // 입력창이 사라지면(터미널 보기 등) 녹음을 버리고 마이크를 놓는다
             voice.cancel()
@@ -271,6 +286,7 @@ struct InputBar: View {
     private var secretField: some View {
         SecureField("", text: $secret, prompt: Text(session.status != .connected ? "연결 중…"
                                                     : session.isPasswordTab ? "눌러서 키보드 위 '암호'에서 고르기"
+                                                    : isPwStage ? "맥 로그인 비밀번호(가려서 보내요)"
                                                     : "비밀번호를 물으면 여기에(가려서 보내요)").foregroundColor(Theme.muted))
             #if os(iOS)
             // 로그인 비밀번호 받기 탭: 비밀번호 칸이라고 알려 키보드 위에 아이폰 '암호'(Face ID) 단추가 뜨게 한다
@@ -298,7 +314,8 @@ struct InputBar: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("관리자 권한 명령을 실행할까요?")
                 .font(.system(size: Typo.body, weight: .semibold)).foregroundColor(Theme.text)
-            Text("무엇을 하는지는 위 화면에 적혀 있어요. 비밀번호는 실행을 누른 뒤에 물어요.")
+            Text(macPwSaved ? "무엇을 하는지는 위 화면에 적혀 있어요. 실행하면 Face ID 로 저장한 맥 비밀번호를 넣어요."
+                            : "무엇을 하는지는 위 화면에 적혀 있어요. 비밀번호는 실행을 누른 뒤에 물어요.")
                 .font(.system(size: 12)).foregroundColor(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
@@ -306,16 +323,29 @@ struct InputBar: View {
                 secretChip(String(localized: "명령 보기"), id: "secretShow") { session.sendSecret("v") }
                 Spacer(minLength: 0)
                 Button {
-                    session.sendSecret("")   // Enter = 실행
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    guard macPwSaved else { session.sendSecret(""); return }   // Enter = 실행
+                    // 저장한 비밀번호를 Face ID 로 꺼내 두고 실행 → 탭이 비밀번호를 물으면(단계 password) 넣는다.
+                    // Face ID 를 취소해도 실행은 하고 비밀번호는 직접 넣게 둔다
+                    Task { @MainActor in
+                        macPwPending = await MacPassword.read()
+                        session.sendSecret("")
+                    }
                 } label: {
-                    Text("실행")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 20).padding(.vertical, 8)
-                        .background(Capsule().fill(Theme.accent.opacity(session.status == .connected ? 1 : 0.4)))
+                    HStack(spacing: 5) {
+                        if macPwSaved { Image(systemName: "faceid").font(.system(size: 14, weight: .semibold)) }
+                        Text("실행").font(.system(size: 14, weight: .semibold))
+                    }
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 20).padding(.vertical, 8)
+                    .background(Capsule().fill(Theme.accent.opacity(session.status == .connected ? 1 : 0.4)))
                 }
                 .disabled(session.status != .connected)
+                .contextMenu {
+                    if macPwSaved {
+                        Button(role: .destructive) { forgetMacPassword() } label: { Label("저장한 맥 비밀번호 지우기", systemImage: "trash") }
+                    }
+                }
                 .accessibilityIdentifier("secretRun")
             }
         }
@@ -345,13 +375,31 @@ struct InputBar: View {
                 session.sendBytes([0x03])   // Ctrl+C: 어느 단계에서든 멈추고 취소
                 secret = ""
             }
-            Text(!secret.isEmpty ? "가려서 보내고 바로 지워요" : knowsStage ? "비밀번호를 물을 때만 넣어 주세요" : "비워서 보내면 Enter(실행)")
-                .font(.system(size: 12)).foregroundColor(Theme.muted)
+            if macPwSaved, !session.isPasswordTab, !(macPwAutoSent && isBadPass) {
+                // 저장한 맥 비밀번호를 Face ID 로 꺼내 넣기(실행 중에 sudo 가 직접 물을 때도)
+                secretChip(String(localized: "Face ID"), id: "macPwFill") {
+                    Task { @MainActor in
+                        guard let pw = await MacPassword.read() else { return }
+                        session.sendSecret(pw)
+                        macPwAutoSent = true
+                    }
+                }
+            }
+            if macPwAutoSent, isBadPass {
+                // 저장한 비밀번호가 틀림(맥 비밀번호를 바꿨거나 다른 맥과 짝지음): 다시 넣지 않고 지울 수 있게
+                secretChip(String(localized: "저장 지우기"), id: "macPwForget") { forgetMacPassword() }
+            }
+            Text(macPwAutoSent && isBadPass ? "저장한 비밀번호가 맞지 않아요"
+                 : !secret.isEmpty ? "가려서 보내고 바로 지워요"
+                 : isPwStage ? "비워 보내면 실행할 때 맥이 직접 물어요"
+                 : knowsStage ? "비밀번호를 물을 때만 넣어 주세요" : "비워서 보내면 Enter(실행)")
+                .font(.system(size: 12)).foregroundColor(macPwAutoSent && isBadPass ? Theme.red : Theme.muted)
                 .lineLimit(1).minimumScaleFactor(0.8)
+                .accessibilityIdentifier("secretHint")
             Spacer(minLength: 0)
-            let canSend = session.status == .connected && !(knowsStage && secret.isEmpty)
+            let canSend = session.status == .connected && !(knowsStage && !isPwStage && secret.isEmpty)
             Button(action: sendSecret) {
-                Image(systemName: secret.isEmpty && !knowsStage ? "return" : "arrow.up")
+                Image(systemName: secret.isEmpty && (!knowsStage || isPwStage) ? "return" : "arrow.up")
                     .font(.system(size: 16, weight: .bold))
                     .foregroundColor(.white)
                     .frame(width: 34, height: 34)
@@ -362,10 +410,97 @@ struct InputBar: View {
         }
     }
 
+    /// 🔐sudo 탭이 실행 전에 맥 비밀번호를 묻는 단계(password, 틀렸으면 badpass1·2·3)
+    private var isPwStage: Bool { session.secretStage.map { $0 == "password" || $0.hasPrefix("badpass") } ?? false }
+    private var isBadPass: Bool { session.secretStage?.hasPrefix("badpass") ?? false }
+
+    /// 🔐sudo 탭 단계가 바뀔 때: Face ID 로 꺼내 둔 비밀번호 넣기, 직접 넣은 것이 맞았으면 저장 묻기
+    private func secretStageChanged(_ stage: String?) {
+        switch stage {
+        case "password":
+            if let pw = macPwPending {
+                session.sendSecret(pw)
+                macPwPending = nil
+                macPwAutoSent = true
+            }
+        case let s? where s.hasPrefix("badpass"):
+            macPwTyped = nil   // 직접 넣은 것이 틀림
+            macPwPending = nil
+        case "running", "done":
+            #if os(iOS)
+            if let t = macPwTyped, !macPwSaved { macPwOffer = t }
+            #endif
+            macPwTyped = nil
+            macPwPending = nil
+            macPwAutoSent = false
+        default:   // 확인 단계(새 명령)·다른 탭
+            macPwTyped = nil
+            macPwPending = nil
+            macPwAutoSent = false
+        }
+    }
+
+    /// 맥 비밀번호 알림 글(폰만: 맥 앱은 이 기능을 쓰지 않음)
+    private func macPwToast(_ text: String) {
+        #if os(iOS)
+        SaveCenter.shared.say(text)
+        #endif
+    }
+
+    private func forgetMacPassword() {
+        MacPassword.delete()
+        macPwSaved = false
+        macPwAutoSent = false
+        macPwToast(String(localized: "저장한 맥 비밀번호를 지웠어요"))
+    }
+
+    /// 직접 넣은 맥 비밀번호가 맞았을 때: Face ID 로 잠가 이 폰에 저장할지
+    private var macPwOfferCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("맥 비밀번호를 Face ID 로 저장할까요?")
+                .font(.system(size: Typo.body, weight: .semibold)).foregroundColor(Theme.text)
+            Text("다음부터 관리자 권한 명령은 Face ID 한 번으로 넣어요. 이 폰에만 두고 아이클라우드로 넘어가지 않아요.")
+                .font(.system(size: 12)).foregroundColor(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                secretChip(String(localized: "안 함"), id: "macPwOfferNo") { macPwOffer = nil }
+                Button {
+                    if let pw = macPwOffer, MacPassword.save(pw) {
+                        macPwSaved = true
+                        macPwToast(String(localized: "맥 비밀번호를 저장했어요"))
+                    } else {
+                        macPwToast(String(localized: "저장하지 못했어요(Face ID 를 켜 두어야 해요)"))
+                    }
+                    macPwOffer = nil
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "faceid")
+                        Text("저장")
+                    }
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 20).padding(.vertical, 8)
+                    .background(Capsule().fill(Theme.accent))
+                }
+                .accessibilityIdentifier("macPwOfferSave")
+            }
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.surface))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.border))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("macPwOffer")
+    }
+
     private func sendSecret() {
         guard session.status == .connected else { return }
-        // 단계를 아는데 빈 글이면 보내지 않는다(빈 비밀번호가 들어가 한 번 틀린 것으로 세어짐)
-        if secret.isEmpty, session.secretStage != "unknown" { return }
+        // 단계를 아는데 빈 글이면 보내지 않는다(빈 비밀번호가 들어가 한 번 틀린 것으로 세어짐).
+        // 다만 실행 전 비밀번호 단계에서는 빈 Enter 가 '건너뛰기'(실행할 때 맥이 직접 물음)
+        if secret.isEmpty, session.secretStage != "unknown", !isPwStage { return }
+        // 실행 전 비밀번호 단계에서 직접 넣은 것은 맞으면(틀린 단계 없이 실행으로 넘어가면) Face ID 로 저장할지 묻는다
+        if isPwStage, !secret.isEmpty, !session.isPasswordTab { macPwTyped = secret; macPwAutoSent = false }
         session.sendSecret(secret)
         secret = ""
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -633,14 +768,28 @@ struct InputBar: View {
         .accessibilityIdentifier(id)
     }
 
-    /// 녹음 중 줄: ✕(버리기) · ● 지난 시간·소리 막대 · 연필(끝내고 입력창에 글로 넣기, 고쳐서 보낼 때) · ↑(받아쓰자마자 보내기).
-    /// 음성은 대부분 말한 그대로 보내므로 ↑ 를 크게 주 단추로 둔다(12-08 사용자: 음성은 바로 보내기가 가장 좋음). 맥은 녹음 중 ⏎ 도 ↑
+    /// 녹음 중 줄: ✕(버리기) · ● 지난 시간·소리 막대 · ⏸/🎤(일시 정지·이어서 녹음) · 연필(끝내고 입력창에 글로 넣기, 고쳐서 보낼 때) · ↑(받아쓰자마자 보내기).
+    /// 음성은 대부분 말한 그대로 보내므로 ↑ 를 크게 주 단추로 둔다(12-08 사용자: 음성은 바로 보내기가 가장 좋음). 맥은 녹음 중 ⏎ 도 ↑.
+    /// 일시 정지 중에도 연필·↑ 로 그때까지 녹음한 것을 끝낼 수 있다
     private var recordingRow: some View {
         HStack(spacing: 8) {
             voiceIconButton("xmark", label: "녹음 버리기", id: "voiceCancel") { voice.cancel() }
-            RecordingClock(meter: voice.meter, started: voice.started)
+            RecordingClock(meter: voice.meter, started: voice.started, before: voice.recordedBefore, paused: voice.paused)
                 .layoutPriority(1)   // 소리 막대가 빈칸보다 먼저 폭을 받게
             Spacer(minLength: 0)
+            voiceIconButton(voice.paused ? "mic.fill" : "pause.fill", label: voice.paused ? "이어서 녹음" : "일시 정지", id: "voicePause") {
+                if voice.paused {
+                    if voice.resume() {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    } else {
+                        showVoiceNote(String(localized: "녹음을 이어 가지 못했어요. 녹음한 데까지 보낼 수 있어요"))
+                    }
+                } else {
+                    voice.pause()
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                }
+            }
+            .help(voice.paused ? Text("이어서 녹음") : Text("일시 정지(그때까지 녹음한 것은 그대로)"))
             voiceIconButton("pencil", label: "글로 넣기", id: "voiceStop") { finishVoice(sendNow: false) }
                 .help(Text("끝내고 입력창에 글로 넣기(고쳐서 보낼 때)"))
             Button { finishVoice(sendNow: true) } label: {
