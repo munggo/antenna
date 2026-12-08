@@ -6,7 +6,7 @@
 //   Whisper 는 힌트에 나온 낱말의 표기(TestFlight·Claude Code 같은 영어 이름)를 따라 쓴다.
 // - 애플 실리콘 맥과 uv(파이썬 실행 도구)가 있어야 한다. 처음 한 번은 uv 가 패키지를 깔고 모델(약 1.5GB)을 받는다.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -188,25 +188,41 @@ export function createVoice(opts = {}) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     const file = join(dir, `${id}.${EXT.has(ext) ? ext : "m4a"}`);
     writeFileSync(file, data, { mode: 0o600 });
-    const t0 = Date.now();
     try {
-      await ready;
-      const lng = voiceLang(lang);
-      const r = await new Promise((resolve, reject) => {
-        const timer = setTimeout(() => {
-          pending.delete(id);
-          reject(new Error(tr("받아쓰기가 너무 오래 걸려요", "Transcription took too long")));
-        }, replyMs);
-        if (!proc) return reject(new Error(tr("받아쓰기가 멈췄어요", "Transcription stopped")));
-        pending.set(id, { resolve, reject, timer });
-        proc.stdin.write(JSON.stringify({ id, path: file, lang: lng, hint: voiceHint(lng, wordsFile) }) + "\n");
-      });
-      log(`받아씀: ${Math.round(data.length / 1024)}KB → ${r.text.length}자, ${Date.now() - t0}ms(받아쓰기 ${r.ms}ms), 가장 큰 소리 ${r.peak}`);
-      return r;
+      return await run(ready, id, file, lang, data.length);
     } finally {
       try { unlinkSync(file); } catch {}
       touch();
     }
+  }
+
+  /** 맥에 있는 파일의 소리를 받아쓴다(폰에서 올린 영상, 12-08). 파일은 지우지 않는다 */
+  async function transcribeFile({ path, lang } = {}) {
+    const ready = start();
+    touch();
+    try {
+      return await run(ready, `v${Date.now()}-${++seq}`, path, lang, statSync(path).size);
+    } finally {
+      touch();
+    }
+  }
+
+  /** 띄운 받아쓰기 프로그램에 파일 하나를 맡기고 답을 기다린다 */
+  async function run(ready, id, file, lang, bytes) {
+    const t0 = Date.now();
+    await ready;
+    const lng = voiceLang(lang);
+    const r = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error(tr("받아쓰기가 너무 오래 걸려요", "Transcription took too long")));
+      }, replyMs);
+      if (!proc) return reject(new Error(tr("받아쓰기가 멈췄어요", "Transcription stopped")));
+      pending.set(id, { resolve, reject, timer });
+      proc.stdin.write(JSON.stringify({ id, path: file, lang: lng, hint: voiceHint(lng, wordsFile) }) + "\n");
+    });
+    log(`받아씀: ${Math.round(bytes / 1024)}KB → ${r.text.length}자, ${Date.now() - t0}ms(받아쓰기 ${r.ms}ms), 가장 큰 소리 ${r.peak}`);
+    return r;
   }
 
   /** 받아쓰기 프로그램 끄기: 입력을 닫으면 스스로 끝난다(5초 안에 안 끝나면 강제로) */
@@ -221,5 +237,5 @@ export function createVoice(opts = {}) {
     setTimeout(() => { if (child.exitCode === null && child.signalCode === null) killGroup(child); }, 5000).unref?.();
   }
 
-  return { warm, transcribe, stop, state: () => ({ running: !!proc, pending: pending.size }) };
+  return { warm, transcribe, transcribeFile, stop, state: () => ({ running: !!proc, pending: pending.size }) };
 }

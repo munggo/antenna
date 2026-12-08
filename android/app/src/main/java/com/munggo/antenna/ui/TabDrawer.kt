@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -207,7 +208,19 @@ fun TabDrawer(
             }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            for (w in main) TabRow(w, now, onSelect, onJobs, onRename, onCloseWindow)
+            // 답·허락을 기다리는 탭은 맨 위 '기다리는 탭' 묶음으로. 없으면 전처럼 번호 차례만
+            val waiting = main.filter { it.status == "asking" }
+            if (waiting.isEmpty()) {
+                for (w in main) key(w.index) { TabRow(w, now, onSelect, onJobs, onRename, onCloseWindow) }
+            } else {
+                SectionTitle(tr("기다리는 탭 ${waiting.size}", "Waiting tabs ${waiting.size}"), colors.purple, "drawerWaitingTitle")
+                for (w in waiting) key(w.index) { TabRow(w, now, onSelect, onJobs, onRename, onCloseWindow) }
+                val others = main.filter { it.status != "asking" }
+                if (others.isNotEmpty()) {
+                    SectionTitle(tr("다른 탭", "Other tabs"), colors.muted, "drawerOtherTitle", Modifier.padding(top = 10.dp))
+                    for (w in others) key(w.index) { TabRow(w, now, onSelect, onJobs, onRename, onCloseWindow) }
+                }
+            }
             if (bg.isNotEmpty()) {
                 val finished = bg.count { it.finishedBackground }
                 Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -229,8 +242,31 @@ fun TabDrawer(
         ) {
             Icon(Icons.Outlined.Settings, null, tint = colors.muted, modifier = Modifier.width(22.dp))
             Text(tr("연결 설정", "Connection settings"), color = colors.text, fontSize = Typo.row)
+            Spacer(Modifier.weight(1f))
+            // 연결 상태(연결됨 초록 · 연결 중 회색). 그 밖에는 위 줄 상태가 알려 줌
+            val badge = when (session.status) {
+                BridgeSession.Status.Connected -> tr("연결됨", "Connected") to colors.green
+                BridgeSession.Status.Connecting -> tr("연결 중", "Connecting") to colors.muted
+                else -> null
+            }
+            if (badge != null) Row(
+                Modifier.testTag("drawerSettingsStatus"),
+                horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(badge.second))
+                Text(badge.first, color = badge.second, fontSize = Typo.caption, fontWeight = FontWeight.Medium, maxLines = 1)
+            }
         }
     }
+}
+
+/** 서랍 묶음 머리 글('기다리는 탭 2'·'다른 탭') */
+@Composable
+private fun SectionTitle(text: String, color: Color, tag: String, modifier: Modifier = Modifier) {
+    Text(
+        text, color = color, fontSize = Typo.caption + 1.sp, fontWeight = FontWeight.SemiBold,
+        modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).testTag(tag),
+    )
 }
 
 /** 탭 한 줄: 상태 그림, 이름, 그 아래 글. 뒤에서 도는 일이 있으면 그 아래 따로 누르는 '백그라운드 작업 N ›' */
@@ -249,7 +285,9 @@ private fun TabRow(
     var menu by remember { mutableStateOf(false) }
     Box {
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (w.active) colors.surfaceHigh else Color.Transparent)
+            // 고른 탭 바탕(기다리는 탭이면 옅은 보라)
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                .background(if (!w.active) Color.Transparent else if (w.status == "asking") colors.purpleChip else colors.surfaceHigh)
                 .alpha(if (w.finishedBackground && !w.active) 0.6f else 1f),
         ) {
             Row(
@@ -261,7 +299,8 @@ private fun TabRow(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(title, color = colors.text, fontSize = Typo.row, fontWeight = if (w.active) FontWeight.SemiBold else FontWeight.Normal,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (sub.isNotEmpty()) Text(sub, color = subColor, fontSize = Typo.caption + 1.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (sub.isNotEmpty()) Text(sub, color = subColor, fontSize = Typo.caption + 1.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        fontWeight = if (w.status == "asking") FontWeight.SemiBold else FontWeight.Normal)
                     if (model.isNotEmpty()) Text(model, color = colors.muted, fontSize = Typo.caption + 1.sp, maxLines = 1)
                 }
             }

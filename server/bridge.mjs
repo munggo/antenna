@@ -27,16 +27,17 @@ import { fcmEnabled, getPrefs, notify, pushEnabled, pushEnabledFor, pushMode, re
 import { readBattery } from "./battery.mjs";
 import { createPromptWatch, readRequests, readWindows, tabFinder } from "./mac-prompts.mjs";
 import { launchBackground } from "../claude-remote/bg-launch.mjs";
-import { createTaskStarter } from "./tasks.mjs";
+import { createAssistantSayer, createTaskStarter } from "./tasks.mjs";
 import { createSession, loadSnapshot, saveSnapshot, snapshotTabs } from "./tabs-restore.mjs";
 import { editorEmpty, LEVELS, parseStatusLine } from "./status-line.mjs";
-import { finishedBackgroundIds, forApp, parseWindows, SEEN_HOOK, SEEN_HOOK_CMD, WINDOW_FORMAT } from "./windows.mjs";
+import { assistantWindow, finishedBackgroundIds, forApp, parseWindows, SEEN_HOOK, SEEN_HOOK_CMD, WINDOW_FORMAT } from "./windows.mjs";
 import { parseHave, snapshotForApp } from "./chat-delta.mjs";
 import { createFeedReviver } from "./feed-revive.mjs";
 import { accountsState, claimsFromUsage, dailyUsage, MIXED_TEXT, mixedDirection, readUsageHistory, recordSharedClaims, recordUsage, recordWorkUsage, sharedLimits, usageHistoryForApp, workUsageForApp } from "./usage-history.mjs";
 import { loadPiAuth, PI_AUTH_FILE, USAGE_AUTH_FILE, usageToken } from "./usage-auth.mjs";
 import { acceptFolderTrust } from "./folder-trust.mjs";
 import { ensureHelper, handleScreen, screenEnabled } from "./screen.mjs";
+import { createVideoUploads, isVideoPath } from "./video-upload.mjs";
 import { createVoice } from "./voice.mjs";
 import { tr } from "../pi-extension/lib/lang.mjs";   // 폰에 보내는 글의 언어(PI_REMOTE_LANG)
 
@@ -609,8 +610,8 @@ function cleanupImages() {
   for (const dir of [IMG_DIR, THUMB_DIR]) {
     try {
       for (const f of readdirSync(dir)) {
-        // 폰에서 올린 사진과 그 썸네일(img-…), 답 속 경로로 본 맥 그림의 사본(mac-…)
-        if (!f.startsWith("img-") && !(dir === THUMB_DIR && f.startsWith("mac-"))) continue;
+        // 폰에서 올린 사진·영상과 그 썸네일(img-…·vid-…), 답 속 경로로 본 맥 그림의 사본(mac-…)
+        if (!f.startsWith("img-") && !(dir === IMG_DIR && f.startsWith("vid-")) && !(dir === THUMB_DIR && f.startsWith("mac-"))) continue;
         const p = `${dir}/${f}`;
         if (Date.now() - statSync(p).mtimeMs > IMG_KEEP_MS) {
           unlinkSync(p);
@@ -621,7 +622,7 @@ function cleanupImages() {
       /* 폴더가 없으면 무시 */
     }
   }
-  if (n) console.log(`[pi-remote] 지난 사진 ${n}개 정리`);
+  if (n) console.log(`[pi-remote] 지난 사진·영상 ${n}개 정리`);
 }
 
 // 맥의 일반 그림(답에 나온 경로를 폰에서 눌러 본 것, 사용자 요청 11-25). 그 파일을 그대로 보내지 않고 늘 sips 로 다시 만들어 보낸다:
@@ -918,6 +919,58 @@ function shutdown() {
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
 
+// 탭을 정해 글 넣기(음성 바로 보내기·단축어 '비서에게 말하기'): 그 탭의 연결부에 잠깐 붙어 보내기 명령을 넣는다(보는 탭의 연결은 그대로).
+// 연결부가 없거나(셸 등) 보낼 수 없는 탭, /명령·!셸 은 그 탭 입력에 붙여 넣고 Enter → "sent" | "pasted" | "failed" 의 약속
+function deliverToTab(key, text, { mode = "auto", images = [], isCommand = /^\s*[\/!]/.test(text) } = {}) {
+  return new Promise((resolveHow) => {
+    if (!/^%\d+$/.test(key) || !listWindows().some((w) => w.key === key)) return resolveHow("failed");   // 이 세션의 탭만
+    const paste = () => {
+      try {
+        // 사진만 보내 글이 '@경로'로 끝나면 빈칸을 붙임: 입력창의 파일 고르기 목록이 Enter 를 먹는다(claude-feed.mjs 의 closeMention)
+        execFileSync(TMUX_BIN, ["load-buffer", "-b", "antenna-send", "-"], { input: /(^|\s)@\S+$/.test(text) ? `${text} ` : text });
+        execFileSync(TMUX_BIN, ["paste-buffer", "-p", "-d", "-b", "antenna-send", "-t", key]);
+        execFileSync(TMUX_BIN, ["send-keys", "-t", key, "Enter"]);
+        return "pasted";
+      } catch {
+        return "failed";
+      }
+    };
+    const s = createConnection(`${FEED_DIR}/${key.replace(/\W/g, "")}.sock`);
+    let buf = "";
+    let done = false;
+    const finish = (how) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolveHow(how === "paste" ? paste() : how);
+      // 보냈으면 연결부가 받아 넣을 때까지 잠깐 열어 둠
+      if (how === "sent") setTimeout(() => s.destroy(), 3000);
+      else s.destroy();
+    };
+    const timer = setTimeout(() => finish("failed"), 5000);
+    s.setEncoding("utf8");
+    s.on("connect", () => s.write('{"hello":true}\n'));
+    s.on("data", (d) => {
+      if (done) return;
+      buf += d;
+      const i = buf.indexOf("\n");
+      if (i < 0) return;
+      // 첫 줄(대화 스냅숏)에 보낼 수 있는지가 있음
+      if (isCommand || !buf.slice(0, i).includes('"canSend":true')) return finish("paste");
+      s.write(`${JSON.stringify({ cmd: "send", text, mode, images })}\n`);
+      finish("sent");
+    });
+    s.on("error", (e) => finish(e.code === "ENOENT" || e.code === "ECONNREFUSED" ? "paste" : "failed"));
+    s.on("close", () => finish("failed"));
+  });
+}
+
+// 단축어 '비서에게 말하기': 새 탭을 열지 않고 비서 탭(@assistant)에 말을 넣는다(12-08)
+const sayToAssistant = createAssistantSayer({
+  find: () => assistantWindow(listWindows()),
+  deliver: (key, text) => deliverToTab(key, text),
+  log: (text) => console.log(`[pi-remote] ${text}`) });
+
 // 단축어로 시킨 일: 폰이 짧은 접속으로 보낸 할 일을 새 백그라운드 탭에서 시작(폰의 '백그라운드로 보내기'와 같은 실행기)
 const startTask = createTaskStarter({
   launch: (o) => {
@@ -995,6 +1048,7 @@ wss.on("connection", (ws, req) => {
 
   // 짧은 접속: 앱이 백그라운드로 깨어났을 때도 잠깐 붙어 요청 하나를 낸다. tmux 를 붙이지 않음
   // - 작업 표시(Live Activity) 토큰 등록  - 단축어로 시킨 일(새 백그라운드 탭에서 시작하고 답을 돌려줌. tasks.mjs)
+  // - 단축어 '비서에게 말하기'(비서 탭에 말을 넣고 답을 돌려줌)
   if (url.pathname === "/push") {
     ws.on("message", (raw) => {
       try {
@@ -1002,6 +1056,7 @@ wss.on("connection", (ws, req) => {
         if (m.type === "live-register") registerLiveStart(String(m.token ?? ""), String(m.env ?? ""));
         if (m.type === "activity-token") registerActivity(Number(m.window), String(m.token ?? ""), String(m.env ?? ""));
         if (m.type === "task-start") ws.send(JSON.stringify(startTask(m)));
+        if (m.type === "assistant-say") sayToAssistant(m).then((r) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(r)));
       } catch {
         /* 잘못된 메시지는 무시 */
       }
@@ -1207,53 +1262,17 @@ wss.on("connection", (ws, req) => {
     s.on("close", () => finish({ error: "closed" }));
   };
 
-  // 다른 탭에 보내기: 그 탭의 연결부에 잠깐 붙어 보내기 명령을 넣는다(지금 보는 탭의 연결은 그대로).
-  // 연결부가 없거나(셸 등) 보낼 수 없는 탭, /명령·!셸 은 그 탭 입력에 붙여 넣고 Enter
+  // 다른 탭에 보내기(음성 바로 보내기가 녹음한 탭에): 못 보냈으면 이 폰에 알림
   const sendToTab = (key, text, mode, images, isCommand) => {
-    const fail = () => ws.readyState === ws.OPEN &&
-      ws.send(JSON.stringify({ type: "chat", d: { t: "notice", text: tr("받아쓴 글을 그 탭에 보내지 못했어요", "Couldn't send the dictated text to that tab") } }));
-    if (!listWindows().some((w) => w.key === key)) return fail();   // 이 세션의 탭만
-    const paste = () => {
-      try {
-        // 사진만 보내 글이 '@경로'로 끝나면 빈칸을 붙임(위 보통 길과 같은 까닭)
-        execFileSync(TMUX_BIN, ["load-buffer", "-b", "antenna-send", "-"], { input: /(^|\s)@\S+$/.test(text) ? `${text} ` : text });
-        execFileSync(TMUX_BIN, ["paste-buffer", "-p", "-d", "-b", "antenna-send", "-t", key]);
-        execFileSync(TMUX_BIN, ["send-keys", "-t", key, "Enter"]);
-      } catch {
-        fail();
+    deliverToTab(key, text, { mode, images, isCommand }).then((how) => {
+      if (how === "failed" && ws.readyState === ws.OPEN) {
+        ws.send(JSON.stringify({ type: "chat", d: { t: "notice", text: tr("받아쓴 글을 그 탭에 보내지 못했어요", "Couldn't send the dictated text to that tab") } }));
       }
-    };
-    const s = createConnection(`${FEED_DIR}/${key.replace(/\W/g, "")}.sock`);
-    let buf = "";
-    let done = false;
-    const finish = (how) => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      if (how === "paste") paste();
-      else if (how === "fail") fail();
-      // 보냈으면 연결부가 받아 넣을 때까지 잠깐 열어 둠
-      if (how === "sent") setTimeout(() => s.destroy(), 3000);
-      else s.destroy();
-    };
-    const timer = setTimeout(() => finish("fail"), 5000);
-    s.setEncoding("utf8");
-    s.on("connect", () => s.write('{"hello":true}\n'));
-    s.on("data", (d) => {
-      if (done) return;
-      buf += d;
-      const i = buf.indexOf("\n");
-      if (i < 0) return;
-      // 첫 줄(대화 스냅숏)에 보낼 수 있는지가 있음
-      if (isCommand || !buf.slice(0, i).includes('"canSend":true')) return finish("paste");
-      s.write(`${JSON.stringify({ cmd: "send", text, mode, images })}\n`);
-      finish("sent");
     });
-    s.on("error", (e) => finish(e.code === "ENOENT" || e.code === "ECONNREFUSED" ? "paste" : "fail"));
-    s.on("close", () => finish("fail"));
   };
 
   const winTimer = setInterval(pushWindows, 1000);
+  const videoUploads = createVideoUploads({ dir: IMG_DIR, log: (m) => console.log(`[pi-remote] ${m}`) });
   pushWindows();
 
   // tmux 종료(세션 없음/detach) → 소켓 닫기
@@ -1463,6 +1482,22 @@ wss.on("connection", (ws, req) => {
           pushWindows();
           return;
         }
+        if (msg.type === "set-assistant") {
+          // 서랍에서 탭을 길게 눌러 '비서로 정하기'·'비서에서 빼기'(12-08). 비서는 세션에 하나: 정하면 다른 탭의 표시는 지운다
+          const idx = clampInt(msg.index, 0, 0, 999);
+          const on = msg.on !== false;
+          for (const w of listWindows()) {
+            if (w.index !== idx && !(on && w.assistant)) continue;
+            try {
+              if (w.index === idx && on) execFileSync(TMUX_BIN, ["set-option", "-w", "-t", w.id, "@assistant", "1"]);
+              else execFileSync(TMUX_BIN, ["set-option", "-w", "-u", "-t", w.id, "@assistant"]);
+            } catch {
+              /* 그새 닫혔으면 무시 */
+            }
+          }
+          pushWindows();
+          return;
+        }
         if (msg.type === "close-window") {
           // 창 닫기(그 창의 pi 도 종료). 마지막 창은 세션이 사라지므로 닫지 않는다.
           const idx = clampInt(msg.index, 0, 0, 999);
@@ -1581,6 +1616,38 @@ wss.on("connection", (ws, req) => {
             console.warn(`[pi-remote] 이미지 저장 실패: ${e.message}`);
             if (typeof msg.id === "string") ws.send(JSON.stringify({ type: "image-saved", id: msg.id, error: e.message }));
           }
+          return;
+        }
+        // 영상(12-08): 앱이 줄인 영상을 조각으로 올린다(video-start → video-chunk… → video-end → video-saved).
+        // 장면 사진은 사진처럼 image 로 따로 오고, 소리는 저장한 영상에서 받아쓴다(video-text)
+        if (msg.type === "video-start" || msg.type === "video-chunk" || msg.type === "video-end") {
+          const id = typeof msg.id === "string" ? msg.id : "";
+          const fail = (e) => {
+            console.warn(`[pi-remote] 영상 받기 실패: ${e.message}`);
+            if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: "video-saved", id, error: e.message }));
+          };
+          try {
+            if (msg.type === "video-start") videoUploads.start(id, msg.size);
+            else if (msg.type === "video-chunk") videoUploads.chunk(id, msg.data);
+            else ws.send(JSON.stringify({ type: "video-saved", id, path: videoUploads.end(id) }));
+          } catch (e) {
+            fail(e);
+          }
+          return;
+        }
+        if (msg.type === "video-text") {
+          const id = typeof msg.id === "string" ? msg.id : "";
+          const reply = (o) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: "video-text", id, ...o })); };
+          if (!isVideoPath(msg.path, IMG_DIR) || !existsSync(msg.path)) {
+            reply({ error: tr("영상 파일이 없어요", "The video file is missing") });
+            return;
+          }
+          voice.transcribeFile({ path: msg.path, lang: msg.lang })
+            .then((r) => reply({ text: r.text }))
+            .catch((e) => {
+              console.warn(`[pi-remote] 영상 받아쓰기 실패: ${e.message}`);
+              reply({ error: e.message });
+            });
           return;
         }
         if (msg.type === "voice-warm") {
@@ -1750,6 +1817,7 @@ wss.on("connection", (ws, req) => {
   ws.on("close", () => {
     console.log(`[pi-remote] 연결 종료: ${peer}`);
     clearInterval(winTimer);
+    videoUploads.abortAll();   // 받다 만 영상은 지움(앱은 끊기면 실패로 보이고 다시 올림)
     closeFeed();
     try {
       term.kill();

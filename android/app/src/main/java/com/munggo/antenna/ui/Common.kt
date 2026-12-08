@@ -148,9 +148,9 @@ fun FoldToggle(collapsed: Boolean, onClick: () -> Unit) {
     )
 }
 
-/** 차례로 깜빡이는 작은 점 3개(클레이 색). 0.6초 동안 진해졌다 0.6초 동안 흐려진다 */
+/** 차례로 깜빡이는 작은 점 3개(기본은 클레이, 사용자를 기다릴 때는 보라). 0.6초 동안 진해졌다 0.6초 동안 흐려진다 */
 @Composable
-fun PulsingDots() {
+fun PulsingDots(color: Color = colors.accent) {
     var t by remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) { while (true) withInfiniteAnimationFrameMillis { t = it } }
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -159,7 +159,7 @@ fun PulsingDots() {
             val x = turn - Math.floor(turn)
             val up = if (x < 0.5) x * 2 else (1 - x) * 2
             val a = 0.25 + 0.75 * up * up * (3 - 2 * up)
-            Box(Modifier.size(5.dp).alpha(a.toFloat()).clip(CircleShape).background(colors.accent))
+            Box(Modifier.size(5.dp).alpha(a.toFloat()).clip(CircleShape).background(color))
         }
     }
 }

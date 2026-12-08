@@ -24,7 +24,14 @@ data class Palette(
     val muted: Color,
     val accent: Color,
     val green: Color,
+    /** 사용자를 기다림(허락·질문·답): 카드·탭·위 줄 모두 이 색 하나 */
     val purple: Color,
+    /** 기다림 카드 바탕 */
+    val purpleTint: Color,
+    /** 기다림 카드 테두리·옅은 막대 */
+    val purpleLine: Color,
+    /** 위 줄 '승인 기다림' 알약·고른 기다리는 탭 */
+    val purpleChip: Color,
     val teal: Color,
     val red: Color,
     val codeInline: Color,
@@ -35,13 +42,15 @@ private fun c(hex: Long) = Color(0xFF000000 or hex)
 val LightPalette = Palette(
     bg = c(0xF7F6F3), bgElevated = c(0xEFEDE8), surface = c(0xFFFFFF), bubble = c(0xEAE7E0), surfaceHigh = c(0xEFEDE8),
     border = Color.Black.copy(alpha = 0.10f), text = c(0x1A1915), muted = c(0x6B675E), accent = c(0xB5532F),
-    green = c(0x3F7D3A), purple = c(0x6D4FB8), teal = c(0x2E7D8C), red = c(0xC0453A), codeInline = c(0xB5532F),
+    green = c(0x3F7D3A), purple = c(0x6D4FB8), purpleTint = c(0xF6F2FC), purpleLine = c(0xDDD2F3), purpleChip = c(0xEFE8FA),
+    teal = c(0x2E7D8C), red = c(0xC0453A), codeInline = c(0xB5532F),
 )
 
 val DarkPalette = Palette(
     bg = c(0x141413), bgElevated = c(0x1B1A18), surface = c(0x24231F), bubble = c(0x2E2C28), surfaceHigh = c(0x2E2C28),
     border = Color.White.copy(alpha = 0.08f), text = c(0xF4F2EC), muted = c(0xA29E94), accent = c(0xD98A66),
-    green = c(0x8DC07E), purple = c(0xB39BEA), teal = c(0x6FB7C4), red = c(0xE5675A), codeInline = c(0xEBA37E),
+    green = c(0x8DC07E), purple = c(0xB39BEA), purpleTint = c(0x262130), purpleLine = c(0x3E3556), purpleChip = c(0x312A42),
+    teal = c(0x6FB7C4), red = c(0xE5675A), codeInline = c(0xEBA37E),
 )
 
 /** 터미널은 맥 화면을 그대로 옮기므로 밝은 화면에서도 어둡게 둔다 */

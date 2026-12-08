@@ -3,6 +3,7 @@
 // 2) 실제 tmux·시험 브리지: 폰처럼 짧은 접속('/push')으로 보내면 새 백그라운드 탭이 그 폴더에서 열리고(시킨 쪽 shortcut) 답이 옴,
 //    같은 요청을 다시 보내도 탭은 하나, 없는 폴더·토큰 없는 접속은 탭을 열지 않음, 앱이 받는 탭 목록에 시킨 쪽이 실림,
 //    시킨 칸이 없어도 끝나기 전까지는 백그라운드 일로 봄(끝나면 폰 알림을 보내려고. bg-launch.mjs 의 bgInfo)
+// 3) 단축어 '비서에게 말하기'(12-08): 비서 탭이 없으면 거절, 앱의 '비서로 정하기'로 정한 탭에 말이 들어감(같은 요청은 한 번만)
 // 시험 세션(shortcuttest)·포트 8788·가짜 홈을 만들고 끝나면 지운다. 쓰는 브리지와 쓰는 tmux 세션은 건드리지 않는다.
 // 실행: node server/test/tasks.test.mjs
 import { execFileSync, spawn } from "node:child_process";
@@ -13,7 +14,7 @@ import { fileURLToPath } from "node:url";
 
 const SERVER = join(dirname(fileURLToPath(import.meta.url)), "..");
 const WebSocket = createRequire(join(SERVER, "package.json"))("ws");
-const { createTaskStarter, resolveFolder } = await import(join(SERVER, "tasks.mjs"));
+const { createAssistantSayer, createTaskStarter, resolveFolder } = await import(join(SERVER, "tasks.mjs"));
 const S = "shortcuttest", PORT = 8788, ROOT = `/tmp/antenna-shortcut-${process.pid}`, HOME = `${ROOT}/home`, TOKEN = "d".repeat(64);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const tm = (...a) => { try { return execFileSync("tmux", a, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return null; } };
@@ -71,6 +72,27 @@ start({ id: id(1), text: "빌드 고치기" });
 ok(calls.length === 4, "5분이 지난 요청 번호는 잊음(다시 보내면 새로 실행)");
 const long = start({ id: id(10), text: "가".repeat(120_000) });
 ok(long.type === "task-started" && calls[4].task.length === 100_000, "아주 긴 글은 10만 자까지만");
+
+// ── 1-2) 비서에게 말하기 판정 ──
+{
+  let ast = null;
+  const said = [];
+  let how = "sent";
+  const say = createAssistantSayer({ find: () => ast, deliver: async (key, text) => { said.push([key, text]); return how; }, now: () => clock });
+  const s0 = await say({ id: id(201), text: "내일 일정 알려 줘" });
+  ok(s0.type === "task-failed" && s0.reason === "no-assistant" && /비서 탭이 없어요/.test(s0.message) && said.length === 0, `비서 탭이 없으면 거절(${s0.message})`);
+  ast = { index: 1, name: "비서", key: "%5" };
+  const s1 = await say({ id: id(202), text: "  내일 일정 알려 줘  " });
+  ok(s1.type === "assistant-said" && s1.window === 1 && s1.name === "비서" && said.length === 1 && said[0][0] === "%5" && said[0][1] === "내일 일정 알려 줘", `비서 탭 칸에 말을 넣고 답함(${JSON.stringify(s1)})`);
+  const s1b = await say({ id: id(202), text: "내일 일정 알려 줘" });
+  ok(said.length === 1 && JSON.stringify(s1b) === JSON.stringify(s1), "같은 요청 번호는 한 번만 넣음");
+  ok((await say({ id: id(203), text: " " })).reason === "empty" && (await say({ text: "일" })).reason === "bad-request" && said.length === 1, "빈 말·요청 번호 없음은 거절");
+  how = "failed";
+  const s4 = await say({ id: id(204), text: "일" });
+  ok(s4.type === "task-failed" && s4.reason === "deliver", `넣지 못하면 거절(${s4.message})`);
+  how = "pasted";
+  ok((await say({ id: id(205), text: "일" })).type === "assistant-said", "연결부가 없어 입력에 붙여 넣어도 들어간 것");
+}
 
 // ── 2) 실제 tmux·시험 브리지 ──
 if (!tm("-V")) {
@@ -139,6 +161,24 @@ try {
   await new Promise((res, rej) => { ws.on("open", res); ws.on("error", rej); });
   const row = await waitFor(() => wins.find((w) => w.index === a.window), 8000);
   ok(row?.bg?.by === "shortcut" && row.bg.from === null && row.bg.fromName === "" && row.bg.done === 0 && row.bg.started > 0, `탭 목록에 시킨 쪽(${JSON.stringify(row?.bg)})`);
+
+  // 3) 비서에게 말하기: 정하기 전에는 거절 → 앱의 '비서로 정하기'로 보통 탭(셸)을 비서로 → 말이 그 셸에 들어가 실행됨
+  const noAst = await ask({ type: "assistant-say", id: id(301), text: "일" });
+  ok(noAst.type === "task-failed" && noAst.reason === "no-assistant", `비서 탭이 없으면 거절(${noAst.message})`);
+  ws.send(JSON.stringify({ type: "set-assistant", index: 0, on: true }));
+  const astRow = await waitFor(() => wins.find((w) => w.index === 0 && w.assistant), 4000);
+  ok(Boolean(astRow) && wins.filter((w) => w.assistant).length === 1, "'비서로 정하기' 뒤 탭 목록에 비서 표시가 실림(하나만)");
+  const mark = `${ROOT}/said.txt`;
+  const said = await ask({ type: "assistant-say", id: id(302), text: `echo 비서 >> ${mark}` });
+  ok(said.type === "assistant-said" && said.window === 0 && said.name === "보통탭", `비서 탭에 넣었다는 답(${JSON.stringify(said)})`);
+  ok(Boolean(await waitFor(() => existsSync(mark), 4000)), "말이 그 탭(셸)에 들어가 실행됨");
+  await ask({ type: "assistant-say", id: id(302), text: `echo 비서 >> ${mark}` });
+  await sleep(600);
+  ok(execFileSync("cat", [mark], { encoding: "utf8" }).trim().split("\n").length === 1, "같은 요청을 다시 보내도 한 번만 들어감");
+  ws.send(JSON.stringify({ type: "set-assistant", index: a.window, on: true }));
+  ok(Boolean(await waitFor(() => wins.find((w) => w.index === a.window)?.assistant && !wins.find((w) => w.index === 0)?.assistant, 4000)), "다른 탭을 비서로 정하면 앞 탭의 표시는 지워짐");
+  ws.send(JSON.stringify({ type: "set-assistant", index: a.window, on: false }));
+  ok(Boolean(await waitFor(() => wins.length && !wins.some((w) => w.assistant), 4000)), "'비서에서 빼기' 뒤에는 비서 탭이 없음");
   ws.close();
 
   // 끝남 알림을 위한 판정: 시킨 칸이 없어도 끝난 때를 적기 전까지는 백그라운드 일

@@ -94,7 +94,8 @@ fun ApprovalCard(
     }
     // 원본(명령·JSON)을 접어 둔 단추가 필요한지
     val hasHiddenRaw = contentText != item.detail
-    val tint = if (isSend) c.accent else c.red
+    // 사용자를 기다리는 카드는 보라. 위험 명령은 허용 단추·이유 글·테두리만 빨강으로 경고
+    val tint = if (isSend) c.purple else c.red
     val risk = item.risk.orEmpty()
     val riskColor = when (risk) {
         "상" -> c.red
@@ -104,17 +105,20 @@ fun ApprovalCard(
     val screen = LocalConfiguration.current.screenHeightDp.dp
 
     CardFrame(
-        borderColor = tint.copy(alpha = 0.55f),
+        borderColor = if (isSend) c.purpleLine else c.red.copy(alpha = 0.55f),
         // 가운데(무엇·맥락·요약·명령·스크립트): 길면 카드 안에서 스크롤(화면 절반까지)
         cap = screen * 0.45f,
         modifier = modifier.testTag("approvalCard"),
+        inner = 14.dp,
         top = {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // 위험도 색 동그라미 + '승인이 필요합니다 (중)'(이모지 대신 동그라미, 위험도는 괄호)
-                Box(Modifier.size(9.dp).clip(CircleShape).background(if (risk.isEmpty()) tint else riskColor))
+                // 보라 원 안 흰 '?' + '승인이 필요합니다 (중)'(위험도는 괄호 안 색으로)
+                Box(Modifier.size(22.dp).clip(CircleShape).background(c.purple), contentAlignment = Alignment.Center) {
+                    Text("?", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                }
                 Text(
                     buildAnnotatedString {
-                        withStyle(SpanStyle(color = c.text)) { append(tr("승인이 필요합니다", "Approval needed")) }
+                        withStyle(SpanStyle(color = c.purple)) { append(tr("승인이 필요합니다", "Approval needed")) }
                         if (risk.isNotEmpty()) withStyle(SpanStyle(color = riskColor)) { append(" (${riskName(risk)})") }
                     },
                     fontSize = Typo.row, fontWeight = FontWeight.SemiBold,
@@ -133,8 +137,8 @@ fun ApprovalCard(
         bottom = {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(
-                    Modifier.weight(1f).height(42.dp).clip(CircleShape).background(c.surface)
-                        .border(1.dp, c.border, CircleShape)
+                    Modifier.weight(1f).height(46.dp).clip(CircleShape).background(c.surface)
+                        .border(1.dp, c.purpleLine, CircleShape)
                         .clickable { onAnswer(false) }
                         .testTag("approvalDeny"),
                     contentAlignment = Alignment.Center,
@@ -142,7 +146,7 @@ fun ApprovalCard(
                     Text(tr("거부", "Deny"), fontSize = Typo.row, fontWeight = FontWeight.Medium, color = c.text)
                 }
                 Box(
-                    Modifier.weight(1f).height(42.dp).clip(CircleShape).background(tint)
+                    Modifier.weight(1f).height(46.dp).clip(CircleShape).background(tint)
                         .clickable { onAnswer(true) }
                         .testTag("approvalAllow"),
                     contentAlignment = Alignment.Center,
@@ -196,11 +200,12 @@ fun ApprovalCard(
                 }
             }
             if (contentText != null) {
-                // 사람에게 보낼 글·읽기 쉬운 항목: 그대로(접히면 6줄, 누르면 전체)
+                // 사람에게 보낼 글·읽기 쉬운 항목: 흰 칸에 그대로(접히면 6줄, 누르면 전체)
+                val box = RoundedCornerShape(12.dp)
                 Text(
                     contentText, fontSize = Typo.row - 1.sp, lineHeight = 20.sp, color = c.text.copy(alpha = 0.92f),
                     maxLines = if (contentExpanded) Int.MAX_VALUE else 6, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.bgElevated)
+                    modifier = Modifier.fillMaxWidth().clip(box).background(c.surface).border(1.dp, c.border, box)
                         .clickable { contentExpanded = !contentExpanded }
                         .padding(10.dp)
                         .testTag("approvalContent"),

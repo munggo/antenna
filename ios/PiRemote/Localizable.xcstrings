@@ -1001,6 +1001,22 @@
         }
       }
     },
+    "· 장면 %lld장" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "· %lld scenes"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "· 장면 %lld장"
+          }
+        }
+      }
+    },
     "가려서 보내고 바로 지워요" : {
       "localizations" : {
         "en" : {
@@ -2941,6 +2957,22 @@
         }
       }
     },
+    "맥에 연결이 끊겨 영상을 올리지 못했어요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lost the connection to the Mac, so the video wasn't uploaded"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맥에 연결이 끊겨 영상을 올리지 못했어요"
+          }
+        }
+      }
+    },
     "맥에 연결하는 중" : {
       "localizations" : {
         "en" : {
@@ -3257,6 +3289,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "맥의 pi·Claude Code를 어디서나 이어서"
+          }
+        }
+      }
+    },
+    "맥의 비서 탭에 말을 보냅니다. 비서가 직접 하거나 다른 탭에 맡기고, 끝나면 폰으로 알려 줍니다." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sends a message to the assistant tab on your Mac. The assistant handles it or hands it to another tab, and notifies your phone when done."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맥의 비서 탭에 말을 보냅니다. 비서가 직접 하거나 다른 탭에 맡기고, 끝나면 폰으로 알려 줍니다."
           }
         }
       }
@@ -4297,6 +4345,102 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "비밀번호처럼 가려서 입력"
+          }
+        }
+      }
+    },
+    "비서로 정하기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make assistant"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "비서로 정하기"
+          }
+        }
+      }
+    },
+    "비서에게 ${text} 말하기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tell the assistant ${text}"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "비서에게 ${text} 말하기"
+          }
+        }
+      }
+    },
+    "비서에게 말하기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tell the assistant"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "비서에게 말하기"
+          }
+        }
+      }
+    },
+    "비서에게 전하지 못했어요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't reach the assistant"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "비서에게 전하지 못했어요"
+          }
+        }
+      }
+    },
+    "비서에게 전했어요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sent to the assistant"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "비서에게 전했어요"
+          }
+        }
+      }
+    },
+    "비서에서 빼기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove as assistant"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "비서에서 빼기"
           }
         }
       }
@@ -5801,6 +5945,118 @@
         }
       }
     },
+    "영상 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "영상 %@"
+          }
+        }
+      }
+    },
+    "영상을 만들지 못했어요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't convert the video"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "영상을 만들지 못했어요"
+          }
+        }
+      }
+    },
+    "영상을 받지 못했어요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't load the video"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "영상을 받지 못했어요"
+          }
+        }
+      }
+    },
+    "영상을 올리는 데 너무 오래 걸려요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploading the video is taking too long"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "영상을 올리는 데 너무 오래 걸려요"
+          }
+        }
+      }
+    },
+    "영상을 올리지 못했어요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't upload the video"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "영상을 올리지 못했어요"
+          }
+        }
+      }
+    },
+    "영상을 읽지 못했어요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't read the video"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "영상을 읽지 못했어요"
+          }
+        }
+      }
+    },
+    "영상이 10분을 넘어요(%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The video is longer than 10 minutes (%@)"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "영상이 10분을 넘어요(%@)"
+          }
+        }
+      }
+    },
     "오류" : {
       "localizations" : {
         "en" : {
@@ -6637,6 +6893,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "작업이 끝난 뒤에 다시 불러올 수 있어요"
+          }
+        }
+      }
+    },
+    "장면 사진을 올리지 못했어요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't upload the scene images"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "장면 사진을 올리지 못했어요"
           }
         }
       }
@@ -8137,6 +8409,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "하위 작업 %lld개 맡김"
+          }
+        }
+      }
+    },
+    "할 말" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "할 말"
           }
         }
       }

@@ -225,7 +225,7 @@ struct InputBar: View {
         } message: {
             Text(accountAskMessage)
         }
-        .photosPicker(isPresented: $showPhotos, selection: $photoItems, maxSelectionCount: 8, matching: .images, preferredItemEncoding: .current)
+        .photosPicker(isPresented: $showPhotos, selection: $photoItems, maxSelectionCount: 8, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current)
         .onChange(of: photoItems) { items in
             guard !items.isEmpty else { return }
             let picked = items
@@ -1131,7 +1131,7 @@ struct InputBar: View {
         NSLog("[perf] 보내기 누름")
         #endif
         let sent = text
-        deliver(sent.trimmingCharacters(in: .whitespacesAndNewlines), images: nil)
+        deliver(sent.trimmingCharacters(in: .whitespacesAndNewlines))
         text = ""
         // 한글 조합 중이던 마지막 글자가 비운 뒤에 다시 들어오는 경우가 있어, 잠시 뒤 그 찌꺼기만 지운다.
         // (예전처럼 키보드를 내렸다 올리지 않으므로 입력창이 출렁이지 않음)
@@ -1143,8 +1143,8 @@ struct InputBar: View {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 
-    /// 지금 탭에 글 보내기. images 가 nil 이면 입력창에 붙인 사진과 함께(음성 바로 보내기는 누를 때 꺼내 둔 사진을 줌)
-    private func deliver(_ body: String, images: [String]?) {
+    /// 지금 탭에 글 보내기(입력창에 붙인 사진·영상과 함께)
+    private func deliver(_ body: String) {
         if body.hasPrefix("/") {
             runCommand(body)   // 직접 친 명령도 선택 화면이 필요하면 터미널로
         } else if let q = meta.questions.first, q.allowsOther, !body.isEmpty {
@@ -1152,15 +1152,22 @@ struct InputBar: View {
             let chosen = picked.sorted().compactMap { q.options.indices.contains($0) ? q.options[$0].label : nil }
             session.answerQuestion(q.id, answers: q.multi ? chosen : [], other: body)
         } else {
-            session.sendMessage(body, mode: sendMode, images: images)
+            session.sendMessage(body, mode: sendMode)
         }
     }
 
     /// 고른 사진들을 입력창에 붙이고 바로 맥에 미리 올린다. 고르자마자 사진 수만큼 '받는 중' 칸부터 띄우고,
     /// 여러 장은 세 장씩 함께 준비한다(11-15 사용자 보고 '고른 뒤 썸네일이 뜨기까지 시간이 걸림': 한 장씩 원본을 받아
     /// 두 번 푼 뒤에야 칸이 떠서, 시뮬레이터에서도 첫 칸 0.8초·둘째 칸 1.1초. 한꺼번에 하면 큰 원본이 메모리에 몰림)
-    private func upload(_ items: [PhotosPickerItem]) async {
+    private func upload(_ picked: [PhotosPickerItem]) async {
         let s = session
+        // 영상은 따로(받아서 줄이고 장면을 뽑음, VideoAttach.swift). 사진은 아래처럼
+        let isVideo = { (i: PhotosPickerItem) in i.supportedContentTypes.contains { $0.conforms(to: .movie) } }
+        for item in picked where isVideo(item) {
+            Task { await Self.prepareVideo(item, session: s) }
+        }
+        let items = picked.filter { !isVideo($0) }
+        guard !items.isEmpty else { return }
         let jobs = items.map { (item: $0, id: s.reserveAttachment()) }
         let t0 = Date()
         #if DEBUG
@@ -1172,6 +1179,18 @@ struct InputBar: View {
                 group.addTask { await Self.prepare(job.item, id: job.id, session: s, since: t0, n: n + 1) }
             }
         }
+    }
+
+    /// 영상 하나: 사진 보관함에서 임시 사본으로 받아 세션에 넘김(받는 동안에도 칸은 '받는 중'으로 먼저 보임)
+    private static func prepareVideo(_ item: PhotosPickerItem, session: TerminalSession) async {
+        guard let movie = try? await item.loadTransferable(type: PickedMovie.self) else {
+            await MainActor.run {
+                session.chat.showNotice(String(localized: "영상을 받지 못했어요"))
+                UINotificationFeedbackGenerator().notificationOccurred(.error)
+            }
+            return
+        }
+        await MainActor.run { session.addVideo(movie.url, owned: true) }
     }
 
     /// 사진 한 장: 받기 → 파일에 들어 있는 미리보기로 칸 채우기 → 긴 변 2048px JPEG 로 줄이기(ProRAW/HEIC 호환) →
@@ -1235,7 +1254,23 @@ enum TabDrafts {
     }
 }
 
-/// 입력창 위 사진 하나: 받는 중·올리는 중(진행 표시, 그림이 오기 전엔 빈 칸) / 완료 / 실패(느낌표), 오른쪽 위 x 로 빼기
+/// 사진 보관함에서 고른 영상: 임시 폴더에 사본을 받는다(원본은 사진 앱 것이라 그대로 쓸 수 없음)
+struct PickedMovie: Transferable {
+    let url: URL
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(contentType: .movie) { movie in
+            SentTransferredFile(movie.url)
+        } importing: { received in
+            let ext = received.file.pathExtension.isEmpty ? "mov" : received.file.pathExtension
+            let copy = FileManager.default.temporaryDirectory.appendingPathComponent("antenna-pick-\(UUID().uuidString).\(ext)")
+            try FileManager.default.copyItem(at: received.file, to: copy)
+            return PickedMovie(url: copy)
+        }
+    }
+}
+
+/// 입력창 위 사진 하나: 받는 중·올리는 중(진행 표시, 그림이 오기 전엔 빈 칸) / 완료 / 실패(느낌표), 오른쪽 위 x 로 빼기.
+/// 영상은 ▶·길이를 붙이고, 줄이고 올리는 동안 진행률(%)을 보인다
 struct AttachmentChip: View {
     let attachment: Attachment
     let onRemove: () -> Void
@@ -1256,7 +1291,13 @@ struct AttachmentChip: View {
                 case .preparing, .uploading:
                     ZStack {
                         RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.black.opacity(0.35))
-                        ProgressView().tint(.white)
+                        if let v = attachment.video, v.progress > 0 {
+                            Text(verbatim: "\(Int(v.progress * 100))%")
+                                .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                                .foregroundColor(.white)
+                        } else {
+                            ProgressView().tint(.white)
+                        }
                     }
                 case .failed:
                     ZStack {
@@ -1267,9 +1308,23 @@ struct AttachmentChip: View {
                     EmptyView()
                 }
             }
+            .overlay(alignment: .bottomLeading) {
+                if let v = attachment.video, v.duration > 0 {
+                    HStack(spacing: 2) {
+                        Image(systemName: "play.fill").font(.system(size: 7))
+                        Text(verbatim: VideoPrep.clock(v.duration))
+                    }
+                    .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1)
+                    .background(Capsule().fill(Color.black.opacity(0.55)))
+                    .padding(3)
+                }
+            }
             .accessibilityElement()
             .accessibilityIdentifier("attachmentThumb")
-            .accessibilityLabel(attachment.preview == nil ? "사진 받는 중" : "사진")
+            .accessibilityLabel(attachment.video != nil ? "영상" : attachment.preview == nil ? "사진 받는 중" : "사진")
             .accessibilityValue(stateName)
 
             Button(action: onRemove) {

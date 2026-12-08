@@ -316,6 +316,18 @@ Things to know:
 - The first time Claude Code starts in a folder it asks whether you trust the folder ("Yes, I trust this folder"). Antenna answers yes for you, since you picked that folder. A new tab opened from the app works the same way.
 - If the Antenna on the Mac is an older version that does not know this action, the shortcut says so. [Update](#updating) the Mac.
 
+## Assistant tab
+
+Make one Claude Code tab your assistant and it becomes the place you always talk to. It does short things itself (checking calendar or mail, looking things up, answering questions) and hands work in other project folders to a background tab in that folder, then tells you the result when the summary comes back.
+
+To set it: in the app's drawer (phone or Mac), long-press a tab and choose **Make assistant**. There is only one assistant, so picking another tab replaces the old one. To undo, choose **Remove as assistant** from the same menu.
+
+- The assistant tab is pinned at the top of the drawer with a sparkle mark. When it waits for an answer or an approval it shows purple text like any other tab.
+- When the app starts fresh it opens the assistant tab. If you opened it from a notification you land on that tab instead, and coming back from another app keeps the tab you were on.
+- The assistant tab's Claude Code gets the assistant role and how to hand work off (the connector hook adds it; if the tab was already running, it applies from the next message). Handed-off work appears in the drawer's background section as "Started by the AI in (assistant tab name)", and when it finishes the summary comes back to the assistant tab and your phone gets a notification.
+- Put anything the assistant should always know (your usual project folders, what to check in the morning) in `~/.config/pi-remote/assistant.md`. If the file exists it is appended to the built-in notes (up to 20,000 characters).
+- The Shortcuts app also gets a **Tell the assistant** action. It puts your words into the assistant tab without opening a new tab. You can also say "Tell the Antenna assistant" to Siri. If there is no assistant tab, the shortcut says so. Everything else (the phone has to reach the Mac, and so on) is the same as in [Shortcuts](#shortcuts).
+
 ## Voice input
 
 Tap the microphone in the input bar and speak: the recording goes to the Mac, and the text the Mac transcribes lands in the input bar. It works in both the phone app and the Mac app. Instead of iPhone dictation, Whisper (large-v3-turbo) on the Mac does the transcribing, so English terms inside Korean speech (commit, TestFlight, GitHub PR and the like) come out right.

@@ -625,11 +625,14 @@ struct UserBubble: View {
     @Environment(\.rewindAction) private var rewindAction
 
     var body: some View {
-        let parts = ImageTokens.split(message.text ?? "")
+        // 영상 묶음(12-08)은 영상 칸으로, 그 밖의 사진 경로는 사진 줄로
+        let videos = VideoTokens.split(ImageTokens.stripNotes(message.text ?? ""))
+        let parts = ImageTokens.split(videos.text)
         HStack {
             Spacer(minLength: 48)
             VStack(alignment: .trailing, spacing: 6) {
                 if VoiceSaid.matches(parts.text) { VoiceTag() }
+                ForEach(Array(videos.blocks.enumerated()), id: \.offset) { _, b in VideoTile(block: b) }
                 if !parts.paths.isEmpty {
                     ThumbRow(paths: parts.paths)
                 } else if let n = message.images, n > 0 {

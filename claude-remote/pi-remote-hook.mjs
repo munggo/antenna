@@ -5,6 +5,7 @@
  * - 아무것도 출력하지 않음(일부 훅의 출력은 대화에 들어감), 항상 0 으로 끝냄(Claude Code 를 막지 않음)
  * - 예외: '/bgtab <할 일>'(명령 파일 ~/.claude/commands/bgtab.md)은 여기서 새 탭을 열고 그 글은 AI 에 보내지 않음(막음 + 안내)
  * - 예외: 비밀번호가 필요한 sudo 명령은 새 탭(🔐sudo)에서 사용자가 확인하고 실행하게 명령을 바꿔 줌(sudo-run.mjs). pi 의 send-guard 와 같은 방식
+ * - 예외: 비서 탭(@assistant)이면 대화 시작·첫 메시지 때 비서 지침을 대화에 넣음(assistant.mjs, 12-08)
  * 작성: 서문교
  */
 import { createConnection } from "node:net";
@@ -174,6 +175,16 @@ process.stdin.on("end", async () => {
     if (childClaude()) {
       if (/^Session(Start|End)$/.test(ev.hook_event_name)) miss(ev.hook_event_name, `그 칸 Claude Code 가 낳은 별도 실행(${String(ev.session_id ?? "").slice(0, 8)})이라 넘기지 않음`);
       return process.exit(0);
+    }
+    // 비서 탭이면 비서 지침을 넣음(대화 시작 때는 늘, 메시지 때는 그 대화에 아직 넣지 않았을 때만)
+    if (ev.hook_event_name === "SessionStart" || ev.hook_event_name === "UserPromptSubmit") {
+      try {
+        const { assistantContext, isAssistantPane } = await import("./assistant.mjs");
+        const ctx = assistantContext({ pane, event: ev, isAssistant: (p) => isAssistantPane(p, TMUX) });
+        if (ctx) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: ev.hook_event_name, additionalContext: ctx } }));
+      } catch (e) {
+        miss(ev.hook_event_name, `비서 지침을 넣지 못함(${String(e?.message ?? e).slice(0, 80)})`);
+      }
     }
     const line = `${JSON.stringify({ cmd: "hook", once: true, event: ev })}\n`;   // once: 보내고 닫는 연결(연결부가 대화를 보내지 않고 '받았음'만 답함)
     if (await send(line)) return process.exit(0);

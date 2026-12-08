@@ -8,11 +8,11 @@
  * - 맥 화면의 '백그라운드: …' 한 줄(bgLine): 시킨 탭에서, 맡긴 백그라운드 탭과 뒤에서 도는 하위 에이전트를 모델·생각 깊이와 함께 보임.
  *   Claude Code 는 연결부가 칸 옵션 @ai_bg_line 에 적고 상태 줄 스크립트가 붙이며, pi 는 확장이 입력창 아래 위젯으로 보임(사용자 결정 11-16)
  * 쓰는 곳: pi 확장 bgtab.ts(/bgtab·background_task 도구)·pi-remote-feed.ts(위젯), Claude Code 훅(/bgtab)·연결부,
- *          브리지(폰 '백그라운드로 보내기'·단축어로 시킨 일)
+ *          브리지(폰 '백그라운드로 보내기'·단축어로 시킨 일), 명령줄(비서·AI 가 일을 맡길 때: 이 파일 맨 아래)
  * 작성: 서문교
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -134,4 +134,45 @@ export function bgLine({ tabs = [], agents = [], jobs = "" } = {}) {
   if (more > 0) parts.push(`에이전트 ${more}`);
   for (const [kind, n] of counts) if (kind !== "에이전트") parts.push(`${kind} ${n}`);
   return parts.length ? `백그라운드: ${parts.join(" · ")}` : "";
+}
+
+/**
+ * 명령줄: Claude Code 탭의 AI(특히 비서 탭)가 다른 폴더에 일을 맡길 때(12-08). 할 일은 표준 입력으로 받는다(따옴표 걱정 없이 여러 줄)
+ *   node bg-launch.mjs --cwd ~/works/my-app [--agent claude|pi] <<'EOF'
+ *   할 일
+ *   EOF
+ * 시킨 칸은 이 명령을 부른 탭(TMUX_PANE), 시킨 쪽은 ai: 끝나면 그 탭에 결과 요약이, 폰에 알림이 간다(서랍에는 'AI가 시킴')
+ */
+export function parseCliArgs(argv, home = HOME) {
+  const o = { agent: "claude", cwd: "" };
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--cwd") o.cwd = argv[++i] ?? "";
+    else if (argv[i] === "--agent") o.agent = argv[++i] ?? "";
+    else throw new Error(tr(`모르는 인자: ${argv[i]}`, `Unknown argument: ${argv[i]}`));
+  }
+  const c = o.cwd.trim();
+  o.cwd = !c || c === "~" ? home : c.startsWith("~/") ? join(home, c.slice(2)) : c;
+  return o;
+}
+
+const isMain = (() => {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+})();
+if (isMain) {
+  try {
+    const o = parseCliArgs(process.argv.slice(2));
+    if (!statSync(o.cwd, { throwIfNoEntry: false })?.isDirectory()) throw new Error(tr(`그 폴더가 없어요: ${o.cwd}`, `No such folder: ${o.cwd}`));
+    const pane = /^%\d+$/.test(process.env.TMUX_PANE ?? "") ? process.env.TMUX_PANE : "";
+    if (!pane) throw new Error(tr("tmux 탭 안에서만 쓸 수 있어요(결과를 돌려받을 탭이 없음)", "Only works inside a tmux tab (no tab to send the result back to)"));
+    const r = launchBackground({ agent: o.agent, cwd: o.cwd, task: readFileSync(0, "utf8"), originPane: pane, by: "ai" });
+    console.log(tr(`뒤 탭 ${r.window}(${r.name})에서 시작했어요. 끝나면 결과 요약이 이 탭으로 오고 폰에 알림이 가요.`,
+      `Started in background tab ${r.window} (${r.name}). When it's done, a summary comes back to this tab and the phone gets a notification.`));
+  } catch (e) {
+    console.error(e.message);
+    process.exit(1);
+  }
 }

@@ -1,11 +1,11 @@
-// 브리지가 띄운 tmux 서버에 브리지 전용 설정이 새지 않는지(server/tabs-restore.mjs 의 tmuxServerEnv·createSession).
+// 브리지가 띄운 tmux 서버에 브리지 전용 설정이 새지 않는지(server/tabs-restore.mjs 의 tmuxServerEnv·createSession), 비서 탭 표시를 저장·되살리는지.
 // 따로 띄운 tmux 서버(-L 소켓)만 쓴다: 쓰는 tmux 서버는 건드리지 않음. 끝나면 그 서버와 소켓 파일을 지운다.
 // 실행: node server/test/tmux-env.test.mjs
 import { execFileSync } from "node:child_process";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createSession, tmuxServerEnv } from "../tabs-restore.mjs";
+import { createSession, snapshotTabs, tmuxServerEnv } from "../tabs-restore.mjs";
 
 let fail = 0;
 const ok = (c, n) => { console.log(`${c ? "통과" : "실패"}: ${n}`); if (!c) fail++; };
@@ -38,6 +38,12 @@ try {
   let inPane = "";
   for (let i = 0; i < 40 && !inPane; i++) { execFileSync("sleep", ["0.1"]); try { inPane = execFileSync("cat", [out], { encoding: "utf8" }); } catch { /* 아직 */ } }
   ok(inPane === "없음|없음", `새 탭의 셸에도 PORT·암호화만 설정이 없음(${inPane})`);
+  // 비서 탭 표시(@assistant): 되살리면 그 탭에 다시 붙고, 저장할 때 읽힘
+  createSession(wrap, "asttest", [{ index: 0, name: "작업", cwd: D, kind: "shell", resume: "" }, { index: 1, name: "비서", cwd: D, kind: "shell", resume: "", assistant: true }]);
+  const ast = tm("list-windows", "-t", "=asttest", "-F", "#{window_index}=#{@assistant}");
+  ok(ast === "0=\n1=1", `되살린 비서 탭에만 표시가 붙음(${ast.replace("\n", " ")})`);
+  const snap = snapshotTabs(wrap, "asttest");
+  ok(snap?.[1]?.assistant === true && !("assistant" in (snap?.[0] ?? {})), `저장할 때 비서 탭 표시를 읽음(${JSON.stringify(snap?.map((x) => x.assistant ?? false))})`);
 } catch (e) {
   ok(false, `시험 중 오류: ${e.message}`);
 } finally {

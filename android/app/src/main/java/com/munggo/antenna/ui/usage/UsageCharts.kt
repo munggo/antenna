@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -19,19 +18,13 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.munggo.antenna.ui.Typo
@@ -202,42 +195,4 @@ private fun niceStep(maxV: Double): Double {
     val n = rough / mag
     val step = (if (n <= 1) 1.0 else if (n <= 2) 2.0 else if (n <= 5) 5.0 else 10.0) * mag
     return maxOf(step, 1.0)
-}
-
-/**
- * 주간 사용률 원형 고리(가운데 %). 90% 넘으면 빨강.
- * inner 가 있으면 두 겹: 바깥은 모든 모델, 안쪽은 모델별 주간 한도(예: Fable)를 각자 자기 한도에 대한 %로 그린다
- */
-@Composable
-fun UsageRing(percent: Double?, color: Color, inner: Double? = null, ringSize: Dp = 58.dp) {
-    val p = colors
-    val measurer = rememberTextMeasurer()
-    val density = LocalDensity.current
-    val label = percent?.let { "${it.roundToInt()}%" } ?: "–"
-    val style = TextStyle(fontSize = (ringSize.value * (if (inner == null) 0.26f else 0.24f)).sp, fontWeight = FontWeight.SemiBold, color = p.text)
-    // 안쪽 고리 안에 들어가게('100%'는 줄어듦, 최대 70%까지)
-    val maxW = if (inner == null) ringSize else ringSize - 24.dp
-    val scale = remember(label, style, maxW, density) {
-        val w = measurer.measure(label, style, maxLines = 1, softWrap = false).size.width
-        val maxPx = with(density) { maxW.toPx() }
-        if (w > maxPx) maxOf(0.7f, maxPx / w) else 1f
-    }
-    Box(Modifier.size(ringSize).testTag("usageRing"), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(ringSize)) {
-            val r = size.minDimension / 2
-            ringArc(percent ?: 0.0, color, p.muted, p.red, 6.dp.toPx(), r)
-            // 바깥 고리(굵기 6) 안쪽 가장자리에서 2 띄움: 3 + 2 + 안쪽 굵기의 반
-            if (inner != null) ringArc(inner, modelColor(p), p.muted, p.red, 4.5.dp.toPx(), r - 7.25.dp.toPx())
-        }
-        Text(label, style = style.copy(fontSize = style.fontSize * scale), maxLines = 1, softWrap = false)
-    }
-}
-
-/** 12시에서 시계 방향으로 차는 고리 한 겹(선 가운데가 반지름 r) */
-private fun DrawScope.ringArc(percent: Double, color: Color, muted: Color, red: Color, width: Float, r: Float) {
-    drawCircle(muted.copy(alpha = 0.22f), radius = r, center = center, style = Stroke(width))
-    val sweep = (percent / 100).coerceIn(0.0, 1.0).toFloat() * 360f
-    if (sweep <= 0f) return
-    drawArc(if (percent >= 90) red else color, startAngle = -90f, sweepAngle = sweep, useCenter = false,
-        topLeft = Offset(center.x - r, center.y - r), size = Size(r * 2, r * 2), style = Stroke(width, cap = StrokeCap.Round))
 }

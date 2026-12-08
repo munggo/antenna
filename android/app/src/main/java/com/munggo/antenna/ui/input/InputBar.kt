@@ -16,13 +16,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -76,6 +81,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -292,11 +298,28 @@ fun InputBar(session: BridgeSession, onTerminalCommand: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxWidth().background(colors.bg).padding(top = 6.dp)) {
+    val showTodos = meta.todos.isNotEmpty() && (session.isWorking || meta.todos.any { it.status != "completed" })
+    // 할 일·허락·질문이 있으면 입력창 칸을 위만 둥근 흰 시트로 넓혀 함께 담고, 입력칸은 테두리 상자로.
+    // 카드가 생기고 사라져도 입력칸이 다시 만들어지지 않게(키보드가 내려가지 않게) 같은 구조에서 모양(바탕·여백·테두리)만 바꾼다
+    val sheet = showTodos || meta.approvals.isNotEmpty() || meta.questions.isNotEmpty()
+    val outerShape = if (sheet) RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp) else RoundedCornerShape(24.dp)
+    val boxShape = RoundedCornerShape(22.dp)
+    // 화면 아래 내비게이션 막대 자리: 시트면 시트 안에 둬 흰색이 화면 끝까지, 아니면 둥근 상자 밖(바탕색)
+    val navPad = Modifier.windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+
+    Column(Modifier.fillMaxWidth().background(colors.bg).padding(top = 6.dp).then(if (sheet) Modifier else navPad)) {
         Column(
-            Modifier.padding(start = 10.dp, end = 10.dp, bottom = 6.dp).fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp)).background(colors.surface).border(1.dp, colors.border, RoundedCornerShape(24.dp)).padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            Modifier.padding(horizontal = if (sheet) 0.dp else 10.dp).padding(bottom = if (sheet) 0.dp else 6.dp).fillMaxWidth()
+                // 시트 위쪽 옅은 그림자(아래는 화면 끝이라 보이지 않음)
+                .shadow(if (sheet) 10.dp else 0.dp, outerShape, clip = false)
+                .background(colors.surface, outerShape)
+                .border(1.dp, if (sheet) Color.Transparent else colors.border, outerShape)
+                .then(if (sheet) navPad else Modifier)
+                .padding(
+                    start = if (sheet) 14.dp else 10.dp, end = if (sheet) 14.dp else 10.dp,
+                    top = if (sheet) 14.dp else 10.dp, bottom = if (sheet) 6.dp else 10.dp,
+                ),
+            verticalArrangement = Arrangement.spacedBy(if (sheet) 12.dp else 10.dp),
         ) {
             if (slashQuery != null) {
                 val list = slashSuggestions(slashQuery, meta.commands)
@@ -308,7 +331,7 @@ fun InputBar(session: BridgeSession, onTerminalCommand: () -> Unit) {
             if (atQuery != null) FilePanel(meta.files, meta.filesLoading || meta.filesQuery != atQuery, meta.filesError) { f ->
                 setText(text.dropLast(atQuery.length + 1) + f.value + if (f.isDir) "" else " ")
             }
-            if (meta.todos.isNotEmpty() && (session.isWorking || meta.todos.any { it.status != "completed" })) TodoPanel(meta.todos)
+            if (showTodos) TodoPanel(meta.todos)
             // 승인이 여러 개면 하나씩(답하면 다음 것이 뜸)
             meta.approvals.firstOrNull()?.let { a ->
                 androidx.compose.runtime.key(a.id) { ApprovalCard(a, meta.approvals.size) { session.answerApproval(a.id, it) } }
@@ -330,110 +353,119 @@ fun InputBar(session: BridgeSession, onTerminalCommand: () -> Unit) {
                 for (a in session.attachments) AttachmentChip(a) { session.removeAttachment(a.id) }
             }
 
-            val stage = session.secretStage
-            if (stage != null) {
-                // 관리자 권한 확인 창(🔐 탭): 단계에 맞는 화면. 확인 단계에는 글을 넣을 칸이 없다(여기에 비밀번호를 치는 일이 없게)
-                when (stage) {
-                    "confirm" -> SecretConfirm(session)
-                    "done" -> Text(tr("끝났어요. 이 탭은 곧 닫혀요.", "Done. This tab will close soon."), color = colors.muted, fontSize = Typo.body,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp))
-                    else -> {
-                        val knowsStage = stage != "unknown"
-                        fun sendSecret() {
-                            if (!connected || (secret.isEmpty() && knowsStage)) return
-                            session.sendSecret(secret); secret = ""
-                        }
-                        BasicTextField(
-                            secret, { secret = it }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
-                            textStyle = TextStyle(color = colors.text, fontSize = Typo.body), cursorBrush = SolidColor(colors.accent),
-                            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp).testTag("secretInput"),
-                            decorationBox = { inner ->
-                                Box { if (secret.isEmpty()) Text(if (!connected) tr("연결 중…", "Connecting…") else tr("비밀번호를 물으면 여기에(가려서 보내요)", "If asked for a password, type it here (sent hidden)"), color = colors.muted, fontSize = Typo.body); inner() }
-                            },
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            SecretChip(if (knowsStage) tr("멈추기", "Stop") else tr("취소", "Cancel"), connected) { session.sendBytes(byteArrayOf(0x03)); secret = "" }
-                            Text(
-                                when { secret.isNotEmpty() -> tr("가려서 보내고 바로 지워요", "Sent hidden, then cleared"); knowsStage -> tr("비밀번호를 물을 때만 넣어 주세요", "Only type it when asked for a password"); else -> tr("비워서 보내면 Enter(실행)", "Send empty to press Enter (run)") },
-                                color = colors.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            // 입력칸과 그 아래 단추 줄(관리자 권한 탭이면 그 단계 화면). 시트면 테두리 상자, 아니면 바깥 둥근 상자가 곧 입력창
+            Column(
+                Modifier.fillMaxWidth()
+                    .background(if (sheet) colors.surface else Color.Transparent, boxShape)
+                    .border(1.dp, if (sheet) colors.border else Color.Transparent, boxShape)
+                    .padding(if (sheet) 10.dp else 0.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                val stage = session.secretStage
+                if (stage != null) {
+                    // 관리자 권한 확인 창(🔐 탭): 단계에 맞는 화면. 확인 단계에는 글을 넣을 칸이 없다(여기에 비밀번호를 치는 일이 없게)
+                    when (stage) {
+                        "confirm" -> SecretConfirm(session)
+                        "done" -> Text(tr("끝났어요. 이 탭은 곧 닫혀요.", "Done. This tab will close soon."), color = colors.muted, fontSize = Typo.body,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp))
+                        else -> {
+                            val knowsStage = stage != "unknown"
+                            fun sendSecret() {
+                                if (!connected || (secret.isEmpty() && knowsStage)) return
+                                session.sendSecret(secret); secret = ""
+                            }
+                            BasicTextField(
+                                secret, { secret = it }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                                textStyle = TextStyle(color = colors.text, fontSize = Typo.body), cursorBrush = SolidColor(colors.accent),
+                                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp).testTag("secretInput"),
+                                decorationBox = { inner ->
+                                    Box { if (secret.isEmpty()) Text(if (!connected) tr("연결 중…", "Connecting…") else tr("비밀번호를 물으면 여기에(가려서 보내요)", "If asked for a password, type it here (sent hidden)"), color = colors.muted, fontSize = Typo.body); inner() }
+                                },
                             )
-                            val ok = connected && !(knowsStage && secret.isEmpty())
-                            RoundButton(if (secret.isEmpty() && !knowsStage) Icons.AutoMirrored.Outlined.KeyboardReturn else Icons.Outlined.ArrowUpward,
-                                colors.accent.copy(alpha = if (ok) 1f else 0.4f), Color.White, "secretSend") { sendSecret() }
-                        }
-                    }
-                }
-            } else {
-                BasicTextField(
-                    field, { field = it },
-                    textStyle = TextStyle(color = colors.text, fontSize = Typo.body, lineHeight = 22.sp),
-                    cursorBrush = SolidColor(colors.accent), maxLines = 8,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).padding(top = 4.dp).focusRequester(focusRequester)
-                        .onFocusChanged { focused = it.isFocused }.testTag("composerInput"),
-                    decorationBox = { inner ->
-                        Box {
-                            if (text.isEmpty()) {
-                                val q = meta.questions.firstOrNull()
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                SecretChip(if (knowsStage) tr("멈추기", "Stop") else tr("취소", "Cancel"), connected) { session.sendBytes(byteArrayOf(0x03)); secret = "" }
                                 Text(
-                                    when {
-                                        !connected -> tr("연결 중… 연결되면 보낼 수 있어요", "Connecting… You can send once connected")
-                                        q?.kind == "input" -> q.placeholder?.ifEmpty { null } ?: tr("여기에 써서 답하기", "Type your answer here")
-                                        q?.allowsOther == true -> tr("직접 입력해 답하기", "Type your own answer")
-                                        session.isWorking -> modePlaceholder(sendMode)
-                                        else -> tr("${meta.agentName}에게 메시지 보내기", "Message ${meta.agentName}")
-                                    },
-                                    color = colors.muted, fontSize = Typo.body, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    when { secret.isNotEmpty() -> tr("가려서 보내고 바로 지워요", "Sent hidden, then cleared"); knowsStage -> tr("비밀번호를 물을 때만 넣어 주세요", "Only type it when asked for a password"); else -> tr("비워서 보내면 Enter(실행)", "Send empty to press Enter (run)") },
+                                    color = colors.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                                 )
+                                val ok = connected && !(knowsStage && secret.isEmpty())
+                                RoundButton(if (secret.isEmpty() && !knowsStage) Icons.AutoMirrored.Outlined.KeyboardReturn else Icons.Outlined.ArrowUpward,
+                                    colors.accent.copy(alpha = if (ok) 1f else 0.4f), Color.White, "secretSend") { sendSecret() }
                             }
-                            inner()
                         }
-                    },
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PlusMenu(
-                        onFile = {
-                            val t = if (text.isNotEmpty() && !text.last().isWhitespace()) "$text " else text
-                            setText("$t@"); runCatching { focusRequester.requestFocus() }
-                        },
-                        onPhotos = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                    )
-                    // 가운데 칩: 글자가 잘리지 않게 넘치면 옆으로 밀어 보기
-                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        if (session.isWorking) {
-                            // 질문에 답하는 중에는 보내기 방식이 의미 없음(쓴 글이 곧 답)
-                            if (meta.questions.isEmpty()) SendModeMenu(sendMode) { sendMode = it }
-                        } else {
-                            ThinkingMenu(session)
-                            ModelMenu(session)
-                        }
-                        AccountChip(session) { accountAsk = it }
-                        PermModeChip(session)
                     }
-                    when {
-                        canSend -> Box {
-                            var menu by remember { mutableStateOf(false) }
-                            Box(
-                                Modifier.size(34.dp).clip(CircleShape).background(colors.accent)
-                                    .combinedClickable(onClick = { send() }, onLongClick = { menu = true }).testTag("sendButton"),
-                                contentAlignment = Alignment.Center,
-                            ) { Icon(Icons.Outlined.ArrowUpward, tr("보내기", "Send"), tint = Color.White, modifier = Modifier.size(18.dp)) }
-                            // 길게 누르면: 새 탭에서 백그라운드로(끝나면 폰 알림, 이 탭에 결과 요약)
-                            DropdownMenu(menu, { menu = false }) {
-                                DropdownMenuItem(text = { Text(tr("백그라운드로 보내기(새 탭)", "Send to background (new tab)")) },
-                                    onClick = { menu = false; sendBackground() }, modifier = Modifier.testTag("menuBackground"))
+                } else {
+                    BasicTextField(
+                        field, { field = it },
+                        textStyle = TextStyle(color = colors.text, fontSize = Typo.body, lineHeight = 22.sp),
+                        cursorBrush = SolidColor(colors.accent), maxLines = 8,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).padding(top = 4.dp).focusRequester(focusRequester)
+                            .onFocusChanged { focused = it.isFocused }.testTag("composerInput"),
+                        decorationBox = { inner ->
+                            Box {
+                                if (text.isEmpty()) {
+                                    val q = meta.questions.firstOrNull()
+                                    Text(
+                                        when {
+                                            !connected -> tr("연결 중… 연결되면 보낼 수 있어요", "Connecting… You can send once connected")
+                                            q?.kind == "input" -> q.placeholder?.ifEmpty { null } ?: tr("여기에 써서 답하기", "Type your answer here")
+                                            q?.allowsOther == true -> tr("직접 입력해 답하기", "Type your own answer")
+                                            session.isWorking -> modePlaceholder(sendMode)
+                                            else -> tr("${meta.agentName}에게 메시지 보내기", "Message ${meta.agentName}")
+                                        },
+                                        color = colors.muted, fontSize = Typo.body, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                inner()
                             }
+                        },
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        PlusMenu(
+                            onFile = {
+                                val t = if (text.isNotEmpty() && !text.last().isWhitespace()) "$text " else text
+                                setText("$t@"); runCatching { focusRequester.requestFocus() }
+                            },
+                            onPhotos = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        )
+                        // 가운데 칩: 글자가 잘리지 않게 넘치면 옆으로 밀어 보기
+                        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            if (session.isWorking) {
+                                // 질문에 답하는 중에는 보내기 방식이 의미 없음(쓴 글이 곧 답)
+                                if (meta.questions.isEmpty()) SendModeMenu(sendMode) { sendMode = it }
+                            } else {
+                                ThinkingMenu(session)
+                                ModelMenu(session)
+                            }
+                            AccountChip(session) { accountAsk = it }
+                            PermModeChip(session)
                         }
-                        session.isWorking && !hasText && session.attachments.isEmpty() ->
-                            RoundButton(Icons.Filled.Stop, colors.text, colors.bg, "stopButton", iconSize = 14) {
-                                session.interrupt(); haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        when {
+                            canSend -> Box {
+                                var menu by remember { mutableStateOf(false) }
+                                Box(
+                                    Modifier.size(34.dp).clip(CircleShape).background(colors.accent)
+                                        .combinedClickable(onClick = { send() }, onLongClick = { menu = true }).testTag("sendButton"),
+                                    contentAlignment = Alignment.Center,
+                                ) { Icon(Icons.Outlined.ArrowUpward, tr("보내기", "Send"), tint = Color.White, modifier = Modifier.size(18.dp)) }
+                                // 길게 누르면: 새 탭에서 백그라운드로(끝나면 폰 알림, 이 탭에 결과 요약)
+                                DropdownMenu(menu, { menu = false }) {
+                                    DropdownMenuItem(text = { Text(tr("백그라운드로 보내기(새 탭)", "Send to background (new tab)")) },
+                                        onClick = { menu = false; sendBackground() }, modifier = Modifier.testTag("menuBackground"))
+                                }
                             }
-                        else -> Box(Modifier.size(34.dp).clip(CircleShape).background(colors.accent.copy(alpha = 0.4f)).testTag("sendButtonDisabled"),
-                            contentAlignment = Alignment.Center) {
-                            if (uploading) CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
-                            else Icon(Icons.Outlined.ArrowUpward, null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(18.dp))
+                            session.isWorking && !hasText && session.attachments.isEmpty() ->
+                                RoundButton(Icons.Filled.Stop, colors.text, colors.bg, "stopButton", iconSize = 14) {
+                                    session.interrupt(); haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                }
+                            else -> Box(Modifier.size(34.dp).clip(CircleShape).background(colors.accent.copy(alpha = 0.4f)).testTag("sendButtonDisabled"),
+                                contentAlignment = Alignment.Center) {
+                                if (uploading) CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                                else Icon(Icons.Outlined.ArrowUpward, null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(18.dp))
+                            }
                         }
                     }
                 }

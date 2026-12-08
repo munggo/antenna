@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 
 /// 시뮬레이터에서 실제로 탭·스크롤·길게 누르기를 해서 동작을 확인한다.
@@ -3138,6 +3139,118 @@ final class PiRemoteUITests: XCTestCase {
         }
         XCTAssertTrue(el("drawer").exists && row.isHittable, "목록을 올리면 그 줄이 화면에 보여야 함(서랍은 열린 채)")
         shot("ww-shortcut")
+    }
+
+    /// AAJ. 비서 탭(12-08): 서랍에서 탭을 길게 눌러 '비서로 정하기' → 그 탭이 서랍 맨 위에 고정되고,
+    ///      앱을 새로 켜면 그 탭부터 열리며, 단축어 '비서에게 말하기'가 그 탭에 말을 넣는다(셸 탭이라 그 말이 셸에서 돌아 파일을 만듦).
+    ///      끝에 '비서에서 빼기'로 되돌린다(다음 시험이 처음 탭 기준이라)
+    func testAAJ_AssistantTab() throws {
+        guard let win = try? String(contentsOfFile: "/tmp/ptest/assistant-win", encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
+              !win.isEmpty else { throw XCTSkip("비서 시험 준비 안 됨") }
+        let said = "/tmp/ptest/assistant-said"
+        try? FileManager.default.removeItem(atPath: said)
+        openDrawer()
+        let row = el("tab-\(win)")
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "비서시험 탭이 서랍에 보여야 함")
+        let first = el("tab-0")
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        XCTAssertGreaterThan(row.frame.minY, first.frame.minY, "정하기 전에는 번호 차례(0번 탭 아래)")
+        if !row.isHittable {
+            let from = first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -400)))
+        }
+        row.press(forDuration: 1.0)
+        let make = app.buttons["비서로 정하기"]
+        XCTAssertTrue(make.waitForExistence(timeout: 5), "길게 누르면 '비서로 정하기'가 있어야 함")
+        make.tap()
+        // 맨 위로 올라옴(0번 탭보다 위)
+        let pinned = expectation(for: NSPredicate { _, _ in self.el("tab-\(win)").frame.minY < self.el("tab-0").frame.minY }, evaluatedWith: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [pinned], timeout: 8), .completed, "비서로 정한 탭이 서랍 맨 위에 고정돼야 함")
+        shot("aaj-drawer")
+
+        // 새로 켜면 비서 탭부터, 단축어 '비서에게 말하기'는 그 탭으로
+        app.terminate()
+        app.launchEnvironment["PI_REMOTE_TEST_ASSISTANT"] = "1"
+        app.launchEnvironment["PI_REMOTE_TEST_SAY"] = "echo 비서 > \(said)"
+        app.launch()
+        openDrawer()
+        let active = expectation(for: NSPredicate(format: "value == '선택됨'"), evaluatedWith: el("tab-\(win)"))
+        XCTAssertEqual(XCTWaiter().wait(for: [active], timeout: 20), .completed, "새로 켜면 비서 탭이 지금 탭이어야 함(현재: \(el("tab-\(win)").value ?? "-"))")
+        let arrived = expectation(for: NSPredicate { _, _ in FileManager.default.fileExists(atPath: said) }, evaluatedWith: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [arrived], timeout: 20), .completed, "단축어 '비서에게 말하기'의 말이 비서 탭에 들어가야 함")
+        shot("aaj-launch")
+
+        // 되돌리기
+        el("tab-\(win)").press(forDuration: 1.0)
+        let unmake = app.buttons["비서에서 빼기"]
+        XCTAssertTrue(unmake.waitForExistence(timeout: 5), "비서 탭을 길게 누르면 '비서에서 빼기'가 있어야 함")
+        unmake.tap()
+        let back = expectation(for: NSPredicate { _, _ in self.el("tab-\(win)").frame.minY > self.el("tab-0").frame.minY }, evaluatedWith: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [back], timeout: 8), .completed, "빼면 번호 차례로 돌아가야 함")
+    }
+
+    /// AAK. 영상 첨부(12-08): 사진 보관함에서 영상을 고르면 칸에 ▶·길이와 진행률이 보이고, 줄여 맥에 올리고 소리까지 받아쓴 뒤 '준비됨'.
+    ///      보내면 말풍선에 영상 칸(장면 그림·받아쓴 말)이 뜨고, 맥(가짜 대화 탭)에는 영상 묶음 글(영상 경로·장면 사진 '@경로'·받아쓴 말)과 본문이 간다.
+    ///      맥에 저장한 영상은 1280px 이하로 줄어 있어야 한다. 시험 영상은 test/app.sh 가 시뮬레이터 사진 보관함에 한 번 넣어 둔다(ffmpeg 필요)
+    func testAAK_VideoAttach() throws {
+        guard FileManager.default.fileExists(atPath: "/tmp/ptest/video-ok") else { throw XCTSkip("영상 시험 준비 안 됨(ffmpeg 없음)") }
+        guard let wins = try? String(contentsOfFile: "/tmp/ptest/cache-wins", encoding: .utf8),
+              let win = wins.split(separator: " ").compactMap({ Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) }).last
+        else { throw XCTSkip("가짜 대화 탭 준비 안 됨") }
+        let sent = "/tmp/ptest/cache2-sent"
+        try? FileManager.default.removeItem(atPath: sent)
+        openTab(win)
+        let plus = el("plusMenu")
+        XCTAssertTrue(plus.waitForExistence(timeout: 20), "+ 단추가 보여야 함")
+        plus.tap()
+        let library = app.buttons["사진 보관함"]
+        XCTAssertTrue(library.waitForExistence(timeout: 5), "+ 메뉴에 사진 보관함이 있어야 함")
+        library.tap()
+        let videos = app.images.matching(NSPredicate(format: "label BEGINSWITH '비디오' OR label BEGINSWITH '동영상' OR label BEGINSWITH 'Video'"))
+        guard videos.firstMatch.waitForExistence(timeout: 15) else {
+            print("[AAK] 고르기 창 화면 트리:\n\(app.debugDescription)")
+            XCTFail("고르기 창에 영상이 보여야 함")
+            return
+        }
+        videos.firstMatch.tap()
+        let add = app.buttons.matching(identifier: "Add").firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 5), "고르기 창에 추가 단추가 있어야 함")
+        add.tap()
+
+        let chip = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'attachmentThumb' AND label == '영상'")).firstMatch
+        XCTAssertTrue(chip.waitForExistence(timeout: 15), "영상 칸이 입력창에 떠야 함")
+        let t0 = Date()
+        let ready = expectation(for: NSPredicate(format: "value == 'ready'"), evaluatedWith: chip)
+        XCTAssertEqual(XCTWaiter().wait(for: [ready], timeout: 90), .completed, "영상이 줄고 올라가고 받아써져 '준비됨'이 돼야 함(현재: \(chip.value ?? "-"))")
+        print(String(format: "[AAK] 영상 준비 %.1f초", Date().timeIntervalSince(t0)))
+        shot("aak-chip")
+
+        let input = el("composerInput")
+        input.tap()
+        input.typeText("영상 시험")
+        el("sendButton").tap()
+        XCTAssertTrue(el("bubbleVideoTile").waitForExistence(timeout: 15), "말풍선에 영상 칸이 보여야 함")
+        XCTAssertTrue(app.staticTexts["영상 속 시험 말"].waitForExistence(timeout: 5), "영상 칸 아래에 받아쓴 말이 보여야 함")
+        shot("aak-bubble")
+
+        // 맥 쪽: 가짜 대화 탭이 받은 글
+        let got = expectation(for: NSPredicate { _, _ in FileManager.default.fileExists(atPath: sent) }, evaluatedWith: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [got], timeout: 10), .completed, "맥의 탭이 메시지를 받아야 함")
+        let line = (try? String(contentsOfFile: sent, encoding: .utf8)) ?? ""
+        let text = ((try? JSONSerialization.jsonObject(with: Data((line.split(separator: "\n").last ?? "").utf8))) as? [String: Any])?["text"] as? String ?? ""
+        let video = text.range(of: #"\[video (/\S+/vid-\d+\.mp4) · 0:0\d\]"#, options: .regularExpression).map { String(text[$0]) } ?? ""
+        XCTAssertFalse(video.isEmpty, "영상 묶음의 머리(경로·길이)가 있어야 함(받은 글: \(text.prefix(300)))")
+        XCTAssertTrue(text.range(of: #"\nframes [0-9: ]+: @/\S+/img-\d+\.jpg"#, options: .regularExpression) != nil, "장면 사진이 '@경로'로 들어가야 함")
+        XCTAssertTrue(text.contains("\nspeech: 영상 속 시험 말\n[/video]"), "받아쓴 말이 들어가야 함")
+        XCTAssertTrue(text.hasSuffix("[/video]\n영상 시험"), "본문은 영상 묶음 뒤에(현재 끝: \(text.suffix(40)))")
+        if let r = video.range(of: #"/\S+\.mp4"#, options: .regularExpression) {
+            let path = String(video[r])
+            let size = (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? NSNumber)?.intValue ?? 0
+            XCTAssertGreaterThan(size, 10_000, "맥에 영상 파일이 있어야 함(\(path))")
+            let track = AVURLAsset(url: URL(fileURLWithPath: path)).tracks(withMediaType: .video).first
+            let side = track.map { max($0.naturalSize.width, $0.naturalSize.height) } ?? 0
+            XCTAssertTrue(side > 0 && side <= 1280, "맥에 올린 영상은 긴 변 1280 이하로 줄어 있어야 함(현재 \(side))")
+        }
     }
 
     /// TT. 사진 보관함에서 두 장을 고르면 입력창에 두 칸이 뜨고, 그림이 채워진 뒤 맥에 올라가야 한다

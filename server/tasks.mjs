@@ -5,6 +5,7 @@
  * - 탭은 폰의 '백그라운드로 보내기'와 같은 실행기(claude-remote/bg-launch.mjs)로 연다. 시킨 쪽은 'shortcut':
  *   끝나면 그 탭의 연결부가 걸린 시간과 상관없이 폰에 알리고, 앱 서랍의 '백그라운드' 칸에 '단축어로 시킴'으로 보인다
  * - 앱은 맥 주소 후보마다 같은 요청을 보낸다(먼저 닿는 길을 모름) → 요청 번호(id)가 같은 것은 한 번만 실행하고 같은 답을 돌려준다
+ * - 단축어 '비서에게 말하기'(12-08)는 새 탭을 열지 않고 비서 탭(@assistant)에 말을 넣는다(createAssistantSayer)
  * 작성: 서문교
  */
 import { statSync } from "node:fs";
@@ -59,6 +60,38 @@ export function createTaskStarter({ launch, home, session, now = Date.now, log =
   return function start(m) {
     const id = String(m?.id ?? "");
     if (!ID_RE.test(id)) return { type: "task-failed", id: "", reason: "bad-request", message: tr("요청 번호가 잘못됐어요", "Invalid request ID") };
+    for (const [k, v] of seen) if (now() - v.at > KEEP_MS) seen.delete(k);
+    const done = seen.get(id);
+    if (done) return done.reply;
+    const reply = run(m, id);
+    seen.set(id, { at: now(), reply });
+    return reply;
+  };
+}
+
+/**
+ * 단축어 '비서에게 말하기': 폰이 짧은 접속으로 보낸 말을 비서 탭에 넣는다 → say(요청) 은 폰에 돌려줄 답의 약속:
+ *   { type: "assistant-said", id, window, name } | { type: "task-failed", id, reason, message }
+ * find(): 비서 탭 { index, name, key } 또는 null. deliver(칸, 글): "sent"(연결부가 받음) | "pasted"(입력에 붙여 넣음) | "failed" 의 약속
+ * 주소 후보마다 같은 요청이 오므로 같은 번호는 한 번만 넣고 같은 답을 돌려준다(위 createTaskStarter 와 같음)
+ */
+export function createAssistantSayer({ find, deliver, now = Date.now, log = () => {} }) {
+  const seen = new Map();   // 요청 번호 → { at, reply(약속) }
+  const run = async (m, id) => {
+    const fail = (reason, message) => ({ type: "task-failed", id, reason, message });
+    const text = typeof m.text === "string" ? m.text.trim().slice(0, MAX_TASK) : "";
+    if (!text) return fail("empty", tr("할 말이 비어 있어요", "The message is empty"));
+    const w = find();
+    if (!w) return fail("no-assistant", tr("맥에 비서 탭이 없어요. Antenna 앱 서랍에서 탭을 길게 눌러 '비서로 정하기'를 골라 주세요",
+      "There's no assistant tab on the Mac. In the Antenna drawer, long-press a tab and choose 'Make assistant'"));
+    const how = await deliver(w.key, text);
+    if (how !== "sent" && how !== "pasted") return fail("deliver", tr("비서 탭에 넣지 못했어요", "Couldn't deliver it to the assistant tab"));
+    log(`비서에게 말하기: 탭 ${w.index}(${w.name}, ${how === "sent" ? "연결부" : "붙여 넣기"})`);
+    return { type: "assistant-said", id, window: w.index, name: w.name };
+  };
+  return function say(m) {
+    const id = String(m?.id ?? "");
+    if (!ID_RE.test(id)) return Promise.resolve({ type: "task-failed", id: "", reason: "bad-request", message: tr("요청 번호가 잘못됐어요", "Invalid request ID") });
     for (const [k, v] of seen) if (now() - v.at > KEEP_MS) seen.delete(k);
     const done = seen.get(id);
     if (done) return done.reply;

@@ -15,8 +15,53 @@ struct Attachment: Identifiable, Equatable {
     let id: String
     var preview: Data?          // 입력창 썸네일용 작은 JPEG(사진을 받기 전에는 없음)
     var state: State
+    /// 영상이면 그 정보(12-08). 준비가 끝나면 state 의 경로는 맥에 저장한 영상
+    var video: VideoInfo?
 
     var path: String? { if case .ready(let p) = state { return p } else { return nil } }
+    /// 함께 넣을 사진 경로: 사진은 자기, 영상은 장면 사진들
+    var imagePaths: [String] {
+        guard let p = path else { return [] }
+        return video.map { $0.frames.map(\.path) } ?? [p]
+    }
+}
+
+/// 영상 첨부의 진행과 결과(VideoAttach.swift 가 채움)
+struct VideoInfo: Equatable {
+    var duration: Double = 0
+    /// 맥에 올린 장면 사진(시각, 경로)
+    var frames: [VideoFrame] = []
+    /// 받아쓴 소리(소리가 없거나 받아쓰지 못했으면 nil)
+    var speech: String?
+    /// 줄이고 올리는 진행(0~1)
+    var progress: Double = 0
+    /// 실패했을 때 까닭
+    var error: String?
+}
+
+struct VideoFrame: Equatable {
+    let time: Double
+    let path: String
+}
+
+/// 입력창에 붙인 것들을 보낼 글로: 사진은 글 앞에 '@경로', 영상은 묶음 글(VideoPrep.block).
+/// images 는 확장(pi)에 함께 넘길 사진 경로(영상은 장면 사진). 영상이 없으면 예전과 같은 모양('@경로 @경로 글')
+enum AttachmentText {
+    static func compose(_ list: [Attachment], body: String) -> (text: String, images: [String]) {
+        let ready = list.filter { $0.path != nil }
+        let photos = ready.filter { $0.video == nil }.compactMap { $0.path.map { "@\($0)" } }
+        let videos = ready.compactMap { a -> String? in
+            guard let v = a.video, let p = a.path else { return nil }
+            return VideoPrep.block(path: p, duration: v.duration, frames: v.frames.map { ($0.time, $0.path) }, speech: v.speech)
+        }
+        let images = ready.flatMap(\.imagePaths)
+        if videos.isEmpty {
+            return ((photos + (body.isEmpty ? [] : [body])).joined(separator: " "), images)
+        }
+        let head = photos.joined(separator: " ")
+        let parts = (head.isEmpty ? [] : [head]) + videos + (body.isEmpty ? [] : [body])
+        return (parts.joined(separator: "\n"), images)
+    }
 }
 
 /// 글 속 사진 경로(@…/.cache/pi-remote/img-숫자.jpg, ![](…)) 를 찾아 그림으로 바꿔 보여주기 위한 도구
@@ -27,6 +72,11 @@ enum ImageTokens {
     /// pi 가 사진을 받으면 모델에게 알려주려고 덧붙이는 크기 안내 → 말풍선에선 숨김
     private static let piImageNote = try! NSRegularExpression(
         pattern: #"\s*\[Image: original \d+x\d+, displayed at \d+x\d+\.[^\]]*\]"#)
+
+    /// pi 가 붙인 사진 크기 안내를 지운다(영상 묶음을 읽기 전에)
+    static func stripNotes(_ text: String) -> String {
+        piImageNote.stringByReplacingMatches(in: text, range: NSRange(location: 0, length: (text as NSString).length), withTemplate: "")
+    }
 
     /// 글에서 사진 경로를 뽑고, 경로를 지운 나머지 글을 돌려준다
     static func split(_ text: String) -> (paths: [String], text: String) {
@@ -228,6 +278,63 @@ struct ThumbView: View {
 
 /// 말풍선 위 사진들(오른쪽 정렬). 한 줄에 최대 3장, 넘치면 다음 줄로.
 /// (한 줄에 다 늘어놓으면 사진이 많을 때 화면보다 넓어져 화면 전체가 옆으로 밀렸음)
+/// 말풍선의 영상 칸(12-08): 가운데 장면 그림에 ▶·길이, 아래에 받아쓴 소리. 누르면 장면 사진들을 크게 본다
+struct VideoTile: View {
+    let block: VideoTokens.Block
+    static let width: CGFloat = 220
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ZStack(alignment: .bottomLeading) {
+                if let first = block.frames.first {
+                    ThumbView(path: first, axId: "bubbleVideo")
+                } else {
+                    Theme.surfaceHigh
+                }
+                Image(systemName: "play.circle.fill")
+                    .font(.system(size: 34))
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(.white, Color.black.opacity(0.45))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .allowsHitTesting(false)
+                HStack(spacing: 4) {
+                    Image(systemName: "video.fill").font(.system(size: 10))
+                    Text(verbatim: block.duration)
+                    if block.frames.count > 1 { Text("· 장면 \(block.frames.count)장") }
+                }
+                .font(.system(size: Typo.caption, weight: .semibold).monospacedDigit())
+                .foregroundColor(.white)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(Capsule().fill(Color.black.opacity(0.55)))
+                .padding(7)
+                .allowsHitTesting(false)
+            }
+            .frame(width: Self.width, height: Self.width * 9 / 16)
+            .clipped()
+            if !block.speech.isEmpty {
+                Foldable(guess: Fold.guessBubble(block.speech), fade: Theme.bubble) {
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: "waveform").font(.system(size: 11)).foregroundColor(Theme.muted).padding(.top, 2)
+                        Text(block.speech)
+                            .font(.system(size: Typo.caption + 1))
+                            .foregroundColor(Theme.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .frame(width: Self.width, alignment: .leading)
+                .background(Theme.bubble)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("bubbleVideoTile")
+        .accessibilityLabel(Text("영상 \(block.duration)"))
+    }
+}
+
 struct ThumbRow: View {
     let paths: [String]
     static let side: CGFloat = 88

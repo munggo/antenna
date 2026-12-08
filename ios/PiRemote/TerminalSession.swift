@@ -26,6 +26,8 @@ struct TmuxWindow: Identifiable, Equatable {
     var account: TabAccount? = nil
     /// 탭 칸 번호(%12 처럼). 폰이 탭마다 대화를 저장하는 열쇠(11-25). 예전 맥은 주지 않음("")
     var key: String = ""
+    /// 비서 탭(맥 탭 옵션 @assistant, 12-08): 서랍 맨 위에 고정, 앱을 새로 켜면 이 탭부터, 단축어 '비서에게 말하기'가 이 탭으로 보냄
+    var assistant: Bool = false
     var id: Int { index }
 
     /// '끝난 것 모두 닫기'로 닫을 탭: 결과를 보냈고, 다시 일하거나 묻지 않으며, 뒤에서 도는 일도 없음(맥 브리지 server/windows.mjs 와 같은 규칙)
@@ -474,7 +476,7 @@ final class TerminalSession: NSObject, ObservableObject {
 
     /// 그 사진 칸을 고친다(지금 탭에 없으면 다른 탭에 맡겨 둔 것에서 찾음: 올리는 사이 탭을 옮겨도 결과가 남게). 칸이 없으면 false
     @discardableResult
-    private func updateAttachment(_ id: String, _ change: (inout Attachment) -> Void) -> Bool {
+    func updateAttachment(_ id: String, _ change: (inout Attachment) -> Void) -> Bool {
         if let i = attachments.firstIndex(where: { $0.id == id }) {
             change(&attachments[i])
             return true
@@ -548,6 +550,9 @@ final class TerminalSession: NSObject, ObservableObject {
         let all = voiceWaiters
         voiceWaiters = [:]
         for c in all.values { c.resume(throwing: VoiceError.offline) }
+        let replies = replyWaiters
+        replyWaiters = [:]
+        for c in replies.values { c.resume(throwing: VoiceError.offline) }
     }
 
     /// 줄인 사진을 맥에 미리 올린다(보내기 전까지 pi 에는 넣지 않음). 그사이 칸을 뺐으면 올리지 않음
@@ -560,23 +565,67 @@ final class TerminalSession: NSObject, ObservableObject {
         }
     }
 
-    func removeAttachment(_ id: String) { attachments.removeAll { $0.id == id } }
+    func removeAttachment(_ id: String) {
+        attachments.removeAll { $0.id == id }
+        videoTasks.removeValue(forKey: id)?.cancel()   // 준비 중인 영상이면 줄이기·올리기를 멈춤
+    }
+
+    /// 준비 중인 영상(첨부 칸 id → 작업). 칸을 빼면 멈춘다
+    var videoTasks: [String: Task<Void, Never>] = [:]
+
+    // MARK: 맥의 답을 id 로 기다리기(영상의 장면 사진·영상 조각·영상 받아쓰기, 12-08)
+
+    private var replyWaiters: [String: CheckedContinuation<[String: Any], Error>] = [:]
+
+    /// body 로 요청을 보내고 같은 id 의 답을 기다린다. 답·끊김·시간 초과·취소 가운데 먼저 오는 것으로 끝난다
+    @MainActor
+    func exchange(id: String, timeout: TimeInterval, _ body: @escaping @MainActor () async throws -> Void) async throws -> [String: Any] {
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (c: CheckedContinuation<[String: Any], Error>) in
+                replyWaiters[id] = c
+                DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
+                    self?.finishReply(id, .failure(VoiceError.timeout))
+                }
+                Task { @MainActor in
+                    do { try await body() } catch { self.finishReply(id, .failure(error)) }
+                }
+            }
+        } onCancel: {
+            DispatchQueue.main.async { [weak self] in self?.finishReply(id, .failure(CancellationError())) }
+        }
+    }
+
+    /// 아직 답을 기다리는지(맥이 먼저 실패로 답했으면 나머지 조각을 보내지 않게)
+    func replyPending(_ id: String) -> Bool { replyWaiters[id] != nil }
+
+    @discardableResult
+    func finishReply(_ id: String, _ r: Result<[String: Any], Error>) -> Bool {
+        guard let c = replyWaiters.removeValue(forKey: id) else { return false }
+        c.resume(with: r)
+        return true
+    }
+
+    /// 요청 하나를 보내고 소켓에 다 넘어갈 때까지 기다린다(큰 영상 조각을 한꺼번에 쌓지 않게)
+    @MainActor
+    func sendNow(_ obj: [String: Any]) async throws {
+        guard let ws = active, status == .connected else { throw VoiceError.offline }
+        let data = try JSONSerialization.data(withJSONObject: obj)
+        try await ws.send(.string(String(decoding: data, as: UTF8.self)))
+    }
 
     /// 메시지 보내기. 붙인 사진은 "@경로"로 글 앞에 붙고 그림으로도 함께 들어간다.
     /// mode: steer(바로 반영) | followUp(끝나고 실행) | interrupt(멈추고 실행). 쉬는 중이면 바로 실행.
     /// 백그라운드로 보내기(브리지가 새 탭을 엶). 사진은 '@경로'로 글에 넣음
     func sendBackground(_ body: String) {
-        let paths = attachments.compactMap(\.path)
-        let text = (paths.map { "@\($0)" } + (body.isEmpty ? [] : [body])).joined(separator: " ")
+        let text = AttachmentText.compose(attachments, body: body).text
         guard !text.isEmpty else { return }
         sendControl(["type": "bg-start", "text": text])
         attachments.removeAll()
     }
 
-    /// images: 함께 보낼 맥의 사진 경로. nil 이면 입력창에 붙인 사진(보낸 뒤 비움)
-    func sendMessage(_ body: String, mode: String, images: [String]? = nil) {
-        let paths = images ?? attachments.compactMap(\.path)
-        let text = (paths.map { "@\($0)" } + (body.isEmpty ? [] : [body])).joined(separator: " ")
+    /// with: 함께 보낼 첨부(맥에 올라간 사진·영상). nil 이면 입력창에 붙인 것(보낸 뒤 비움)
+    func sendMessage(_ body: String, mode: String, with list: [Attachment]? = nil) {
+        let (text, paths) = AttachmentText.compose(list ?? attachments, body: body)
         guard !text.isEmpty else { return }
         let isCommand = body.hasPrefix("/") || body.hasPrefix("!")
         if chatAvailable, !isCommand {
@@ -585,13 +634,13 @@ final class TerminalSession: NSObject, ObservableObject {
         } else {
             sendText(text)   // 확장이 없거나 /명령·!셸: pi 입력창에 붙여넣고 Enter
         }
-        if images == nil { attachments.removeAll() }
+        if list == nil { attachments.removeAll() }
         scrolledUp = false
     }
 
     /// 다른 탭에 보냄(음성 바로 보내기: 받아쓰는 사이 다른 탭으로 옮겼을 때). 지금 대화에는 넣지 않는다
-    func sendToTab(_ body: String, images: [String], key: String) {
-        let text = (images.map { "@\($0)" } + (body.isEmpty ? [] : [body])).joined(separator: " ")
+    func sendToTab(_ body: String, with list: [Attachment], key: String) {
+        let (text, images) = AttachmentText.compose(list, body: body)
         guard !text.isEmpty else { return }
         sendControl(["type": "pi-send", "text": text, "mode": "auto", "images": images, "key": key])
     }
@@ -667,6 +716,11 @@ final class TerminalSession: NSObject, ObservableObject {
         sendControl(["type": "rename-window", "index": index, "name": name])
     }
 
+    /// 서랍에서 탭을 길게 눌러 '비서로 정하기'·'비서에서 빼기'(비서는 하나: 정하면 다른 탭의 표시는 맥이 지움)
+    func setAssistant(_ index: Int, on: Bool) {
+        sendControl(["type": "set-assistant", "index": index, "on": on])
+    }
+
     /// tmux 창 닫기(그 창의 pi 도 종료). 마지막 창은 브리지가 막는다.
     func closeWindow(_ index: Int) {
         sendControl(["type": "close-window", "index": index])
@@ -718,6 +772,23 @@ final class TerminalSession: NSObject, ObservableObject {
             selectWindow(w)
         }
         #endif
+    }
+
+    /// 앱을 새로 켰으면 처음 받은 탭 목록에서 비서 탭으로(사용자 결정 12-08: 새로 켤 때만 비서. 알림을 눌러 켰으면 그 탭, 잠깐 나갔다 오면 보던 탭)
+    private var assistantOnLaunch = true
+    private func openAssistantOnLaunch() {
+        guard assistantOnLaunch, status == .connected, !windows.isEmpty else { return }
+        assistantOnLaunch = false
+        #if DEBUG
+        // 화면 시험은 비서 시험(AAJ)만 이 동작을 켠다: 다른 시험이 처음 탭을 기준으로 짜여 있어서
+        let env = ProcessInfo.processInfo.environment
+        if env["PI_REMOTE_TOKEN"] != nil, env["PI_REMOTE_TEST_ASSISTANT"] != "1" { return }
+        #endif
+        #if os(iOS)
+        if PushManager.shared.pendingWindow != nil { return }
+        #endif
+        guard let a = windows.first(where: \.assistant), !a.active else { return }
+        selectWindow(a.index)
     }
 
     private func finishPendingWindow() {
@@ -866,7 +937,8 @@ final class TerminalSession: NSObject, ObservableObject {
                                       return TabAccount(now: now, pin: a["pin"] as? String ?? "", next: a["next"] as? String ?? "",
                                                         phase: a["phase"] as? String ?? "")
                                   },
-                                  key: d["key"] as? String ?? "")
+                                  key: d["key"] as? String ?? "",
+                                  assistant: d["assistant"] as? Bool ?? false)
             }
             let battery = (obj["battery"] as? [String: Any]).flatMap { b -> MacBattery? in
                 guard let percent = b["percent"] as? Int else { return nil }
@@ -888,6 +960,7 @@ final class TerminalSession: NSObject, ObservableObject {
                 self.chat.setWindow(wins.first(where: \.active)?.index)
                 self.tabsUpdated(wins)
                 self.openPendingWindow()
+                self.openAssistantOnLaunch()
                 #if os(iOS)
                 if UIApplication.shared.applicationState == .active { LiveActivities.reconcile(windows: wins) }
                 #endif
@@ -946,10 +1019,16 @@ final class TerminalSession: NSObject, ObservableObject {
             }
             return true
         }
+        if type == "video-saved" || type == "video-text" {
+            let id = obj["id"] as? String ?? ""
+            DispatchQueue.main.async { self.finishReply(id, .success(obj)) }
+            return true
+        }
         if type == "image-saved" {
             let id = obj["id"] as? String ?? ""
             let path = obj["path"] as? String
             DispatchQueue.main.async {
+                if self.finishReply(id, .success(obj)) { return }   // 영상의 장면 사진
                 var preview: Data?
                 self.updateAttachment(id) { a in
                     if let path {

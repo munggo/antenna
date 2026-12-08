@@ -29,7 +29,8 @@ createInterface({ input: process.stdin })
     let size = -1;
     try { size = statSync(q.path).size; } catch {}
     appendFileSync(`${W}/voice-reqs`, JSON.stringify({ size, lang: q.lang, hint: !!q.hint }) + "\n");
-    const a = ANSWERS[Math.min(n++, ANSWERS.length - 1)];
+    // 영상 소리(AAK): 순서와 상관없이 늘 같은 답(음성 시험의 차례를 쓰지 않음)
+    const a = /\/vid-\d+\.mp4$/.test(String(q.path)) ? { text: "영상 속 시험 말" } : ANSWERS[Math.min(n++, ANSWERS.length - 1)];
     const { delay = 400, waitFor, ...ans } = a;
     const answer = () => setTimeout(() => say({ id: q.id, ...ans, ms: delay, peak: 0.1 }), delay);   // '받아쓰는 중'이 잠깐 보이게
     if (!waitFor) return answer();

@@ -29,12 +29,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.Article
 import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Edit
@@ -65,8 +65,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -196,7 +199,8 @@ private fun StatusLine(session: BridgeSession, onSteps: (StepsRequest) -> Unit) 
                 else -> workingLabel(store.messages)
             }
             val live = liveThinking(store.messages)
-            StatusRow(label, store.workingSince, onTap = live?.let { t -> { onSteps(StepsRequest(null, listOf(t))) } })
+            StatusRow(label, store.workingSince, waiting = meta.approvals.isNotEmpty() || meta.questions.isNotEmpty(),
+                onTap = live?.let { t -> { onSteps(StepsRequest(null, listOf(t))) } })
         }
         else -> Spacer(Modifier.size(1.dp))
     }
@@ -223,16 +227,19 @@ private fun workingLabel(messages: List<ChatMessage>): String {
     return tr("작업 중", "Working")
 }
 
+/** @param waiting 사용자를 기다림(허락·질문): 점과 글을 보라로 */
 @Composable
-fun StatusRow(label: String, since: Long?, animated: Boolean = true, onTap: (() -> Unit)? = null) {
+fun StatusRow(label: String, since: Long?, animated: Boolean = true, waiting: Boolean = false, onTap: (() -> Unit)? = null) {
     val now = rememberNow()
+    val fg = if (waiting) colors.purple else colors.muted
     Row(
         Modifier.padding(top = 2.dp).then(if (onTap != null) Modifier.clickable(onClick = onTap) else Modifier).testTag("statusRow"),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (animated) PulsingDots() else Box(Modifier.size(6.dp).clip(CircleShape).background(colors.accent))
-        Text(if (since != null) "${elapsedText(now - since)} · $label…" else "$label…", color = colors.muted, fontSize = Typo.row)
-        if (onTap != null) Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = colors.muted, modifier = Modifier.size(16.dp))
+        if (animated) PulsingDots(if (waiting) colors.purple else colors.accent) else Box(Modifier.size(6.dp).clip(CircleShape).background(colors.accent))
+        Text(if (since != null) "${elapsedText(now - since)} · $label…" else "$label…", color = fg, fontSize = Typo.row,
+            fontWeight = if (waiting) FontWeight.Medium else FontWeight.Normal)
+        if (onTap != null) Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = fg, modifier = Modifier.size(16.dp))
     }
 }
 
@@ -356,36 +363,52 @@ private fun ToolGroupRow(id: String, calls: List<ToolCallInfo>, onSteps: (StepsR
     val tools = calls.filter { !it.thinking }
     val running = tools.firstOrNull { it.state == "running" || it.state == "pending" }
     val c = colors
+    // 여러 단계를 마친 묶음: 초록 체크 + 진한 글(무엇을 했는지는 아래 흐린 줄)
+    val doneGroup = tools.size > 1 && running == null
+    // 왼쪽 가는 세로선 색: 도는 중이면 클레이를 옅게, 아니면 테두리 색
+    val rail = if (running != null) c.accent.copy(alpha = 0.45f) else c.border
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            Modifier.fillMaxWidth().clickable { onSteps(StepsRequest(id, calls)) }.testTag("toolGroup"),
-            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.width(22.dp), contentAlignment = Alignment.Center) {
-                when {
-                    running != null -> CircularProgressIndicator(Modifier.size(14.dp), color = c.muted, strokeWidth = 1.5.dp)
-                    tools.isEmpty() -> StepIcon(calls[0])
-                    tools.size == 1 -> StepIcon(tools[0])
-                    else -> Icon(Icons.AutoMirrored.Outlined.List, null, tint = c.muted, modifier = Modifier.size(17.dp))
+        // 왼쪽 가는 세로선에 매단 작업 기록(사진·아티팩트는 선 밖)
+        Column(
+            Modifier.padding(start = 4.dp)
+                .drawBehind {
+                    val w = 2.dp.toPx()
+                    drawRoundRect(rail, size = Size(w, size.height), cornerRadius = CornerRadius(w / 2))
                 }
+                .padding(start = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().clickable { onSteps(StepsRequest(id, calls)) }.testTag("toolGroup"),
+                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.width(22.dp), contentAlignment = Alignment.Center) {
+                    when {
+                        running != null -> CircularProgressIndicator(Modifier.size(14.dp), color = c.muted, strokeWidth = 1.5.dp)
+                        tools.isEmpty() -> StepIcon(calls[0])
+                        tools.size == 1 -> StepIcon(tools[0])
+                        else -> Icon(Icons.Outlined.Check, null, tint = c.green, modifier = Modifier.size(17.dp))
+                    }
+                }
+                val label = when {
+                    running != null -> line(StepText.runningVerb(running), running)
+                    tools.isEmpty() -> androidx.compose.ui.text.AnnotatedString(tr("생각함", "Thought") + if (calls[0].desc.isEmpty()) "" else " ${calls[0].desc}")
+                    tools.size == 1 -> line(StepText.verb(tools[0]), tools[0])
+                    else -> androidx.compose.ui.text.AnnotatedString(StepText.groupLabel(tools))
+                }
+                Text(label, color = if (doneGroup) c.text else c.muted, fontSize = Typo.row,
+                    fontWeight = if (doneGroup) FontWeight.Medium else FontWeight.Normal, maxLines = if (doneGroup) 2 else 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (tools.any { it.state == "error" }) Icon(Icons.Outlined.Warning, tr("오류 있음", "Has errors"), tint = c.muted, modifier = Modifier.size(15.dp))
+                StepText.totalStats(tools)?.let { StatsBadge(it) }
+                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = c.muted, modifier = Modifier.size(16.dp))
             }
-            val label = when {
-                running != null -> line(StepText.runningVerb(running), running)
-                tools.isEmpty() -> androidx.compose.ui.text.AnnotatedString(tr("생각함", "Thought") + if (calls[0].desc.isEmpty()) "" else " ${calls[0].desc}")
-                tools.size == 1 -> line(StepText.verb(tools[0]), tools[0])
-                else -> androidx.compose.ui.text.AnnotatedString(StepText.groupLabel(tools))
+            // 여러 단계면 무엇을 했는지 한두 줄(하나면 줄에 이미 보임)
+            if (doneGroup) {
+                val d = tools.map { it.desc }.filter { it.isNotEmpty() }.distinct().joinToString(" · ")
+                if (d.isNotEmpty()) Text(d, color = c.muted.copy(alpha = 0.85f), fontSize = Typo.caption + 1.sp, maxLines = 2,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 32.dp))
             }
-            Text(label, color = c.muted, fontSize = Typo.row, maxLines = if (tools.size > 1 && running == null) 2 else 1,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            if (tools.any { it.state == "error" }) Icon(Icons.Outlined.Warning, tr("오류 있음", "Has errors"), tint = c.muted, modifier = Modifier.size(15.dp))
-            StepText.totalStats(tools)?.let { StatsBadge(it) }
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = c.muted, modifier = Modifier.size(16.dp))
-        }
-        // 여러 단계면 무엇을 했는지 한두 줄(하나면 줄에 이미 보임)
-        if (tools.size > 1 && running == null) {
-            val d = tools.map { it.desc }.filter { it.isNotEmpty() }.distinct().joinToString(" · ")
-            if (d.isNotEmpty()) Text(d, color = c.muted.copy(alpha = 0.85f), fontSize = Typo.caption + 1.sp, maxLines = 2,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 32.dp))
         }
         for (t in tools.filter { it.image && it.state == "done" }) ToolImageInline("toolimg-${t.id}")
         for (a in tools.filter { it.state == "done" }.mapNotNull { it.artifact }) ArtifactCard(a.title.ifEmpty { a.path.substringAfterLast('/') })

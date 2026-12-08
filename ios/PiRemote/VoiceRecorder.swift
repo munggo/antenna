@@ -385,18 +385,17 @@ extension TerminalSession {
         }
         VoiceSaid.add(said)
         let body = job.prefix.isEmpty ? said : job.prefix + " " + said
-        let paths = job.photos.compactMap(\.path)
         if job.tab == (chat.meta.tabKey ?? "") {
             if let q = chat.meta.questions.first, q.allowsOther {
                 // 질문 카드가 떠 있으면 받아쓴 글이 그 질문의 답(기타). 사진은 함께 가지 않으므로 입력창에 되돌림
                 answerQuestion(q.id, answers: [], other: body)
                 restoreAttachments(job.photos, tab: job.tab)
             } else {
-                sendMessage(body, mode: UserDefaults.standard.string(forKey: "pi-remote.sendMode2") ?? "auto", images: paths)
+                sendMessage(body, mode: UserDefaults.standard.string(forKey: "pi-remote.sendMode2") ?? "auto", with: job.photos)
             }
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
         } else if canSendToTab {
-            sendToTab(body, images: paths, key: job.tab)
+            sendToTab(body, with: job.photos, key: job.tab)
             showVoiceNote(String(localized: "받아쓴 글을 '\(tabTitle(job.tab))' 탭에 보냈어요"))
         } else {
             addToInput(body, tab: job.tab, atEnd: false)

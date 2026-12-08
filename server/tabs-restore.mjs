@@ -1,6 +1,6 @@
 /**
  * tmux 탭 저장·되살리기(재부팅 뒤, 사용자 결정 11-12)
- * - 저장: 탭마다 번호·이름(직접 지은 것만)·폴더·종류(pi | claude | shell)·이어 열 대화(pi 대화 파일 | Claude 대화 번호)
+ * - 저장: 탭마다 번호·이름(직접 지은 것만)·폴더·종류(pi | claude | shell)·이어 열 대화(pi 대화 파일 | Claude 대화 번호)·비서 탭인지(@assistant)
  *   pi 는 연결부가 적는 ~/.cache/pi-remote/feed/<칸>.session, Claude 는 ~/.claude/sessions/<pid>.json 의 대화 번호
  * - 되살리기: 세션이 없을 때 같은 번호·이름·폴더로 탭을 만들고, pi·Claude 는 로그인 셸 안에서 같은 대화로 켬
  *   (끝나도 셸이 남음. 셸 함수 claude() 가 계정을 고름). 다른 프로그램(vim 등)이 돌던 탭은 그 폴더의 셸로
@@ -46,14 +46,14 @@ export function snapshotTabs(tmuxBin, session, feedDir = `${HOME}/.cache/pi-remo
   let out;
   try {
     out = execFileSync(tmuxBin, ["list-windows", "-t", `=${session}`, "-F",
-      "#{window_index}\t#{window_name}\t#{pane_id}\t#{pane_pid}\t#{pane_current_command}\t#{pane_current_path}\t#{automatic-rename}"], { encoding: "utf8", timeout: 3000 });
+      "#{window_index}\t#{window_name}\t#{pane_id}\t#{pane_pid}\t#{pane_current_command}\t#{pane_current_path}\t#{automatic-rename}\t#{@assistant}"], { encoding: "utf8", timeout: 3000 });
   } catch {
     return null;
   }
   const tabs = [];
   for (const line of out.split("\n").filter(Boolean)) {
-    const [index, name, pane, panePid, cmd, cwd, autoRename] = line.split("\t");
-    const tab = { index: Number(index), name: autoRename === "1" ? "" : name, cwd, kind: "shell", resume: "" };
+    const [index, name, pane, panePid, cmd, cwd, autoRename, assistant] = line.split("\t");
+    const tab = { index: Number(index), name: autoRename === "1" ? "" : name, cwd, kind: "shell", resume: "", ...(assistant === "1" ? { assistant: true } : {}) };
     // pi: 연결부가 적은 열린 대화(그 pi 가 살아 있을 때만)
     try {
       const o = JSON.parse(readFileSync(`${feedDir}/${pane.replace(/\W/g, "")}.session`, "utf8"));
@@ -145,6 +145,14 @@ export function createSession(tmuxBin, session, tabs = null, shell = process.env
   if (!first) return counts;
   const count = (tab) => {
     counts.restored++;
+    // 비서 탭 표시도 되살림(앱 서랍 맨 위·단축어 '비서에게 말하기'가 이 표시로 찾음)
+    if (tab.assistant) {
+      try {
+        t("set-option", "-w", "-t", `=${session}:${tab.index}`, "@assistant", "1");
+      } catch {
+        /* 표시를 못 붙여도 탭은 그대로 */
+      }
+    }
     const kind = tabCommand(tab, shell) ? tab.kind : "shell";
     counts[kind]++;
   };

@@ -30,7 +30,9 @@
 #   AAH 맥 화면(메뉴 › 맥 화면: 장면이 보이고, 탭하면 그 위치로 클릭·특수 키·입력한 글이 맥 쪽에 가고, 닫으면 도우미가 끝남.
 #       가짜 도우미 test/fake-screen-helper.mjs 를 씀: 맥 화면을 찍거나 클릭하지 않음) ·
 #   AAI 음성 입력(마이크를 누르면 맥이 받아쓰기를 미리 띄우고, 녹음 중 줄 ✕·시간·■·↑, ■ 는 받아쓴 글을 입력창에 채우기만, ↑ 는 받아쓰자마자 보냄,
-#       말소리가 없거나 오류면 알림, ✕ 는 맥에 보내지 않음. 녹음은 앱의 가짜 마이크(PI_REMOTE_FAKE_MIC), 받아쓰기는 test/fake-stt.mjs)
+#       말소리가 없거나 오류면 알림, ✕ 는 맥에 보내지 않음. 녹음은 앱의 가짜 마이크(PI_REMOTE_FAKE_MIC), 받아쓰기는 test/fake-stt.mjs) ·
+#   AAJ 비서 탭(길게 눌러 '비서로 정하기' → 서랍 맨 위 고정, 새로 켜면 그 탭부터, 단축어 '비서에게 말하기'의 말이 그 탭에 들어감, '비서에서 빼기') ·
+#   AAK 영상 첨부(사진 보관함에서 영상 → 칸에 ▶·길이·진행률, 줄여 올리고 소리 받아쓰기, 말풍선 영상 칸, 맥에 가는 영상 묶음 글·줄인 영상 크기)
 # 쓰기: sh test/app.sh [시험 이름 일부…]   예) sh test/app.sh QQ     (sh test.sh --app 으로도 부름)
 # 하는 일: 시험용 tmux 세션과 시험 브리지(이 맥 안에서만 닿는 127.0.0.1)를 띄우고, 시뮬레이터를 켜서 시험한 뒤 모두 치운다.
 #          쓰는 tmux 세션(antenna)·쓰는 브리지·켜져 있는 다른 시뮬레이터는 건드리지 않는다.
@@ -83,7 +85,7 @@ cleanup() {
   xcrun simctl terminate "$SIM" "$ID" >/dev/null 2>&1
   xcrun simctl uninstall "$SIM" "$ID" >/dev/null 2>&1   # 시험이 깐 앱은 남기지 않는다
   [ "$WAS_BOOTED" = 0 ] && xcrun simctl shutdown "$SIM" 2>/dev/null
-  rm -rf "$D" "$W/secret-win" "$W/secret-win2" "$W/secret-cancel-flag" "$W/secret-got" "$W/password-win" "$W/password-got" "$W/pair-hosts-ok" "$W/pair-code-link" "$W/bg-wins" "$W/battery" "$W/shortcut-ok" \
+  rm -rf "$D" "$W/secret-win" "$W/secret-win2" "$W/secret-cancel-flag" "$W/secret-got" "$W/password-win" "$W/password-got" "$W/pair-hosts-ok" "$W/pair-code-link" "$W/bg-wins" "$W/battery" "$W/shortcut-ok" "$W/assistant-win" "$W/assistant-said" "$W/video-ok" \
     "$W/fold-win" "$W/fold-arrive" "$W/fold-link" "$W/fold-grow" "$W/fold-busy" "$W/acct-win" "$W/acct-cmds" "$W/pb-ask" "$W/pb-out" "$W/pb-out.tmp" "$W/usage.json" "$W/accounts.json"
   rm -f "$HOME/.cache/pi-remote/notify-$S.sock"
 }
@@ -206,6 +208,8 @@ for k in 1 2; do
   CWINS="$CWINS $CW"
 done
 echo "$CWINS" > "$W/cache-wins"
+# AAJ: 비서 탭. 셸 탭 하나(앱에서 '비서로 정하기'로 정하고, 단축어 '비서에게 말하기'의 말이 셸에서 돌아 /tmp/ptest/assistant-said 를 만듦)
+bgwin '비서시험' > "$W/assistant-win"
 touch "$W/pair-hosts-ok"   # PP: 시험 브리지가 127.0.0.1 에만 열려 있다는 표시
 touch "$W/shortcut-ok"     # WW: 시험 브리지가 새 탭에서 진짜 도구를 켜지 않는다는 표시(이 준비 없이 돌리면 건너뜀)
 # RR: 짝짓기 링크(한 번 쓰는 코드 + 시험 브리지 인증서의 지문). 맥의 짝짓기 명령이 QR 에 담는 것과 같은 모양
@@ -217,6 +221,15 @@ printf 'piremote://pair?code=%s&port=%s&fp=%s&host=127.0.0.1' "$CODE" "$PORT" "$
 
 [ "$WAS_BOOTED" = 0 ] && xcrun simctl boot "$SIM" 2>/dev/null
 xcrun simctl bootstatus "$SIM" -b >/dev/null 2>&1
+# AAK: 영상 첨부. 소리가 든 4초짜리 시험 영상을 켜진 시뮬레이터 사진 보관함에 한 번만 넣는다(넣었다는 표시는 그 시뮬레이터 폴더에). ffmpeg 가 없으면 건너뜀
+if command -v ffmpeg >/dev/null 2>&1; then
+  MARK="$HOME/Library/Developer/CoreSimulator/Devices/$SIM/data/antenna-video-added"
+  if [ ! -f "$MARK" ]; then
+    ffmpeg -loglevel error -y -f lavfi -i "testsrc2=size=1920x1080:rate=30" -f lavfi -i "sine=frequency=440:sample_rate=44100" \
+      -t 4 -c:v h264 -pix_fmt yuv420p -c:a aac -shortest "$D/antenna-video-test.mp4" && xcrun simctl addmedia "$SIM" "$D/antenna-video-test.mp4" && touch "$MARK"
+  fi
+  [ -f "$MARK" ] && touch "$W/video-ok"
+fi
 xcrun simctl keychain "$SIM" reset
 # 복사한 글 떠 주기(VV·YY): 화면 시험이 /tmp/ptest/pb-ask 를 만들면 시뮬레이터에 복사된 글을 /tmp/ptest/pb-out 에 적는다.
 # 시험이 다 끝난 뒤에 한 번 보면, 뒤에 도는 시험이 또 복사했을 때 앞 시험의 글을 볼 수 없다
@@ -233,7 +246,7 @@ xcrun simctl keychain "$SIM" reset
 echo $! > "$D/pb.pid"
 
 ONLY=""
-for t in testLL_TokenScreenQR testPP_PairLinkHosts testQQ_SecretInput testQQ_PasswordTab testRR_PairCode testSS_BackgroundDrawer testTT_PhotoPicker testUU_MacBattery testVV_UpdatesAndTildes testWW_ShortcutTask testXX_ClaudeContext testYY_FoldLongMessages testZZ_NewTabTool testAAA_UsageRings testAAB_WorkingDotsStay testAAC_AccountChip testAAD_MacImagePath testAAE_TabCache testAAF_SelectAcrossParagraphs testAAG_TextSize testAAH_MacScreen testAAI_VoiceInput testB_RemoveAttachment; do
+for t in testLL_TokenScreenQR testPP_PairLinkHosts testQQ_SecretInput testQQ_PasswordTab testRR_PairCode testSS_BackgroundDrawer testTT_PhotoPicker testUU_MacBattery testVV_UpdatesAndTildes testWW_ShortcutTask testXX_ClaudeContext testYY_FoldLongMessages testZZ_NewTabTool testAAA_UsageRings testAAB_WorkingDotsStay testAAC_AccountChip testAAD_MacImagePath testAAE_TabCache testAAF_SelectAcrossParagraphs testAAG_TextSize testAAH_MacScreen testAAI_VoiceInput testAAJ_AssistantTab testAAK_VideoAttach testB_RemoveAttachment; do
   if [ $# -eq 0 ]; then ONLY="$ONLY -only-testing:PiRemoteUITests/PiRemoteUITests/$t"; continue; fi
   for want in "$@"; do case "$t" in *"$want"*) ONLY="$ONLY -only-testing:PiRemoteUITests/PiRemoteUITests/$t" ;; esac; done
 done

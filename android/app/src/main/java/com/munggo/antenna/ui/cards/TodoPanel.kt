@@ -16,12 +16,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
@@ -38,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,29 +60,36 @@ fun TodoPanel(todos: List<TodoItem>, modifier: Modifier = Modifier) {
     val current = todos.firstOrNull { it.status == "in_progress" }
     val textSize = Typo.row - 1.sp
 
-    Column(
-        modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(colors.surfaceHigh)
-            .padding(horizontal = 12.dp, vertical = 9.dp),
-    ) {
+    val headSize = Typo.row - 2.sp
+    // 바깥 바탕 없이(입력창 시트 안에 바로 놓임)
+    Column(modifier.fillMaxWidth().padding(4.dp)) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { open = !open },
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { open = !open }
+                .testTag("todoPanel"),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Outlined.Checklist, contentDescription = null, tint = colors.accent, modifier = Modifier.size(16.dp))
             Text(
                 tr("할 일 $done/${todos.size}", "To-dos $done/${todos.size}"),
-                fontSize = textSize, fontWeight = FontWeight.SemiBold, color = colors.text, maxLines = 1,
+                fontSize = headSize, fontWeight = FontWeight.SemiBold, color = colors.text, maxLines = 1, softWrap = false,
             )
+            // 한 칸에 하나: 끝남 초록 · 하는 중 클레이 · 남음 옅게
+            Row(Modifier.width(minOf(20.dp * todos.size, 110.dp)), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                todos.forEach { t ->
+                    val fill = when (t.status) {
+                        "completed" -> colors.green
+                        "in_progress" -> colors.accent
+                        else -> colors.surfaceHigh
+                    }
+                    Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(fill))
+                }
+            }
             if (current != null) {
                 Text(
-                    "· ${current.activeForm ?: current.content}",
-                    fontSize = textSize, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    current.activeForm ?: current.content,
+                    fontSize = headSize, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
             } else {
@@ -109,7 +118,11 @@ fun TodoPanel(todos: List<TodoItem>, modifier: Modifier = Modifier) {
 private fun TodoRow(t: TodoItem, textSize: TextUnit) {
     val completed = t.status == "completed"
     val inProgress = t.status == "in_progress"
-    val iconColor = if (t.status == "pending") colors.muted else colors.accent
+    val iconColor = when {
+        completed -> colors.green
+        inProgress -> colors.accent
+        else -> colors.muted
+    }
     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         // 아이콘을 글 첫 줄 가운데에 맞춘다
         Box(Modifier.padding(top = 2.dp).size(16.dp), contentAlignment = Alignment.Center) {

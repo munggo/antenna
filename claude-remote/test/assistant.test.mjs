@@ -1,0 +1,74 @@
+// 비서 탭 지침(claude-remote/assistant.mjs): 비서 탭에서만, 대화 시작 때는 늘, 메시지 때는 그 대화에 아직 넣지 않았을 때만 넣는지.
+// 사용자 지침 파일을 붙이는지, 일을 맡기는 명령에 절대 경로가 들어가는지, 훅(pi-remote-hook.mjs)이 비서 탭에서 실제로 지침을 내는지.
+// 임시 폴더와 시험 tmux 세션(asthooktest)만 쓰고 끝나면 지운다. 실행: node claude-remote/test/assistant.test.mjs
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const D = mkdtempSync(join(tmpdir(), "antenna-assistant-"));
+process.env.PI_ASSISTANT_FILE = join(D, "없는 파일.md");
+const { assistantContext, assistantText } = await import(join(HERE, "..", "assistant.mjs"));
+let fail = 0;
+const ok = (c, n) => { console.log(`${c ? "통과" : "실패"}: ${n}`); if (!c) fail++; };
+
+const yes = () => true, no = () => false;
+const ev = (name, sid) => ({ hook_event_name: name, session_id: sid, source: "startup" });
+const ctx = (o) => assistantContext({ markerDir: D, node: "/opt/node", bgLaunch: "/x/bg-launch.mjs", userFile: join(D, "user.md"), ...o });
+
+ok(ctx({ pane: "%7", event: ev("SessionStart", "s1"), isAssistant: no }) === "", "비서 탭이 아니면 넣지 않음");
+ok(ctx({ pane: "%7", event: ev("PreToolUse", "s1"), isAssistant: yes }) === "", "대화 시작·메시지가 아닌 훅에는 넣지 않음");
+ok(ctx({ pane: "", event: ev("SessionStart", "s1"), isAssistant: yes }) === "", "칸 번호가 없으면 넣지 않음");
+const first = ctx({ pane: "%7", event: ev("UserPromptSubmit", "s1"), isAssistant: yes });
+ok(/\[Antenna 비서 탭\]/.test(first), "이미 켜 둔 탭을 비서로 정한 뒤 첫 메시지에 넣음");
+ok(readFileSync(join(D, "7.assistant"), "utf8") === "s1", "넣은 대화 번호를 적어 둠");
+ok(ctx({ pane: "%7", event: ev("UserPromptSubmit", "s1"), isAssistant: yes }) === "", "같은 대화의 다음 메시지에는 다시 넣지 않음");
+ok(/비서 탭/.test(ctx({ pane: "%7", event: ev("SessionStart", "s1"), isAssistant: yes })), "대화 시작(요약 뒤 등)에는 같은 대화라도 다시 넣음");
+ok(/비서 탭/.test(ctx({ pane: "%7", event: ev("UserPromptSubmit", "s2"), isAssistant: yes })), "대화가 바뀌면(이어 열기 등) 첫 메시지에 다시 넣음");
+ok(first.includes(`"/opt/node" "/x/bg-launch.mjs" --cwd <폴더> <<'EOF'`), "일을 맡기는 명령에 node·뒤 탭 실행 파일의 절대 경로");
+ok(!/사용자가 적어 둔/.test(first), "사용자 지침 파일이 없으면 기본 지침만");
+writeFileSync(join(D, "user.md"), "자주 쓰는 폴더: ~/works/weather-app\n");
+const withUser = assistantText({ node: "n", bgLaunch: "b", userFile: join(D, "user.md") });
+ok(/\[사용자가 적어 둔 비서 지침\]\n자주 쓰는 폴더: ~\/works\/weather-app$/.test(withUser), "사용자 지침 파일이 있으면 기본 지침 뒤에 붙임");
+
+// 훅: 시험 tmux 세션의 칸에서 비서 표시가 있을 때만 대화 시작 훅이 지침을 냄(연결부에는 넘기지 못해도 0 으로 끝남)
+const HOOK = join(HERE, "..", "pi-remote-hook.mjs");
+const tm = (...a) => { try { return execFileSync("tmux", a, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return null; } };
+// 훅은 그 칸 맨 앞 프로그램이 Claude Code 인지 실행 파일 이름으로 본다. 바로가기 이름은 따르지 않고 시스템 실행 파일은 복사하면 돌지 않으므로,
+// 기다리기만 하는 작은 프로그램을 'claude' 라는 이름으로 컴파일해 그 칸에서 돌린다
+const fakeClaude = () => {
+  try {
+    execFileSync("cc", ["-x", "c", "-", "-o", join(D, "claude")], { input: "#include <unistd.h>\nint main(void){sleep(60);return 0;}\n", stdio: ["pipe", "ignore", "ignore"] });
+    return true;
+  } catch {
+    return false;
+  }
+};
+if (!tm("-V") || !fakeClaude()) {
+  console.log("건너뜀: tmux 나 C 컴파일러가 없어 훅 시험은 하지 않음");
+} else {
+  const S = "asthooktest";
+  tm("kill-session", "-t", `=${S}`);
+  tm("new-session", "-d", "-s", S, "-x", "80", "-y", "20", "-c", D, join(D, "claude"));
+  const pane = tm("display", "-p", "-t", `=${S}:0`, "#{pane_id}");
+  for (let i = 0; i < 30 && tm("display", "-p", "-t", pane, "#{pane_current_command}") !== "claude"; i++) execFileSync("sleep", ["0.1"]);
+  const hook = (sid) => spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ hook_event_name: "SessionStart", session_id: sid, source: "startup", cwd: D }),
+    encoding: "utf8", env: { ...process.env, TMUX_PANE: pane, HOME: D, PI_ASSISTANT_FILE: join(D, "user.md") }, timeout: 15_000 });
+  try {
+    const plain = hook("h1");
+    ok(plain.status === 0 && !plain.stdout.includes("additionalContext"), "비서 표시가 없는 칸의 훅은 아무것도 내지 않음");
+    tm("set-option", "-w", "-t", pane, "@assistant", "1");
+    const r = hook("h2");
+    let out = null;
+    try { out = JSON.parse(r.stdout); } catch { /* 출력 없음 */ }
+    ok(r.status === 0 && out?.hookSpecificOutput?.hookEventName === "SessionStart" && /비서 탭/.test(out.hookSpecificOutput.additionalContext ?? ""),
+      `비서 탭 칸의 대화 시작 훅이 지침을 냄(${r.stdout.slice(0, 60) || r.stderr.slice(0, 80) || "출력 없음"})`);
+  } finally {
+    tm("kill-session", "-t", `=${S}`);
+  }
+}
+rmSync(D, { recursive: true, force: true });
+console.log(fail ? `실패 ${fail}개` : "모두 통과");
+process.exit(fail ? 1 : 0);

@@ -2,7 +2,8 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// 맥에서 사진 붙이기: 파일 고르기·끌어다 놓기·⌘V 로 받은 사진을 줄여 입력창 첨부칸에(폰의 사진 보관함·붙여넣기와 같은 길)
+/// 맥에서 사진·영상 붙이기: 파일 고르기·끌어다 놓기·⌘V 로 받은 사진을 줄여 입력창 첨부칸에(폰의 사진 보관함·붙여넣기와 같은 길).
+/// 영상 파일은 폰과 같이 장면을 뽑고 줄여 올린다(VideoAttach.swift, 12-08)
 @MainActor
 enum MacAttach {
     /// 그림 데이터들(사진 파일 내용·클립보드 그림)을 줄여 첨부칸에. 그림이 아니면 경고음
@@ -19,17 +20,25 @@ enum MacAttach {
         }
     }
 
-    /// 사진 파일 고르기 창(여러 장)
+    /// 사진·영상 파일 고르기 창(여러 개)
     static func pickFiles(to session: TerminalSession) {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
-        panel.allowedContentTypes = [.image]
+        panel.allowedContentTypes = [.image, .movie]
         panel.begin { result in
             guard result == .OK else { return }
-            let datas = panel.urls.compactMap { try? Data(contentsOf: $0) }
-            Task { @MainActor in add(datas: datas, to: session) }
+            let videos = panel.urls.filter(isVideo)
+            let datas = panel.urls.filter { !isVideo($0) }.compactMap { try? Data(contentsOf: $0) }
+            Task { @MainActor in
+                for v in videos { session.addVideo(v, owned: false) }
+                add(datas: datas, to: session)
+            }
         }
+    }
+
+    nonisolated static func isVideo(_ url: URL) -> Bool {
+        UTType(filenameExtension: url.pathExtension)?.conforms(to: .movie) == true
     }
 
     /// 창에 끌어다 놓은 것: 사진 파일이나 그림이면 첨부. 받을 것이 하나라도 있었으면 true
@@ -39,8 +48,12 @@ enum MacAttach {
             if p.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
                 took = true
                 p.loadDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier) { data, _ in
-                    guard let data, let url = URL(dataRepresentation: data, relativeTo: nil),
-                          UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true,
+                    guard let data, let url = URL(dataRepresentation: data, relativeTo: nil) else { return }
+                    if isVideo(url) {
+                        Task { @MainActor in session.addVideo(url, owned: false) }
+                        return
+                    }
+                    guard UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true,
                           let image = try? Data(contentsOf: url) else { return }
                     Task { @MainActor in add(datas: [image], to: session) }
                 }

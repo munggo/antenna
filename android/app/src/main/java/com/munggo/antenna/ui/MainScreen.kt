@@ -12,18 +12,24 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Help
 import androidx.compose.material.icons.outlined.AddToPhotos
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Battery0Bar
@@ -153,7 +159,11 @@ fun MainScreen(session: BridgeSession, onSettings: () -> Unit) {
         },
     ) {
         Box(Modifier.fillMaxSize().background(colors.bg)) {
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+            // 아래 내비게이션 막대 여백은 입력창이 넣는다(할 일·카드가 있으면 흰 시트가 화면 끝까지 닿게). 여기서는 옆쪽만
+            Column(
+                Modifier.fillMaxSize().statusBarsPadding()
+                    .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal)).imePadding(),
+            ) {
                 Header(
                     session, showChat,
                     onDrawer = { scope.launch { drawer.open() } },
@@ -255,12 +265,18 @@ private fun Header(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(active?.name?.ifEmpty { null } ?: "pi", color = colors.text, fontSize = Typo.title, fontWeight = FontWeight.Medium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clickable(enabled = active != null, onClick = onRename))
+            // 사용자를 기다리면 보라 알약('승인 기다림'·'답 기다림'), 아니면 점 + 글(작업 중·연결됨 등)
+            val waiting = waitingLabel(session, active)
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(6.dp).clip(CircleShape).background(dot))
-                Text(status, color = colors.muted, fontSize = Typo.subtitle, maxLines = 1)
-                // 맥북 배터리: 연결돼 있을 때만(끊긴 동안의 값은 낡았을 수 있음)
+                if (waiting != null) {
+                    WaitingPill(waiting)
+                } else {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(dot))
+                    Text(status, color = colors.muted, fontSize = Typo.subtitle, maxLines = 1)
+                }
+                // 맥북 배터리: 연결돼 있을 때만(끊긴 동안의 값은 낡았을 수 있음). 알약이 뜬 동안은 자리가 모자라 낮을 때만
                 val b = session.macBattery
-                if (connected && b != null) {
+                if (connected && b != null && (waiting == null || b.low)) {
                     Text("·", color = colors.muted, fontSize = Typo.subtitle)
                     MacBatteryLabel(b)
                 }
@@ -320,6 +336,31 @@ private fun MoreMenu(session: BridgeSession, onUsage: () -> Unit, onRotate: () -
             DropdownMenuItem(text = { Text(tr("실행 중지", "Stop"), color = colors.red) }, leadingIcon = { Icon(Icons.Outlined.StopCircle, null, tint = colors.red) },
                 onClick = { open = false; session.interrupt() })
         }
+    }
+}
+
+/**
+ * 위 줄 알약 글: 허락 카드가 있으면 '승인 기다림', 질문 카드가 있거나 맥이 알려 온 이 탭 상태가 asking 이면 '답 기다림'.
+ * 기다리는 것이 없으면 null(대화 기록이 없는 터미널만 탭도 탭 상태로 뜬다)
+ */
+private fun waitingLabel(session: BridgeSession, active: TmuxWindow?): String? {
+    val meta = session.chat.meta
+    return when {
+        meta.approvals.isNotEmpty() -> tr("승인 기다림", "Needs approval")
+        meta.questions.isNotEmpty() || active?.status == "asking" -> tr("답 기다림", "Needs answer")
+        else -> null
+    }
+}
+
+/** 위 줄 제목 아래 보라 알약(사용자를 기다리는 것은 모두 보라) */
+@Composable
+private fun WaitingPill(label: String) {
+    Row(
+        Modifier.clip(CircleShape).background(colors.purpleChip).padding(start = 6.dp, end = 8.dp, top = 2.dp, bottom = 2.dp).testTag("waitingPill"),
+        horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.AutoMirrored.Filled.Help, null, tint = colors.purple, modifier = Modifier.size(13.dp))
+        Text(label, color = colors.purple, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
 }
 

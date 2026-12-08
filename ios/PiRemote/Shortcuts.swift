@@ -31,6 +31,26 @@ struct StartTaskIntent: AppIntent {
     }
 }
 
+/// 단축어 앱·Siri·잠금 화면에서 비서에게 말하기(12-08): 새 탭을 열지 않고 맥의 비서 탭(앱 서랍 맨 위)에 말을 넣는다.
+/// 비서가 직접 하거나 다른 탭에 맡기고, 끝나면 폰으로 알려 준다. 앱 화면을 열지 않고 뒤에서 돈다(TaskSender 와 같은 짧은 접속)
+struct AskAssistantIntent: AppIntent {
+    static var title: LocalizedStringResource = "비서에게 말하기"
+    static var description = IntentDescription("맥의 비서 탭에 말을 보냅니다. 비서가 직접 하거나 다른 탭에 맡기고, 끝나면 폰으로 알려 줍니다.")
+    static var openAppWhenRun = false
+
+    @Parameter(title: "할 말", inputOptions: String.IntentInputOptions(multiline: true))
+    var text: String
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("비서에게 \(\.$text) 말하기")
+    }
+
+    func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
+        let said = try await TaskSender.say(text: text)
+        return .result(value: said.name, dialog: "비서에게 전했어요")
+    }
+}
+
 /// 일을 맡길 도구(맥 브리지에 그대로 보내는 이름)
 enum TaskAgent: String, AppEnum {
     case claude
@@ -43,6 +63,10 @@ enum TaskAgent: String, AppEnum {
 /// 앱을 깔면 단축어 앱과 Spotlight 에 바로 보이는 동작. 문구에는 앱 이름이 꼭 들어가야 한다
 struct AntennaShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
+        AppShortcut(intent: AskAssistantIntent(),
+                    phrases: ["\(.applicationName) 비서에게 말하기", "\(.applicationName) 비서 불러 줘"],
+                    shortTitle: "비서에게 말하기",
+                    systemImageName: "sparkles")
         AppShortcut(intent: StartTaskIntent(),
                     phrases: ["\(.applicationName)에 일 시키기", "\(.applicationName)로 일 시키기"],
                     shortTitle: "일 시키기",
@@ -84,6 +108,29 @@ enum TaskSender {
         }
     }
 
+    /// 비서 탭에 말 넣기 → 그 탭의 번호·이름. 비서 탭이 없거나 넣지 못하면 맥이 보낸 까닭으로 실패
+    static func say(text: String) async throws -> Started {
+        let (settings, hosts) = try target()
+        let body: [String: Any] = ["type": "assistant-say", "id": UUID().uuidString, "text": text]
+        let reply = try await BridgeAsk().ask(body, settings: settings, hosts: hosts, answers: ["assistant-said", "task-failed"])
+        if reply["type"] as? String == "assistant-said" {
+            return Started(window: reply["window"] as? Int ?? -1, name: reply["name"] as? String ?? "")
+        }
+        throw Failure.rejected(reply["message"] as? String ?? String(localized: "비서에게 전하지 못했어요"))
+    }
+
+    /// 연결 정보와 맥 주소 후보(마지막으로 붙었던 주소부터, 그다음 짝짓기 때 받은 맥 주소. 작업 표시 토큰 등록과 같은 순서)
+    private static func target() throws -> (ConnectionSettings, [String]) {
+        if KeychainHelper.read(account: "token") == .locked { throw Failure.locked }
+        let settings = ConnectionSettings()
+        var hosts = [String]()
+        for h in [UserDefaults.standard.string(forKey: "pi-remote.lastHost")].compactMap({ $0 }) + settings.hosts where !hosts.contains(h) {
+            hosts.append(h)
+        }
+        guard settings.isValid, !hosts.isEmpty else { throw Failure.notPaired }
+        return (settings, hosts)
+    }
+
     static func start(text: String, agent: String, folder: String?) async throws -> Started {
         if KeychainHelper.read(account: "token") == .locked { throw Failure.locked }
         let settings = ConnectionSettings()
@@ -105,11 +152,25 @@ enum TaskSender {
 }
 
 #if DEBUG
-/// 화면 시험용: 실행 환경 변수 PI_REMOTE_TEST_TASK(할 일 글)가 있으면 앱이 뜬 뒤 단축어 동작을 그대로 한 번 실행한다.
+/// 화면 시험용: 실행 환경 변수 PI_REMOTE_TEST_TASK(할 일 글)·PI_REMOTE_TEST_SAY(비서에게 할 말)가 있으면 앱이 뜬 뒤 단축어 동작을 그대로 한 번 실행한다.
 /// 단축어 앱을 거치지 않고 동작의 매개변수·맥에 보내기·답 받기를 본다(폴더는 PI_REMOTE_TEST_TASK_FOLDER). 폰에는 이 변수가 없어 영향 없음
 enum ShortcutSelfTest {
     static func runIfAsked() {
         let env = ProcessInfo.processInfo.environment
+        // 비서에게 말하기(PI_REMOTE_TEST_SAY): 맥의 비서 탭에 그 글을 넣는다
+        if let say = env["PI_REMOTE_TEST_SAY"], !say.isEmpty {
+            Task {
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                let intent = AskAssistantIntent()
+                intent.text = say
+                do {
+                    let result = try await intent.perform()
+                    NSLog("[shortcut] 비서에게 말하기 시험: %@", String(describing: result.value))
+                } catch {
+                    NSLog("[shortcut] 비서에게 말하기 시험 실패: %@", String(describing: error))
+                }
+            }
+        }
         guard let text = env["PI_REMOTE_TEST_TASK"], !text.isEmpty else { return }
         Task {
             try? await Task.sleep(nanoseconds: 1_500_000_000)

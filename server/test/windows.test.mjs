@@ -1,6 +1,6 @@
 // 탭 목록 판정(server/windows.mjs): 백그라운드 탭 정보·시킨 탭 찾기·뒤에서 도는 일·모델과 생각 깊이·'끝난 것 모두 닫기'가 고르는 탭.
 // tmux 없이 list-windows 출력 모양의 글로 시험한다. 실행: node server/test/windows.test.mjs
-import { finishedBackgroundIds, forApp, isFinishedBackground, parseWindows, WINDOW_FORMAT } from "../windows.mjs";
+import { assistantWindow, finishedBackgroundIds, forApp, isFinishedBackground, parseWindows, WINDOW_FORMAT } from "../windows.mjs";
 
 let fail = 0;
 const ok = (c, n) => { console.log(`${c ? "통과" : "실패"}: ${n}`); if (!c) fail++; };
@@ -43,6 +43,13 @@ ok(parseWindows("").length === 0 && parseWindows(null).length === 0, "빈 출력
 const app = forApp(w);
 ok(app.every((x) => !("id" in x)) && app[1].bg?.fromName === "메인 작업", "앱에 보낼 때는 창 고유 번호를 뺌");
 ok(JSON.stringify(Object.keys(app[0])) === JSON.stringify(["index", "name", "active", "status", "sudo", "bg", "jobs", "model", "thinking", "account", "key"]), `앱에 보내는 칸: ${Object.keys(app[0]).join(", ")}`);
+
+// 비서 탭(@assistant = 1): 그 탭에만 assistant 칸이 붙고, 여럿이면 번호가 가장 앞인 것
+ok(!("assistant" in at(0)) && assistantWindow(w) === null, "비서 표시가 없으면 assistant 칸도 없고 비서 탭도 없음");
+const withAst = parseWindows([out, line({ window_id: "@10", window_index: 9, window_name: "비서", pane_id: "%10", "@assistant": 1 }),
+  line({ window_id: "@11", window_index: 3, window_name: "비서2", pane_id: "%11", "@assistant": 1 })].join("\n"));
+ok(withAst.find((x) => x.index === 9).assistant === true && forApp(withAst).find((x) => x.index === 9).assistant === true, "비서 탭은 assistant: true(앱에도 감)");
+ok(assistantWindow(withAst)?.name === "비서2", `비서 탭이 둘이면 번호가 앞인 것(${assistantWindow(withAst)?.name})`);
 
 // 끝난 것 모두 닫기: 결과를 보냈고 쉬는 백그라운드 탭만
 ok(!isFinishedBackground(at(0)), "보통 탭은 닫지 않음");

@@ -183,7 +183,9 @@ struct TabDrawer: View {
     @State private var height: CGFloat = 1000
     private var roomForUsageCard: Bool { height >= 560 }
 
-    private var mainTabs: [TmuxWindow] { session.windows.filter { $0.bg == nil } }
+    /// 비서 탭은 맨 위에 따로 고정하므로 보통 탭 목록에서는 뺀다(12-08)
+    private var assistantTab: TmuxWindow? { session.windows.first { $0.assistant && $0.bg == nil } }
+    private var mainTabs: [TmuxWindow] { session.windows.filter { $0.bg == nil && !$0.assistant } }
     private var bgTabs: [TmuxWindow] { session.windows.filter { $0.bg != nil } }
 
     var body: some View {
@@ -217,6 +219,10 @@ struct TabDrawer: View {
 
             ScrollView {
                 VStack(spacing: 2) {
+                    // 비서 탭은 늘 맨 위(기다릴 때도 자리는 그대로, 상태 글만 보라). 그 아래 다른 탭들과 띄움
+                    if let a = assistantTab {
+                        row(a).padding(.bottom, mainTabs.isEmpty ? 0 : 8)
+                    }
                     // 답·허락을 기다리는 탭은 맨 위 '기다리는 탭' 묶음으로(12-08 디자인 C안). 없으면 전처럼 번호 차례만
                     let waiting = mainTabs.filter { $0.status == "asking" }
                     if waiting.isEmpty {
@@ -410,6 +416,13 @@ struct TabDrawer: View {
         .opacity(w.finishedBackground && !w.active ? 0.6 : 1)   // 끝난 백그라운드 탭은 흐리게
         .contextMenu {
             Button { onRename(w) } label: { Label("이름 바꾸기", systemImage: "pencil") }
+            if w.bg == nil {
+                if w.assistant {
+                    Button { session.setAssistant(w.index, on: false) } label: { Label("비서에서 빼기", systemImage: "sparkles") }
+                } else {
+                    Button { session.setAssistant(w.index, on: true) } label: { Label("비서로 정하기", systemImage: "sparkles") }
+                }
+            }
             Button(role: .destructive) { onCloseWindow(w) } label: {
                 Label("창 닫기", systemImage: "xmark.square")
             }
@@ -426,7 +439,12 @@ struct TabDrawer: View {
                 .font(.system(size: 17))
                 .foregroundColor(Theme.purple)
         default:
-            if (w.bg?.done ?? 0) > 0 {
+            if w.assistant {
+                // 비서 탭: 쉬거나 끝났을 때 반짝이 표시(끝나고 아직 안 봤으면 초록)
+                Image(systemName: "sparkles")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(w.status == "yourturn" ? Theme.green : Theme.accent)
+            } else if (w.bg?.done ?? 0) > 0 {
                 // 끝난 백그라운드 탭(결과는 시킨 탭에 보냄)
                 Image(systemName: "checkmark.circle")
                     .font(.system(size: 16))

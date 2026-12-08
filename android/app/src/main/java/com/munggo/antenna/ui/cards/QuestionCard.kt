@@ -27,9 +27,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Help
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.LiveHelp
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Edit
@@ -91,18 +91,20 @@ private val MinMiddle = 56.dp
  * 카드 틀(승인·질문 카드가 같이 씀): 위(머리)·아래(버튼)는 늘 다 보이고, 가운데 스크롤 칸만 자리에 맞춘다.
  * 가운데는 [cap] 까지 내용만큼 자라고, 자리가 모자라면(키보드가 올라옴) 56dp 까지 줄어든다.
  * 고정 높이였을 때는 카드가 화면을 넘쳐 아래 버튼이 키보드 뒤로 숨었다(아이폰 앱의 cardScrollHeight)
+ * 사용자를 기다리는 카드라 옅은 보라 바탕·반경 18(위험 명령만 테두리가 빨강)
  */
 @Composable
 internal fun CardFrame(
     borderColor: Color,
     cap: Dp,
     modifier: Modifier = Modifier,
+    inner: Dp = 12.dp,
     top: @Composable () -> Unit = {},
     bottom: @Composable () -> Unit = {},
     middle: @Composable () -> Unit,
 ) {
     val c = colors
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(18.dp)
     // 기본 글 모양(줄 높이 24sp·자간 0.5sp)은 작은 글에 너무 성겨서, 글자 크기에 맞는 줄 높이·자간 0 으로(아이폰 앱처럼)
     CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(lineHeight = TextUnit.Unspecified, letterSpacing = 0.sp)) {
         Layout(
@@ -111,7 +113,7 @@ internal fun CardFrame(
                 Box { middle() }
                 Column(verticalArrangement = Arrangement.spacedBy(CardGap)) { bottom() }
             },
-            modifier = modifier.fillMaxWidth().clip(shape).background(c.surfaceHigh).border(1.dp, borderColor, shape).padding(12.dp),
+            modifier = modifier.fillMaxWidth().clip(shape).background(c.purpleTint).border(1.dp, borderColor, shape).padding(inner),
         ) { measurables, constraints ->
             val gap = CardGap.roundToPx()
             val loose = constraints.copy(minWidth = 0, minHeight = 0)
@@ -171,7 +173,7 @@ fun QuestionCard(
     val overflow = scroll.maxValue != Int.MAX_VALUE && scroll.maxValue > 1
 
     CardFrame(
-        borderColor = c.accent.copy(alpha = 0.55f),
+        borderColor = c.purpleLine,
         cap = cap,
         modifier = modifier.testTag("questionCard"),
         bottom = {
@@ -179,7 +181,7 @@ fun QuestionCard(
                 val ordered = picked.sorted().mapNotNull { item.options.getOrNull(it)?.label }
                 Box(
                     Modifier.fillMaxWidth().height(42.dp).clip(CircleShape)
-                        .background(c.accent.copy(alpha = if (picked.isEmpty()) 0.4f else 1f))
+                        .background(c.purple.copy(alpha = if (picked.isEmpty()) 0.4f else 1f))
                         .clickable(enabled = picked.isNotEmpty()) { onAnswer(ordered) }
                         .testTag("questionSubmit"),
                     contentAlignment = Alignment.Center,
@@ -224,7 +226,7 @@ fun QuestionCard(
             if (overflow) {
                 Box(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(22.dp)
-                        .background(Brush.verticalGradient(listOf(c.surfaceHigh.copy(alpha = 0f), c.surfaceHigh))),
+                        .background(Brush.verticalGradient(listOf(c.purpleTint.copy(alpha = 0f), c.purpleTint))),
                 )
             }
         }
@@ -245,7 +247,7 @@ private fun QuestionHeader(item: QuestionItem) {
     ) {
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(
-                Icons.AutoMirrored.Filled.LiveHelp, contentDescription = null, tint = c.accent,
+                Icons.AutoMirrored.Filled.Help, contentDescription = null, tint = c.purple,
                 modifier = Modifier.padding(top = 2.dp).size(18.dp),
             )
             Text(
@@ -266,14 +268,14 @@ private fun QuestionHeader(item: QuestionItem) {
     }
 }
 
-/** 선택지 한 줄. 긴 선택지도 자르지 않고 전부 보여 줌 */
+/** 선택지 한 줄(흰 칸, 고르면 옅은 보라 칸에 보라 테두리). 긴 선택지도 자르지 않고 전부 보여 줌 */
 @Composable
 private fun OptionRow(i: Int, o: QuestionOption, multi: Boolean, on: Boolean, onClick: () -> Unit) {
     val c = colors
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(14.dp)
     Row(
-        Modifier.fillMaxWidth().clip(shape).background(c.bgElevated)
-            .border(1.dp, if (on) c.accent else c.border.copy(alpha = 0.6f), shape)
+        Modifier.fillMaxWidth().clip(shape).background(if (on) c.purpleChip else c.surface)
+            .border(if (on) 1.5.dp else 1.dp, if (on) c.purple else c.border, shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp)
             .testTag("questionOption-$i"),
@@ -283,7 +285,7 @@ private fun OptionRow(i: Int, o: QuestionOption, multi: Boolean, on: Boolean, on
         if (multi) {
             Icon(
                 if (on) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank, contentDescription = null,
-                tint = if (on) c.accent else c.muted, modifier = Modifier.size(20.dp),
+                tint = if (on) c.purple else c.muted, modifier = Modifier.size(20.dp),
             )
         } else {
             Box(Modifier.size(22.dp).clip(CircleShape).background(c.surface), contentAlignment = Alignment.Center) {
@@ -305,7 +307,7 @@ private fun OtherRow(input: Boolean, onClick: () -> Unit) {
     val c = colors
     val shape = RoundedCornerShape(12.dp)
     Row(
-        Modifier.fillMaxWidth().clip(shape).border(1.dp, c.border.copy(alpha = 0.6f), shape)
+        Modifier.fillMaxWidth().clip(shape).border(1.dp, c.border.copy(alpha = c.border.alpha * 0.6f), shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp)
             .testTag("questionOther"),
@@ -331,8 +333,8 @@ private fun ConfirmRow(item: QuestionItem, onAnswer: (List<String>) -> Unit) {
             val yes = i == 0
             Box(
                 Modifier.weight(1f).height(42.dp).clip(CircleShape)
-                    .background(if (yes) c.accent else c.bgElevated)
-                    .border(1.dp, if (yes) Color.Transparent else c.border.copy(alpha = 0.6f), CircleShape)
+                    .background(if (yes) c.purple else c.bgElevated)
+                    .border(1.dp, if (yes) Color.Transparent else c.border.copy(alpha = c.border.alpha * 0.6f), CircleShape)
                     .clickable { onAnswer(listOf(o.label)) }
                     .testTag("questionOption-$i"),
                 contentAlignment = Alignment.Center,
@@ -423,12 +425,12 @@ fun MultiQuestionCard(
     }
 
     CardFrame(
-        borderColor = c.accent.copy(alpha = 0.55f),
+        borderColor = c.purpleLine,
         cap = cap,
         modifier = modifier.testTag("questionCard"),
         top = {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.AutoMirrored.Filled.LiveHelp, contentDescription = null, tint = c.accent, modifier = Modifier.size(18.dp))
+                Icon(Icons.AutoMirrored.Filled.Help, contentDescription = null, tint = c.purple, modifier = Modifier.size(18.dp))
                 val n = minOf(step, maxOf(subs.size - 1, 0)) + 1
                 Text(
                     tr("질문 $n/${subs.size}", "Question $n/${subs.size}"),
@@ -436,12 +438,12 @@ fun MultiQuestionCard(
                     modifier = Modifier.testTag("questionStep"),
                 )
                 Spacer(Modifier.weight(1f))
-                // 진행 점: 지금 질문은 길게, 답한 질문은 주황
+                // 진행 점: 지금 질문은 길게, 답한 질문은 보라
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     subs.indices.forEach { i ->
                         Box(
                             Modifier.width(if (i == step) 16.dp else 6.dp).height(6.dp).clip(CircleShape)
-                                .background(if (i == step || answered(i)) c.accent else c.muted.copy(alpha = 0.35f)),
+                                .background(if (i == step || answered(i)) c.purple else c.muted.copy(alpha = 0.35f)),
                         )
                     }
                 }
@@ -466,7 +468,7 @@ fun MultiQuestionCard(
                 val ok = answered(step)
                 val last = isLast()
                 Row(
-                    Modifier.height(40.dp).clip(CircleShape).background(c.accent.copy(alpha = if (ok) 1f else 0.4f))
+                    Modifier.height(40.dp).clip(CircleShape).background(c.purple.copy(alpha = if (ok) 1f else 0.4f))
                         .clickable(enabled = ok && !sent) { next() }
                         .padding(horizontal = 18.dp)
                         .testTag(if (last) "questionSubmit" else "questionNext"),
@@ -546,6 +548,7 @@ private fun MultiBlock(
     val c = colors
     val multi = sub.multiSelect ?: false
     val shape = RoundedCornerShape(12.dp)
+    val optionShape = RoundedCornerShape(14.dp)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             inline(sub.question), fontSize = Typo.row, fontWeight = FontWeight.SemiBold, color = c.text,
@@ -557,8 +560,8 @@ private fun MultiBlock(
         sub.options.forEachIndexed { j, o ->
             val on = j in picked
             Row(
-                Modifier.fillMaxWidth().clip(shape).background(c.bgElevated)
-                    .border(1.dp, if (on) c.accent else c.border.copy(alpha = 0.6f), shape)
+                Modifier.fillMaxWidth().clip(optionShape).background(if (on) c.purpleChip else c.surface)
+                    .border(if (on) 1.5.dp else 1.dp, if (on) c.purple else c.border, optionShape)
                     .clickable { onPick(j) }
                     .padding(horizontal = 12.dp, vertical = 9.dp)
                     .testTag("mq-$i-$j"),
@@ -572,7 +575,7 @@ private fun MultiBlock(
                         on -> Icons.Filled.RadioButtonChecked
                         else -> Icons.Filled.RadioButtonUnchecked
                     },
-                    contentDescription = null, tint = if (on) c.accent else c.muted, modifier = Modifier.size(20.dp),
+                    contentDescription = null, tint = if (on) c.purple else c.muted, modifier = Modifier.size(20.dp),
                 )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(inline(o.label), fontSize = Typo.row, fontWeight = FontWeight.Medium, color = c.text)
@@ -592,7 +595,7 @@ private fun MultiBlock(
             keyboardOptions = KeyboardOptions(imeAction = if (last) ImeAction.Send else ImeAction.Next),
             keyboardActions = KeyboardActions(onSend = { onReturn() }, onNext = { onReturn() }),
             modifier = Modifier.fillMaxWidth()
-                .border(1.dp, c.border.copy(alpha = 0.6f), shape)
+                .border(1.dp, c.border.copy(alpha = c.border.alpha * 0.6f), shape)
                 .onFocusChanged { onFocus(it.isFocused) }
                 .testTag("mq-$i-other"),
             decorationBox = { inner ->
