@@ -24,11 +24,20 @@ if [ -d "$DEST" ]; then
 fi
 cd "$REPO/ios"
 xcodegen generate >/dev/null
-xcodebuild -project PiRemote.xcodeproj -scheme AntennaMac -configuration Release -destination 'platform=macOS' \
-  -derivedDataPath "$OUT" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$IDENT" DEVELOPMENT_TEAM="$TEAM" build 2>&1 \
-  | grep -E "error:|BUILD SUCCEEDED|BUILD FAILED" | sort -u
 APP="$OUT/Build/Products/Release/Antenna.app"
-[ -d "$APP" ] || { echo "빌드하지 못했어요" >&2; exit 1; }
+# 빌드가 안 되면 예전 결과물을 넣지 않게 먼저 지우고, 빌드 성공을 확인한다
+# (12-08: 빌드가 아무 줄도 남기지 않고 끝났는데 파이프 끝의 sort 만 성공으로 보여 예전 앱이 설치됨)
+rm -rf "$APP"
+mkdir -p "$OUT"
+LOG="$OUT/build.log"
+if ! xcodebuild -project PiRemote.xcodeproj -scheme AntennaMac -configuration Release -destination 'platform=macOS' \
+  -derivedDataPath "$OUT" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$IDENT" DEVELOPMENT_TEAM="$TEAM" build > "$LOG" 2>&1 \
+  || ! grep -q "BUILD SUCCEEDED" "$LOG" || [ ! -d "$APP" ]; then
+  grep -E "error:" "$LOG" | sort -u | head -20 >&2
+  echo "빌드하지 못했어요(앱은 그대로 둠). 기록: $LOG" >&2
+  exit 1
+fi
+echo "** BUILD SUCCEEDED **"
 # 켜져 있으면 끄고 바꿔 넣는다. 실행 파일이 바로 그 앱인 프로세스만 끈다
 # (pkill -f 는 명령 줄에 이 경로가 들어간 셸까지 꺼서, 같은 줄에 경로를 쓴 설치 명령이 중간에 멈춘 적이 있음 12-07)
 BIN="$DEST/Contents/MacOS/Antenna"
