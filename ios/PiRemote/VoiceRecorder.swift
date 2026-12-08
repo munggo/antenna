@@ -11,7 +11,7 @@ final class VoiceRecorder: NSObject, ObservableObject {
     @Published private(set) var phase: Phase = .idle
     /// 녹음을 시작한 때(지난 시간 표시)
     @Published private(set) var started: Date?
-    /// 소리 크기(0~1). 녹음 중 0.1초마다 바뀌어서 입력창 전체가 다시 그려지지 않게 따로 둔다(그 표시만 지켜봄)
+    /// 최근 소리 크기(0~1). 녹음 중 0.1초마다 바뀌어서 입력창 전체가 다시 그려지지 않게 따로 둔다(그 표시만 지켜봄)
     let meter = VoiceMeter()
     /// 10분이면 저절로 끝내고 받아쓴다(맥은 8MB 까지 받음, 10분은 약 1.8MB)
     static let maxSeconds: TimeInterval = 600
@@ -34,6 +34,14 @@ final class VoiceRecorder: NSObject, ObservableObject {
         if Self.fakeMic {
             started = Date()
             phase = .recording
+            // 말하는 것처럼 오르내리는 소리 크기(막대가 보이는지 화면 사진으로 봄)
+            let t0 = Date()
+            meterTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+                Task { @MainActor in
+                    let t = Date().timeIntervalSince(t0)
+                    self?.meter.push(CGFloat(0.15 + 0.8 * abs(sin(t * 3.1)) * abs(sin(t * 1.3 + 0.5))))
+                }
+            }
             return
         }
         #endif
@@ -78,14 +86,15 @@ final class VoiceRecorder: NSObject, ObservableObject {
             return
         }
         r.updateMeters()
-        let db = r.averagePower(forChannel: 0)   // -160(조용) ~ 0(가장 큼)
-        meter.level = CGFloat(max(0, min(1, (db + 50) / 45)))
+        let db = r.averagePower(forChannel: 0)   // -160(조용) ~ 0(가장 큼). 조용한 방 -50 아래 → 0, 보통 말소리 -30~-10
+        meter.push(CGFloat((db + 50) / 45))
     }
 
     /// 녹음 끝 → 녹음 데이터(받아쓰는 중으로 바뀜). 녹음 중이 아니면 nil
     func finish() -> Data? {
         #if DEBUG
         if Self.fakeMic, phase == .recording {
+            stopMeter()
             started = nil
             phase = .transcribing
             return Data("fake-audio".utf8)
@@ -125,7 +134,7 @@ final class VoiceRecorder: NSObject, ObservableObject {
     private func stopMeter() {
         meterTimer?.invalidate()
         meterTimer = nil
-        meter.level = 0
+        meter.reset()
     }
 
     /// 녹음 세션을 닫아 다른 앱의 음악 등이 다시 나오게(폰)
@@ -161,15 +170,26 @@ final class VoiceRecorder: NSObject, ObservableObject {
     func setForTest(_ p: Phase, started: Date? = nil, level: CGFloat = 0) {
         phase = p
         self.started = started
-        meter.level = level
+        meter.push(level)
     }
     #endif
 }
 
-/// 녹음 중 소리 크기(이 값을 보는 작은 표시만 다시 그려짐)
+/// 녹음 중 소리 크기(이 값을 보는 작은 표시만 다시 그려짐). history 는 최근 소리 크기(0.1초마다 하나, 오래된 것이 앞)로
+/// 녹음 중 줄의 막대가 된다: 말하면 막대가 오르내려 마이크에 소리가 들어가는지 보인다(사용자 12-08)
 @MainActor
 final class VoiceMeter: ObservableObject {
-    @Published var level: CGFloat = 0
+    static let bars = 36   // 막대 칸의 최대 폭(160pt)에 들어가는 수
+    @Published private(set) var history: [CGFloat] = Array(repeating: 0, count: VoiceMeter.bars)
+
+    func push(_ v: CGFloat) {
+        history.removeFirst()
+        history.append(max(0, min(1, v)))
+    }
+
+    func reset() {
+        history = Array(repeating: 0, count: Self.bars)
+    }
 }
 
 enum VoiceError: LocalizedError {
@@ -190,7 +210,7 @@ enum VoiceError: LocalizedError {
     }
 }
 
-/// 녹음 중 표시: 소리 크기에 따라 커지는 빨간 점과 지난 시간(0:12)
+/// 녹음 중 표시: 빨간 점, 지난 시간(0:12), 최근 소리 크기 막대(말하면 오르내림: 마이크에 소리가 들어가는지 보임)
 struct RecordingClock: View {
     @ObservedObject var meter: VoiceMeter
     let started: Date?
@@ -200,21 +220,44 @@ struct RecordingClock: View {
             Circle()
                 .fill(Theme.red)
                 .frame(width: 10, height: 10)
-                .scaleEffect(1 + meter.level * 0.8)
-                .animation(.easeOut(duration: 0.1), value: meter.level)
-                .frame(width: 18, height: 18)
+                .frame(width: 14, height: 18)
             TimelineView(.periodic(from: started ?? Date(), by: 1)) { ctx in
                 let s = max(0, Int(ctx.date.timeIntervalSince(started ?? ctx.date)))
                 Text(verbatim: String(format: "%d:%02d", s / 60, s % 60))
                     .font(.system(size: Typo.row, weight: .medium).monospacedDigit())
                     .foregroundColor(Theme.text)
             }
-            Text("녹음 중")
-                .font(.system(size: Typo.row))
-                .foregroundColor(Theme.muted)
-                .lineLimit(1)
+            VoiceLevelBars(meter: meter)
+                .layoutPriority(1)   // 오른쪽 빈칸보다 먼저 폭을 받아 160pt 까지 채움
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("녹음 중"))
         .accessibilityIdentifier("voiceRecording")
+    }
+}
+
+/// 소리 크기 막대: 오른쪽이 지금, 왼쪽으로 흘러감. 조용하면 낮은 점만 남는다.
+/// 남는 폭만큼만 그린다(최대 160pt): 좁은 폰·큰 글자에서도 ■·↑ 단추를 밀어내지 않게
+struct VoiceLevelBars: View {
+    @ObservedObject var meter: VoiceMeter
+    private let height: CGFloat = 22
+    private let bar: CGFloat = 2.5
+    private let gap: CGFloat = 2
+
+    var body: some View {
+        GeometryReader { g in
+            let n = max(0, min(meter.history.count, Int((g.size.width + gap) / (bar + gap))))
+            let shown = Array(meter.history.suffix(n))
+            HStack(alignment: .center, spacing: gap) {
+                ForEach(shown.indices, id: \.self) { i in
+                    Capsule()
+                        .fill(Theme.red.opacity(0.85))
+                        .frame(width: bar, height: max(3, shown[i] * height))
+                }
+            }
+            .frame(width: g.size.width, height: height, alignment: .leading)
+        }
+        .frame(maxWidth: 160, minHeight: height, maxHeight: height)
+        .accessibilityIdentifier("voiceLevel")
     }
 }

@@ -605,6 +605,7 @@ struct InputBar: View {
         HStack(spacing: 8) {
             voiceIconButton("xmark", label: "녹음 버리기", id: "voiceCancel") { voice.cancel() }
             RecordingClock(meter: voice.meter, started: voice.started)
+                .layoutPriority(1)   // 소리 막대가 빈칸보다 먼저 폭을 받게
             Spacer(minLength: 0)
             Button { finishVoice(sendNow: false) } label: {
                 Image(systemName: "stop.fill")

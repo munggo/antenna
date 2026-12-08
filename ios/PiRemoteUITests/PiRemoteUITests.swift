@@ -3212,6 +3212,8 @@ final class PiRemoteUITests: XCTestCase {
         XCTAssertFalse(el("modelMenu").exists, "녹음 중에는 칩 대신 녹음 표시")
         XCTAssertTrue(waitFile(started), "마이크를 누르면 맥이 받아쓰기를 미리 띄워야 함")
         shot("aai-recording")
+        usleep(700_000)
+        shot("aai-recording-2")   // 소리 막대가 흘러가는지 앞 사진과 견줌(가짜 마이크가 오르내리는 크기를 냄)
         el("voiceStop").tap()
         let filled = expectation(for: NSPredicate(format: "value CONTAINS %@", "시험으로 받아쓴 글"), evaluatedWith: input)
         XCTAssertEqual(XCTWaiter().wait(for: [filled], timeout: 15), .completed, "받아쓴 글이 입력창에 채워져야 함")

@@ -39,7 +39,7 @@ xcodebuild -project PiRemote.xcodeproj -scheme AntennaMac -destination 'platform
   - `Pairing.swift`, `QRScanner.swift`, `ConnectionSettings.swift`, `KeychainHelper.swift`, `BonjourBrowser.swift` — pairing, the saved connection, finding the Mac on the local network
   - `TerminalSession.swift` — the WebSocket session: terminal bytes, the tab list, the chat feed, cards
   - `TerminalScreen.swift`, `TerminalContainerView.swift`, `InputBar.swift` — the main screen, the terminal view, the input bar
-  - `VoiceRecorder.swift` — voice input: records the microphone (AAC, 16 kHz mono) for the Mac to transcribe, and the recording indicator
+  - `VoiceRecorder.swift` — voice input: records the microphone (AAC, 16 kHz mono) for the Mac to transcribe, and the recording indicator (elapsed time and sound level bars)
   - `ChatView.swift`, `ChatModels.swift`, `MarkdownView.swift`, `ApprovalCard.swift`, `QuestionCard.swift` — the chat view and its cards
   - `TabDrawer.swift`, `JobsSheet.swift`, `SessionsSheet.swift` — tabs, background tasks, past conversations
   - `UsageView.swift`, `PushManager.swift`, `LiveActivities.swift`, `Shortcuts.swift` — usage, notifications, Live Activities, the Shortcuts action
