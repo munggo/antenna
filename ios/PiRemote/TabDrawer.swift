@@ -217,7 +217,20 @@ struct TabDrawer: View {
 
             ScrollView {
                 VStack(spacing: 2) {
-                    ForEach(mainTabs) { w in row(w) }
+                    // 답·허락을 기다리는 탭은 맨 위 '기다리는 탭' 묶음으로(12-08 디자인 C안). 없으면 전처럼 번호 차례만
+                    let waiting = mainTabs.filter { $0.status == "asking" }
+                    if waiting.isEmpty {
+                        ForEach(mainTabs) { w in row(w) }
+                    } else {
+                        sectionTitle(String(localized: "기다리는 탭 \(waiting.count)"), color: Theme.purple, id: "drawerWaitingTitle")
+                        ForEach(waiting) { w in row(w) }
+                        let others = mainTabs.filter { $0.status != "asking" }
+                        if !others.isEmpty {
+                            sectionTitle(String(localized: "다른 탭"), color: Theme.muted, id: "drawerOtherTitle")
+                                .padding(.top, 10)
+                            ForEach(others) { w in row(w) }
+                        }
+                    }
                     if !bgTabs.isEmpty { backgroundSection }
                 }
                 .padding(.horizontal, 8)
@@ -235,7 +248,8 @@ struct TabDrawer: View {
                 }
                 menuRow(String(localized: "지난 대화"), icon: "clock.arrow.circlepath", id: "drawerPast", action: onPastSessions)
                 if let onSettings {
-                    menuRow(String(localized: "연결 설정"), icon: "gearshape", id: "drawerSettings", action: onSettings)
+                    menuRow(String(localized: "연결 설정"), icon: "gearshape", id: "drawerSettings", action: onSettings,
+                            status: connectionBadge)
                 }
             }
             .padding(8)
@@ -248,6 +262,26 @@ struct TabDrawer: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("drawer")
+    }
+
+    /// 묶음 머리 글('기다리는 탭 2'·'다른 탭')
+    private func sectionTitle(_ text: String, color: Color, id: String) -> some View {
+        Text(text)
+            .font(.system(size: Typo.caption + 1, weight: .semibold))
+            .foregroundColor(color)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 4)
+            .accessibilityIdentifier(id)
+    }
+
+    /// 연결 설정 줄 오른쪽의 연결 상태(연결됨 초록 · 연결 중 회색). 그 밖에는 위 줄 상태가 알려 줌
+    private var connectionBadge: (String, Color)? {
+        switch session.status {
+        case .connected: return (String(localized: "연결됨"), Theme.green)
+        case .connecting: return (String(localized: "연결 중"), Theme.muted)
+        default: return nil
+        }
     }
 
     private var newTabIcon: some View {
@@ -320,7 +354,7 @@ struct TabDrawer: View {
                             .lineLimit(1)
                         if !sub.isEmpty {
                             Text(sub)
-                                .font(.system(size: Typo.caption + 1))
+                                .font(.system(size: Typo.caption + 1, weight: w.status == "asking" ? .semibold : .regular))
                                 .foregroundColor(subColor)
                                 .lineLimit(2)
                         }
@@ -372,7 +406,7 @@ struct TabDrawer: View {
                 .accessibilityIdentifier("tab-jobs-\(w.index)")
             }
         }
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(w.active ? Theme.surfaceHigh : .clear))
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(w.active ? (w.status == "asking" ? Theme.purpleChip : Theme.surfaceHigh) : .clear))
         .opacity(w.finishedBackground && !w.active ? 0.6 : 1)   // 끝난 백그라운드 탭은 흐리게
         .contextMenu {
             Button { onRename(w) } label: { Label("이름 바꾸기", systemImage: "pencil") }
@@ -405,7 +439,8 @@ struct TabDrawer: View {
         }
     }
 
-    private func menuRow(_ title: String, icon: String, id: String, action: @escaping () -> Void) -> some View {
+    private func menuRow(_ title: String, icon: String, id: String, action: @escaping () -> Void,
+                         status: (String, Color)? = nil) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
                 Image(systemName: icon)
@@ -416,6 +451,14 @@ struct TabDrawer: View {
                     .font(.system(size: Typo.row))
                     .foregroundColor(Theme.text)
                 Spacer(minLength: 0)
+                if let (label, color) = status {
+                    HStack(spacing: 5) {
+                        Circle().fill(color).frame(width: 7, height: 7)
+                        Text(label).font(.system(size: Typo.caption, weight: .medium))
+                    }
+                    .foregroundColor(color)
+                    .accessibilityIdentifier("\(id)Status")
+                }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 11)
@@ -430,4 +473,34 @@ struct TabDrawer: View {
 private struct DrawerHeightKey: PreferenceKey {
     static let defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+/// 위 줄의 '승인 기다림'·'답 기다림' 알약(12-08 디자인 C안: 사용자를 기다리는 것은 모두 보라).
+/// 기다리는 것이 없으면 그리지 않는다. 폰 위 줄(제목 아래)과 맥 창 도구 막대가 함께 쓴다
+struct WaitingPill: View {
+    @ObservedObject var meta: ChatMeta
+    /// 맥이 알려 온 이 탭 상태가 '답을 기다림'(asking)인지. 대화 기록이 없는 탭(터미널만)에서도 뜨게
+    var tabAsking: Bool = false
+
+    var body: some View {
+        if let label = Self.label(meta: meta, tabAsking: tabAsking) {
+            HStack(spacing: 4) {
+                Image(systemName: "questionmark.circle.fill").font(.system(size: 11, weight: .semibold))
+                Text(label).font(.system(size: 12.5, weight: .semibold)).lineLimit(1)
+            }
+            .foregroundColor(Theme.purple)
+            .padding(.leading, 6)
+            .padding(.trailing, 8)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(Theme.purpleChip))
+            .fixedSize()
+            .accessibilityIdentifier("waitingPill")
+        }
+    }
+
+    static func label(meta: ChatMeta, tabAsking: Bool) -> String? {
+        if !meta.approvals.isEmpty { return String(localized: "승인 기다림") }
+        if !meta.questions.isEmpty || tabAsking { return String(localized: "답 기다림") }
+        return nil
+    }
 }

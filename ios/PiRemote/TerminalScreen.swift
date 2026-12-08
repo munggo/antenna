@@ -235,20 +235,10 @@ struct TerminalScreen: View {
                     .font(.system(size: Typo.title, weight: .medium))
                     .foregroundColor(Theme.text)
                     .lineLimit(1)
-                HStack(spacing: 5) {
-                    Circle().fill(statusColor).frame(width: 6, height: 6)
-                    Text(statusText)
-                        .font(.system(size: Typo.subtitle))
-                        .foregroundColor(Theme.muted)
-                        .lineLimit(1)
-                    // 맥북 배터리: 연결돼 있을 때만(끊긴 동안의 값은 낡았을 수 있음). 충전기를 꽂았으면 번개, 낮으면 빨갛게
-                    if session.status == .connected, let b = session.macBattery {
-                        Text("·")
-                            .font(.system(size: Typo.subtitle))
-                            .foregroundColor(Theme.muted)
-                        MacBatteryLabel(battery: b)
-                    }
-                }
+                // 사용자를 기다리면 보라 알약('승인 기다림'·'답 기다림'), 아니면 점 + 글(작업 중·연결됨 등)
+                TopStatusLine(meta: session.chat.meta, tabAsking: activeWindow?.status == "asking",
+                              color: statusColor, text: statusText,
+                              battery: session.status == .connected ? session.macBattery : nil)
             }
 
             Spacer()
@@ -466,6 +456,38 @@ enum TestImages {
         }
     }
     #endif
+}
+
+/// 위 줄 제목 아래 상태. 기다림 알약이 뜨면 점·글은 빼고, 맥북 배터리는 뒤에(알약이 뜬 동안은 낮을 때만)
+/// (배터리는 연결돼 있을 때만: 끊긴 동안의 값은 낡았을 수 있음. 충전기를 꽂았으면 번개, 낮으면 빨갛게)
+private struct TopStatusLine: View {
+    @ObservedObject var meta: ChatMeta
+    let tabAsking: Bool
+    let color: Color
+    let text: String
+    let battery: MacBattery?
+
+    var body: some View {
+        let waiting = WaitingPill.label(meta: meta, tabAsking: tabAsking) != nil
+        HStack(spacing: 5) {
+            if waiting {
+                WaitingPill(meta: meta, tabAsking: tabAsking)
+            } else {
+                Circle().fill(color).frame(width: 6, height: 6)
+                Text(text)
+                    .font(.system(size: Typo.subtitle))
+                    .foregroundColor(Theme.muted)
+                    .lineLimit(1)
+            }
+            // 알약이 뜬 동안은 자리가 모자라 배터리를 뺀다(낮을 때만 남김. 12-08 폰 사진에서 '⚡ 8…' 로 잘림)
+            if let b = battery, !waiting || b.low {
+                Text("·")
+                    .font(.system(size: Typo.subtitle))
+                    .foregroundColor(Theme.muted)
+                MacBatteryLabel(battery: b)
+            }
+        }
+    }
 }
 
 /// 화면 위 '연결됨' 옆의 맥북 배터리: 그림 + 잔량(사용자 요청 11-16).

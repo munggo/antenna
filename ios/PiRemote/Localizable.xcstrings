@@ -1445,6 +1445,22 @@
         }
       }
     },
+    "기다리는 탭 %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting tabs %lld"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기다리는 탭 %lld"
+          }
+        }
+      }
+    },
     "기록을 모으는 중이에요. 맥이 10분마다 사용량을 기록해요." : {
       "localizations" : {
         "en" : {
@@ -1905,6 +1921,22 @@
         }
       }
     },
+    "다른 탭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other tabs"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다른 탭"
+          }
+        }
+      }
+    },
     "다시 불러오기" : {
       "localizations" : {
         "en" : {
@@ -2061,6 +2093,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "답"
+          }
+        }
+      }
+    },
+    "답 기다림" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Needs answer"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "답 기다림"
           }
         }
       }
@@ -5065,6 +5113,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "쉬는 중"
+          }
+        }
+      }
+    },
+    "승인 기다림" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Needs approval"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "승인 기다림"
           }
         }
       }

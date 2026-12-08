@@ -13,11 +13,11 @@ struct PiRemoteWidgets: WidgetBundle {
 private enum WorkStyle {
     static func color(_ s: String) -> Color {
         switch s {
-        case "asking": return Color(red: 0.69, green: 0.56, blue: 0.90)   // 보라
-        case "done": return Color(red: 0.55, green: 0.75, blue: 0.48)     // 초록
+        case "asking": return Color(red: 0.70, green: 0.61, blue: 0.92)   // 보라(B39BEA, 12-08 디자인 C안의 다크 값)
+        case "done": return Color(red: 0.55, green: 0.75, blue: 0.49)     // 초록(8DC07E)
         case "error": return Color(red: 0.90, green: 0.40, blue: 0.35)    // 빨강
         case "stopped": return .gray
-        default: return Color(red: 0.80, green: 0.49, blue: 0.37)        // 작업 중: Claude 클레이
+        default: return Color(red: 0.85, green: 0.54, blue: 0.40)        // 작업 중: 클레이(D98A66)
         }
     }
 

@@ -286,7 +286,7 @@ sh deploy/install-mac.sh
 
 ## 사용량
 
-사용량 화면은 Claude 구독 한도를 보여 준다. 브리지는 pi 의 로그인(`~/.pi/agent/auth.json`)으로 값을 읽는다. 그 로그인의 만료가 가까우면 pi 가 쓰는 방식 그대로 스스로 갱신하므로, pi 를 한동안 쓰지 않아도 조회가 이어진다. 모델별 한도(예: Fable)는 이 조회로만 알 수 있고, 있으면 서랍의 고리가 두 겹으로 보인다. pi 의 로그인이 없으면 `~/.cache/pi-remote/claude-accounts.json` 에 적힌 값을 쓰는데, 이 파일은 pi 확장 `claude-accounts` 가 적는다.
+사용량 화면은 Claude 구독 한도를 보여 준다. 브리지는 pi 의 로그인(`~/.pi/agent/auth.json`)으로 값을 읽는다. 그 로그인의 만료가 가까우면 pi 가 쓰는 방식 그대로 스스로 갱신하므로, pi 를 한동안 쓰지 않아도 조회가 이어진다. 모델별 한도(예: Fable)는 이 조회로만 알 수 있고, 있으면 서랍의 사용량 막대 아래에 'Fable 74%' 처럼 함께 보인다. pi 의 로그인이 없으면 `~/.cache/pi-remote/claude-accounts.json` 에 적힌 값을 쓰는데, 이 파일은 pi 확장 `claude-accounts` 가 적는다.
 
 계정을 둘 쓰고(아래 'Claude 계정 둘') 둘째 계정의 토큰이 `claude setup-token` 으로 만든 것이면, 그 토큰은 사용량을 조회할 수 없다. 둘째 계정의 한도까지 보려면 조회 전용 로그인을 한 번 받아 둔다: `node deploy/usage-login.mjs work`(찍히는 주소를 열어 둘째 계정으로 승인하고 코드를 붙여넣는다. `~/.config/pi-remote/usage-auth.json` 에 본인만 읽게 저장된다. `status`·`logout` 도 있다). 추가 개인 계정도 같은 방법으로 `node deploy/usage-login.mjs personal2` 를 한 번 받아 두면 그 계정의 Fable 한도가 모든 모델과 따로 보인다(`status personal2`·`logout personal2`). 다른 계정(첫째 개인·회사)으로 승인하면 저장하지 않는다.
 

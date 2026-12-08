@@ -63,7 +63,8 @@ struct ApprovalCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(10)
     }
-    private var tint: Color { isSend ? Theme.accent : Theme.red }
+    /// 사용자를 기다리는 카드는 보라(12-08 디자인 C안). 위험 명령은 허용 단추·이유 글만 빨강으로 경고
+    private var tint: Color { isSend ? Theme.purple : Theme.red }
     private func riskColor(_ r: String) -> Color { r == "상" ? Theme.red : r == "중" ? Theme.accent : Theme.muted }
     /// 위험도 값(맥이 주는 상·중·하, 주고받는 값이라 바꾸지 않음)을 화면 말로. 한국어 화면은 그대로
     private func riskName(_ r: String) -> String {
@@ -131,7 +132,8 @@ struct ApprovalCard: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(10)
-                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.bgElevated))
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.surface))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.border))
                     .contentShape(Rectangle())
                     .onTapGesture { withAnimation(.easeOut(duration: 0.18)) { contentExpanded.toggle() } }
                     .accessibilityIdentifier("approvalContent")
@@ -199,12 +201,15 @@ struct ApprovalCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                // 위험도 색 동그라미 + '승인이 필요합니다 (중)'(사용자 결정: 이모지 대신 동그라미, 위험도는 괄호)
+                // 보라 '?' + '승인이 필요합니다 (중)'(위험도는 괄호 안 색으로. 12-08 디자인 C안)
                 let r = item.risk ?? ""
-                Circle()
-                    .fill(r.isEmpty ? tint : riskColor(r))
-                    .frame(width: 9, height: 9)
-                (Text("승인이 필요합니다").foregroundColor(Theme.text)
+                Text("?")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(.white)
+                    .frame(width: 22, height: 22)
+                    .background(Circle().fill(Theme.purple))
+                    .accessibilityHidden(true)
+                (Text("승인이 필요합니다").foregroundColor(Theme.purple)
                     + Text(r.isEmpty ? "" : " (\(riskName(r)))").foregroundColor(riskColor(r)))
                     .font(.system(size: Typo.row, weight: .semibold))
                     .accessibilityIdentifier("approvalRisk")
@@ -235,9 +240,9 @@ struct ApprovalCard: View {
                         .font(.system(size: Typo.row, weight: .medium))
                         .foregroundColor(Theme.text)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 42)
+                        .frame(height: 46)
                         .background(Capsule().fill(Theme.surface))
-                        .overlay(Capsule().stroke(Theme.border))
+                        .overlay(Capsule().stroke(Theme.purpleLine))
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("approvalDeny")
@@ -246,16 +251,16 @@ struct ApprovalCard: View {
                         .font(.system(size: Typo.row, weight: .semibold))
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 42)
+                        .frame(height: 46)
                         .background(Capsule().fill(tint))
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("approvalAllow")
             }
         }
-        .padding(12)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.surfaceHigh))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(tint.opacity(0.55)))
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.purpleTint))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(isSend ? Theme.purpleLine : Theme.red.opacity(0.55)))
         .onAppear { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("approvalCard")

@@ -201,49 +201,13 @@ struct DailyUsageChart: View {
     }
 }
 
-/// 주간 사용률 원형 고리(가운데 %). 90% 넘으면 빨강.
-/// inner 가 있으면 두 겹: 바깥은 모든 모델, 안쪽은 모델별 주간 한도(예: Fable)를 각자 자기 한도에 대한 %로 그린다
-struct UsageRing: View {
-    let percent: Double?
-    let color: Color
-    var inner: Double? = nil
-    var size: CGFloat = 58
-
-    /// 12시에서 시계 방향으로 차는 고리 한 겹
-    private func arc(_ percent: Double, _ color: Color, width: CGFloat) -> some View {
-        ZStack {
-            Circle().stroke(Theme.muted.opacity(0.22), lineWidth: width)
-            Circle()
-                .trim(from: 0, to: min(max(percent / 100, 0), 1))
-                .stroke(percent >= 90 ? Theme.red : color, style: StrokeStyle(lineWidth: width, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-        }
-    }
-
-    var body: some View {
-        ZStack {
-            arc(percent ?? 0, color, width: 6)
-            if let inner {
-                // 바깥 고리(굵기 6) 안쪽 가장자리에서 2pt 띄움: 3 + 2 + 안쪽 굵기의 반
-                arc(inner, UsageInfo.modelColor, width: 4.5).padding(7.25)
-            }
-            Text(percent.map { "\(Int($0.rounded()))%" } ?? "–")
-                .font(.system(size: size * (inner == nil ? 0.26 : 0.24), weight: .semibold, design: .rounded))
-                .foregroundColor(Theme.text)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .frame(maxWidth: inner == nil ? nil : size - 24)   // 안쪽 고리 안에 들어가게('100%'는 줄어듦)
-        }
-        .frame(width: size, height: size)
-        .accessibilityIdentifier("usageRing")
-    }
-}
-
-/// 서랍 아래 작은 카드: 계정별 이번 주 사용률 원형 고리 · 초기화 시각(회사는 'N시간 전 기준'). 누르면 사용량 화면.
-/// 모델별 주간 한도(예: Fable)가 있는 계정은 고리가 두 겹이고, 이름 아래에 'Fable 74%' 한 줄이 붙는다
+/// 서랍 아래 작은 카드: 계정별 이번 주 사용률 막대 · 초기화 시각(회사는 'N시간 전 기준'). 누르면 사용량 화면.
+/// 모델별 주간 한도(예: Fable)가 있는 계정은 막대 아래에 'Fable 74%' 가 붙는다
 struct UsageMiniCard: View {
     let usage: UsageInfo?
     let onOpen: () -> Void
+    /// 계정 이름 칸 폭: 가장 긴 이름에 맞춰 막대가 줄마다 같은 곳에서 시작(영어 'Personal' 이 잘리던 것, 12-08)
+    @State private var labelW: CGFloat = 52
 
     private struct Cell: Identifiable {
         let label: String; let color: Color; let percent: Double?; let note: String?
@@ -261,50 +225,76 @@ struct UsageMiniCard: View {
 
     var body: some View {
         let cells = cells
-        let anyModel = cells.contains { $0.model != nil }
+        // 계정마다 한 줄: 이름 · 막대 · %, 그 아래 모델별 한도와 초기화 때(12-08 디자인 C안, 고리 대신 막대)
         Button(action: onOpen) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("이번 주 사용량").font(.system(size: Typo.caption)).foregroundColor(Theme.muted)
-                HStack(alignment: .top, spacing: 0) {
-                    ForEach(cells) { c in
-                        VStack(spacing: 6) {
-                            UsageRing(percent: c.percent, color: c.color, inner: c.model?.percent)
-                            HStack(spacing: 4) {
-                                Circle().fill(c.color).frame(width: 6, height: 6)
-                                Text(c.label).font(.system(size: Typo.caption + 1, weight: .medium)).foregroundColor(Theme.text)
-                            }
-                            if let m = c.model {
-                                HStack(spacing: 4) {
-                                    Circle().fill(m.percent >= 90 ? Theme.red : UsageInfo.modelColor).frame(width: 6, height: 6)
-                                    Text("\(m.weekModel ?? "") \(Int(m.percent.rounded()))%")
-                                        .font(.system(size: Typo.caption))
-                                        .foregroundColor(m.percent >= 90 ? Theme.red : Theme.text)
-                                        .lineLimit(1)
-                                }
-                            } else if anyModel {
-                                // 다른 계정에만 모델별 한도가 있을 때: 초기화 글의 줄이 어긋나지 않게 자리만
-                                Text(" ").font(.system(size: Typo.caption)).accessibilityHidden(true)
-                            }
-                            if let n = c.note {
-                                Text(n.replacingOccurrences(of: String(localized: " 초기화"), with: String(localized: "\n초기화")))
-                                    .font(.system(size: Typo.caption - 1))
-                                    .foregroundColor(Theme.muted)
-                                    .multilineTextAlignment(.center)
-                                    .lineLimit(2)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
+            VStack(alignment: .leading, spacing: 9) {
+                Text("이번 주 사용량").font(.system(size: Typo.caption, weight: .semibold)).foregroundColor(Theme.text)
+                ForEach(cells) { c in
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 10) {
+                            Text(c.label)
+                                .font(.system(size: Typo.caption))
+                                .foregroundColor(Theme.text)
+                                .lineLimit(1)
+                                .fixedSize()
+                                .background(GeometryReader { g in
+                                    Color.clear.preference(key: MiniLabelWidthKey.self, value: g.size.width)
+                                })
+                                .frame(width: labelW, alignment: .leading)
+                            MiniBar(percent: c.percent, color: c.color)
+                            Text(c.percent.map { "\(Int($0.rounded()))%" } ?? "–")
+                                .font(.system(size: Typo.caption, weight: .semibold).monospacedDigit())
+                                .foregroundColor((c.percent ?? 0) >= 90 ? Theme.red : Theme.text)
+                                .frame(minWidth: 34, alignment: .trailing)
                         }
-                        .frame(maxWidth: .infinity)
+                        if c.model != nil || c.note != nil {
+                            let m = c.model
+                            (Text(m.map { "\($0.weekModel ?? "") \(Int($0.percent.rounded()))%" } ?? "")
+                                .foregroundColor((m?.percent ?? 0) >= 90 ? Theme.red : UsageInfo.modelColor)
+                             + Text(m != nil && c.note != nil ? " · " : "").foregroundColor(Theme.muted)
+                             + Text(c.note ?? "").foregroundColor(Theme.muted))
+                                .font(.system(size: Typo.caption - 1))
+                                .lineLimit(1)
+                                .padding(.leading, labelW + 10)
+                        }
                     }
                 }
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.surfaceHigh.opacity(0.6)))
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.surface))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.border))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onPreferenceChange(MiniLabelWidthKey.self) { w in
+            let v = min(max(w, 28), 140)
+            if abs(v - labelW) >= 1 { labelW = v }
+        }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("usageMiniCard")
     }
+}
+
+/// 서랍 사용량 카드의 가는 막대. 90% 넘으면 빨강
+private struct MiniBar: View {
+    let percent: Double?
+    let color: Color
+    var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.surfaceHigh)
+                Capsule()
+                    .fill((percent ?? 0) >= 90 ? Theme.red : color)
+                    .frame(width: g.size.width * CGFloat(min(max(percent ?? 0, 0), 100)) / 100)
+            }
+        }
+        .frame(height: 6)
+    }
+}
+
+/// 서랍 사용량 카드의 가장 긴 계정 이름 폭
+private struct MiniLabelWidthKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }

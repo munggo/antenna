@@ -43,122 +43,163 @@ struct InputBar: View {
     /// 녹음 중 ↑ 로 끝내면 받아쓰자마자 보낸다(사용자 12-08)
     @StateObject private var voice = VoiceRecorder()
 
-    var body: some View {
-        VStack(spacing: 6) {
-            VStack(alignment: .leading, spacing: 10) {
-                if let q = slashQuery {
-                    let list = SlashCommand.suggestions(q, ext: meta.commands)
-                    if !list.isEmpty { SlashPanel(commands: list) { pick($0) } }
-                }
-                if atQuery != nil {
-                    FilePanel(files: meta.files,
-                              loading: meta.filesLoading || meta.filesQuery != atQuery,
-                              error: meta.filesError) { pickFile($0) }
-                }
-                if !meta.todos.isEmpty, session.isWorking || meta.todos.contains(where: { $0.status != "completed" }) {
-                    TodoPanel(todos: meta.todos)
-                }
-                // 승인이 여러 개면 하나씩(답하면 다음 것이 뜸)
-                if let a = meta.approvals.first {
-                    ApprovalCard(item: a, waiting: meta.approvals.count) { session.answerApproval(a.id, $0) }
-                        .id(a.id)
-                }
-                if let q = meta.questions.first, q.isMulti {
-                    MultiQuestionCard(item: q, compact: inputFocused) { session.answerQuestions(q.id, items: $0) }
-                        .id(q.id)
-                } else if let q = meta.questions.first {
-                    QuestionCard(item: q, picked: $picked, compact: inputFocused,
-                                 answer: { session.answerQuestion(q.id, answers: $0) },
-                                 other: { focusInput() },
-                                 cancel: { session.answerQuestion(q.id, answers: [], cancel: true) })
-                }
-                if meta.outdated { reloadBanner }
-                if clipHasNewImage { clipboardChip }
-                if !session.attachments.isEmpty { attachmentStrip }
-                if let note = session.voiceNote {
-                    Label(note, systemImage: "exclamationmark.circle")
-                        .font(.system(size: Typo.row - 1))
-                        .foregroundColor(Theme.muted)
-                        .padding(.horizontal, 6)
-                        // 아이콘 이름('오류')이 아니라 안내 글이 읽히게 한 요소로
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(note)
-                        .accessibilityIdentifier("voiceNote")
-                }
-                if !tabVoiceJobs.isEmpty { transcribingRow }
-                if let stage = session.secretStage {
-                    // 관리자 권한 확인 창(🔐 탭): 단계에 맞는 화면. 확인 단계에는 글을 넣을 칸이 없다(여기에 비밀번호를 치는 일이 없게)
-                    if stage == "confirm" {
-                        secretConfirmCard
-                    } else if stage == "done" {
-                        Text("끝났어요. 이 탭은 곧 닫혀요.")
-                            .font(.system(size: Typo.body)).foregroundColor(Theme.muted)
-                            .padding(.horizontal, 6).padding(.vertical, 8)
-                    } else {
-                        secretField
-                        secretButtons(knowsStage: stage != "unknown")
-                    }
-                } else {
-                    #if os(macOS)
-                    // 맥: ⏎ 보내기(한글을 조합하던 글자도 함께) · ⇧⏎ 줄바꿈 · ⌘V 로 사진 붙이기(Mac/MacComposerField.swift)
-                    MacComposerField(text: $text, draftKey: draftKey, focused: session.inputFocused,
-                                     onFocusChange: { session.inputFocused = $0 },
-                                     onSubmit: submitFromKeyboard,
-                                     onPasteImages: { MacAttach.add(datas: $0, to: session) },
-                                     onEscape: {
-                                         // Esc: 일하는 중이면 멈추기(Claude Code 화면의 Esc 와 같음)
-                                         guard session.isWorking else { return false }
-                                         session.interrupt()
-                                         return true
-                                     })
-                        .overlay(alignment: .topLeading) {
-                            if text.isEmpty { placeholder.font(.system(size: Typo.body)).allowsHitTesting(false) }
-                        }
-                        .padding(.horizontal, 6)
-                        .padding(.top, 4)
-                        .accessibilityIdentifier("composerInput")
-                    #else
-                    TextField("", text: $text, prompt: placeholder, axis: .vertical)
-                        .lineLimit(1...8)
-                        .focused($focused)
-                        .font(.system(size: Typo.body))
-                        .foregroundColor(Theme.text)
-                        .tint(Theme.accent)
-                        .padding(.horizontal, 6)
-                        .padding(.top, 4)
-                        .accessibilityIdentifier("composerInput")
-                    #endif
+    private var showTodos: Bool {
+        !meta.todos.isEmpty && (session.isWorking || meta.todos.contains(where: { $0.status != "completed" }))
+    }
+    /// 폰에서 입력창 칸을 흰 시트로 넓힐지(할 일·허락·질문이 있을 때). 맥은 늘 둥근 상자 하나
+    private var sheetMode: Bool {
+        #if os(macOS)
+        return false
+        #else
+        return showTodos || !meta.approvals.isEmpty || !meta.questions.isEmpty
+        #endif
+    }
 
-                    if voice.phase == .recording {
-                        recordingRow
-                    } else {
+    /// 입력칸 위에 붙는 것들: / 명령·@ 파일 목록, 할 일, 허락·질문 카드, 알림 줄, 첨부, 받아쓰기 줄
+    @ViewBuilder
+    private var aboveItems: some View {
+        if let q = slashQuery {
+            let list = SlashCommand.suggestions(q, ext: meta.commands)
+            if !list.isEmpty { SlashPanel(commands: list) { pick($0) } }
+        }
+        if atQuery != nil {
+            FilePanel(files: meta.files,
+                      loading: meta.filesLoading || meta.filesQuery != atQuery,
+                      error: meta.filesError) { pickFile($0) }
+        }
+        if showTodos {
+            TodoPanel(todos: meta.todos)
+        }
+        // 승인이 여러 개면 하나씩(답하면 다음 것이 뜸)
+        if let a = meta.approvals.first {
+            ApprovalCard(item: a, waiting: meta.approvals.count) { session.answerApproval(a.id, $0) }
+                .id(a.id)
+        }
+        if let q = meta.questions.first, q.isMulti {
+            MultiQuestionCard(item: q, compact: inputFocused) { session.answerQuestions(q.id, items: $0) }
+                .id(q.id)
+        } else if let q = meta.questions.first {
+            QuestionCard(item: q, picked: $picked, compact: inputFocused,
+                         answer: { session.answerQuestion(q.id, answers: $0) },
+                         other: { focusInput() },
+                         cancel: { session.answerQuestion(q.id, answers: [], cancel: true) })
+        }
+        if meta.outdated { reloadBanner }
+        if clipHasNewImage { clipboardChip }
+        if !session.attachments.isEmpty { attachmentStrip }
+        if let note = session.voiceNote {
+            Label(note, systemImage: "exclamationmark.circle")
+                .font(.system(size: Typo.row - 1))
+                .foregroundColor(Theme.muted)
+                .padding(.horizontal, 6)
+                // 아이콘 이름('오류')이 아니라 안내 글이 읽히게 한 요소로
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(note)
+                .accessibilityIdentifier("voiceNote")
+        }
+        if !tabVoiceJobs.isEmpty { transcribingRow }
+    }
+
+    /// 입력칸과 그 아래 단추 줄(관리자 권한 탭이면 그 단계 화면)
+    @ViewBuilder
+    private var composer: some View {
+        if let stage = session.secretStage {
+            // 관리자 권한 확인 창(🔐 탭): 단계에 맞는 화면. 확인 단계에는 글을 넣을 칸이 없다(여기에 비밀번호를 치는 일이 없게)
+            if stage == "confirm" {
+                secretConfirmCard
+            } else if stage == "done" {
+                Text("끝났어요. 이 탭은 곧 닫혀요.")
+                    .font(.system(size: Typo.body)).foregroundColor(Theme.muted)
+                    .padding(.horizontal, 6).padding(.vertical, 8)
+            } else {
+                secretField
+                secretButtons(knowsStage: stage != "unknown")
+            }
+        } else {
+            #if os(macOS)
+            // 맥: ⏎ 보내기(한글을 조합하던 글자도 함께) · ⇧⏎ 줄바꿈 · ⌘V 로 사진 붙이기(Mac/MacComposerField.swift)
+            MacComposerField(text: $text, draftKey: draftKey, focused: session.inputFocused,
+                             onFocusChange: { session.inputFocused = $0 },
+                             onSubmit: submitFromKeyboard,
+                             onPasteImages: { MacAttach.add(datas: $0, to: session) },
+                             onEscape: {
+                                 // Esc: 일하는 중이면 멈추기(Claude Code 화면의 Esc 와 같음)
+                                 guard session.isWorking else { return false }
+                                 session.interrupt()
+                                 return true
+                             })
+                .overlay(alignment: .topLeading) {
+                    if text.isEmpty { placeholder.font(.system(size: Typo.body)).allowsHitTesting(false) }
+                }
+                .padding(.horizontal, 6)
+                .padding(.top, 4)
+                .accessibilityIdentifier("composerInput")
+            #else
+            TextField("", text: $text, prompt: placeholder, axis: .vertical)
+                .lineLimit(1...8)
+                .focused($focused)
+                .font(.system(size: Typo.body))
+                .foregroundColor(Theme.text)
+                .tint(Theme.accent)
+                .padding(.horizontal, 6)
+                .padding(.top, 4)
+                .accessibilityIdentifier("composerInput")
+            #endif
+
+            if voice.phase == .recording {
+                recordingRow
+            } else {
+                HStack(spacing: 8) {
+                    photoButton
+                    // 가운데 칩(생각·모델·계획): 글자가 잘리지 않게 넘치면 옆으로 밀어 보기
+                    ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
-                            photoButton
-                            // 가운데 칩(생각·모델·계획): 글자가 잘리지 않게 넘치면 옆으로 밀어 보기
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 8) {
-                                    if session.isWorking {
-                                        // 질문에 답하는 중에는 보내기 방식이 의미 없음(쓴 글이 곧 답)
-                                        if meta.questions.isEmpty { modeMenu }
-                                    } else {
-                                        thinkingMenu
-                                        modelMenu
-                                    }
-                                    accountChip   // Claude Code 탭의 계정(일하는 중에도: 끝나면 바꾸기)
-                                    modeChip   // 권한 모드(pi 는 /mode, Claude Code 는 피드가 Shift+Tab 으로 맞춤)
-                                }
+                            if session.isWorking {
+                                // 질문에 답하는 중에는 보내기 방식이 의미 없음(쓴 글이 곧 답)
+                                if meta.questions.isEmpty { modeMenu }
+                            } else {
+                                thinkingMenu
+                                modelMenu
                             }
-                            micButton
-                            actionButton
+                            accountChip   // Claude Code 탭의 계정(일하는 중에도: 끝나면 바꾸기)
+                            modeChip   // 권한 모드(pi 는 /mode, Claude Code 는 피드가 Shift+Tab 으로 맞춤)
                         }
                     }
+                    micButton
+                    actionButton
                 }
             }
-            .padding(10)
-            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Theme.surface))
-            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Theme.border))
-            .padding(.horizontal, 10)
-            .padding(.bottom, 6)
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 6) {
+            // 폰: 할 일·허락·질문이 있으면 입력창 칸을 위만 둥근 흰 시트로 넓혀 함께 담고, 입력칸은 테두리 상자로(12-08 디자인 C안).
+            // 카드가 생기고 사라져도 입력칸이 다시 만들어지지 않게(키보드가 내려가지 않게) 같은 구조에서 모양만 바꾼다
+            let sheet = sheetMode
+            VStack(alignment: .leading, spacing: sheet ? 12 : 10) {
+                aboveItems
+                VStack(alignment: .leading, spacing: 10) { composer }
+                    .padding(sheet ? 10 : 0)
+                    .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Theme.surface).opacity(sheet ? 1 : 0))
+                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Theme.border).opacity(sheet ? 1 : 0))
+            }
+            .padding(.horizontal, sheet ? 14 : 10)
+            .padding(.top, sheet ? 14 : 10)
+            .padding(.bottom, sheet ? 6 : 10)
+            .background(ZStack {
+                TopRoundedRect(radius: 24)
+                    .fill(Theme.surface)
+                    .shadow(color: .black.opacity(0.07), radius: 14, y: -4)
+                    .ignoresSafeArea(edges: .bottom)
+                    .opacity(sheet ? 1 : 0)
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .fill(Theme.surface)
+                    .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Theme.border))
+                    .opacity(sheet ? 0 : 1)
+            })
+            .padding(.horizontal, sheet ? 0 : 10)
+            .padding(.bottom, sheet ? 0 : 6)
         }
         .padding(.top, 6)
         .background(Theme.bg)

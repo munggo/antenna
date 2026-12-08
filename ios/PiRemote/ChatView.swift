@@ -94,6 +94,7 @@ struct ChatView: View {
                         } else if store.working {
                             StatusRow(label: !meta.approvals.isEmpty ? String(localized: "승인을 기다리는 중")
                                       : !meta.questions.isEmpty ? String(localized: "답을 기다리는 중") : workingLabel, since: store.workingSince,
+                                      waiting: !meta.approvals.isEmpty || !meta.questions.isEmpty,
                                       onTap: liveThinking.map { t in { stepsPresenter.open(groupId: nil, steps: [t]) } })
                         }
                     }
@@ -773,26 +774,36 @@ struct ToolGroupRow: View {
     var body: some View {
         let tools = calls.filter { !$0.thinking }
         VStack(alignment: .leading, spacing: 8) {
-            Button {
-                presenter?.open(groupId: id, steps: calls)
-            } label: {
-                line(tools)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("toolGroup")
+            // 왼쪽 가는 세로선에 매단 작업 기록(12-08 디자인 C안). 도는 중이면 선이 클레이
+            VStack(alignment: .leading, spacing: 8) {
+                Button {
+                    presenter?.open(groupId: id, steps: calls)
+                } label: {
+                    line(tools)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("toolGroup")
 
-            // 여러 단계면 무엇을 했는지 한두 줄(하나면 줄에 이미 보임)
-            if tools.count > 1, !isRunning(tools) {
-                let d = descriptions(tools)
-                if !d.isEmpty {
-                    Text(d)
-                        .font(.system(size: Typo.caption + 1))
-                        .foregroundColor(Theme.muted.opacity(0.85))
-                        .lineLimit(2)
-                        .padding(.leading, 32)
-                        .padding(.top, -4)
+                // 여러 단계면 무엇을 했는지 한두 줄(하나면 줄에 이미 보임)
+                if tools.count > 1, !isRunning(tools) {
+                    let d = descriptions(tools)
+                    if !d.isEmpty {
+                        Text(d)
+                            .font(.system(size: Typo.caption + 1))
+                            .foregroundColor(Theme.muted.opacity(0.85))
+                            .lineLimit(2)
+                            .padding(.leading, 32)
+                            .padding(.top, -4)
+                    }
                 }
             }
+            .padding(.leading, 12)
+            .overlay(alignment: .leading) {
+                Capsule()
+                    .fill(isRunning(tools) ? Theme.accent.opacity(0.45) : Theme.border)
+                    .frame(width: 2)
+            }
+            .padding(.leading, 4)
 
             ForEach(tools.filter { $0.image && $0.state == "done" }, id: \.id) { t in
                 ToolImageInline(path: "toolimg-\(t.id)")
@@ -820,10 +831,14 @@ struct ToolGroupRow: View {
                 (Text(StepText.verb(tools[0])) + Text(" ") + subjectText(tools[0]))
                     .lineLimit(1)
             } else {
-                Image(systemName: "list.bullet")
-                    .font(.system(size: Typo.row - 1, weight: .medium))
+                // 여러 단계를 마친 묶음: 초록 체크 + 진한 글(무엇을 했는지는 아래 흐린 줄)
+                Image(systemName: "checkmark")
+                    .font(.system(size: Typo.row - 2, weight: .bold))
+                    .foregroundColor(Theme.green)
                     .frame(width: 22)
                 Text(StepText.groupLabel(tools))
+                    .fontWeight(.medium)
+                    .foregroundColor(Theme.text)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -952,6 +967,8 @@ struct StatusRow: View {
     let since: Date?
     /// 작업 중일 때만 점이 움직인다. "연결 중"은 움직이지 않는 점 하나(오래 끊겨 있어도 배터리를 쓰지 않게)
     var animated: Bool = true
+    /// 사용자를 기다림(허락·질문): 점과 글을 보라로(12-08 디자인 C안)
+    var waiting: Bool = false
     /// 생각 중일 때 누르면 지금 하는 생각을 창으로
     var onTap: (() -> Void)? = nil
 
@@ -968,7 +985,7 @@ struct StatusRow: View {
     private var row: some View {
         HStack(spacing: 10) {
             if animated {
-                PulsingDots()
+                PulsingDots(color: waiting ? Theme.purple : Theme.accent)
             } else {
                 Circle().fill(Theme.accent).frame(width: 6, height: 6)
             }
@@ -983,8 +1000,8 @@ struct StatusRow: View {
                 Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
             }
         }
-        .font(.system(size: Typo.row))
-        .foregroundColor(Theme.muted)
+        .font(.system(size: Typo.row, weight: waiting ? .medium : .regular))
+        .foregroundColor(waiting ? Theme.purple : Theme.muted)
         .padding(.top, 2)
     }
 
@@ -1002,13 +1019,14 @@ struct StatusRow: View {
 /// 깜빡임은 시각에서 바로 계산한다. 끝없이 되풀이하는 애니메이션을 점에 걸면, 그 순간 점의 자리가 바뀌는 것(위의 글이 접히거나
 /// 늘어남)까지 붙잡아 점이 옛 자리와 새 자리 사이를 계속 오르내린다(11-18: 작업 중인 탭을 열면 점들이 화면을 오르내림)
 struct PulsingDots: View {
+    var color: Color = Theme.accent
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30)) { ctx in
             let t = ctx.date.timeIntervalSinceReferenceDate
             HStack(spacing: 4) {
                 ForEach(0..<3) { i in
                     Circle()
-                        .fill(Theme.accent)
+                        .fill(color)
                         .frame(width: 5, height: 5)
                         .opacity(Self.opacity(at: t, dot: i))
                 }

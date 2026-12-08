@@ -68,7 +68,9 @@ struct MacMainView: View {
         .navigationSubtitle(subtitle)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
-                // 폰 앱 위 줄과 같은 차례: 컨텍스트 고리(누르면 압축 창) · 아티팩트 📎 · 채팅↔터미널 · 더 보기
+                // 폰 앱 위 줄과 같은 차례: 컨텍스트 고리(누르면 압축 창) · 아티팩트 📎 · 채팅↔터미널 · 더 보기.
+                // 맨 앞에는 사용자를 기다릴 때만 보라 '승인 기다림'·'답 기다림'
+                WaitingPill(meta: session.chat.meta, tabAsking: active?.status == "asking")
                 if showChat {
                     ContextTopButton(session: session, meta: session.chat.meta)
                         .help(Text("컨텍스트 사용량"))

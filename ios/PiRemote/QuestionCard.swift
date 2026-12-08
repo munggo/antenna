@@ -73,9 +73,9 @@ struct MultiQuestionCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Image(systemName: "questionmark.bubble.fill")
+                Image(systemName: "questionmark.circle.fill")
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(Theme.accent)
+                    .foregroundColor(Theme.purple)
                 Text("질문 \(min(step, max(subs.count - 1, 0)) + 1)/\(subs.count)")
                     .font(.system(size: Typo.row, weight: .semibold))
                     .foregroundColor(Theme.text)
@@ -85,7 +85,7 @@ struct MultiQuestionCard: View {
                 HStack(spacing: 5) {
                     ForEach(subs.indices, id: \.self) { i in
                         Capsule()
-                            .fill(i == step || answered(i) ? Theme.accent : Theme.muted.opacity(0.35))
+                            .fill(i == step || answered(i) ? Theme.purple : Theme.muted.opacity(0.35))
                             .frame(width: i == step ? 16 : 6, height: 6)
                     }
                 }
@@ -138,7 +138,7 @@ struct MultiQuestionCard: View {
                     .foregroundColor(.white)
                     .padding(.horizontal, 18)
                     .frame(height: 40)
-                    .background(Capsule().fill(Theme.accent.opacity(answered(step) ? 1 : 0.4)))
+                    .background(Capsule().fill(Theme.purple.opacity(answered(step) ? 1 : 0.4)))
                 }
                 .buttonStyle(.plain)
                 .disabled(!answered(step) || sent)
@@ -146,8 +146,8 @@ struct MultiQuestionCard: View {
             }
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.surfaceHigh))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.accent.opacity(0.55)))
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.purpleTint))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.purpleLine))
         .onAppear {
             if picks.count != subs.count {
                 picks = Array(repeating: [], count: subs.count)
@@ -210,7 +210,7 @@ struct MultiQuestionCard: View {
                     HStack(alignment: .top, spacing: 10) {
                         Image(systemName: multi ? (on ? "checkmark.square.fill" : "square") : (on ? "largecircle.fill.circle" : "circle"))
                             .font(.system(size: 17))
-                            .foregroundColor(on ? Theme.accent : Theme.muted)
+                            .foregroundColor(on ? Theme.purple : Theme.muted)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(MarkdownParser.inline(o.label))
                                 .font(.system(size: Typo.row, weight: .medium))
@@ -228,8 +228,8 @@ struct MultiQuestionCard: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 9)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.bgElevated))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(on ? Theme.accent : Theme.border.opacity(0.6)))
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(on ? Theme.purpleChip : Theme.surface))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(on ? Theme.purple : Theme.border, lineWidth: on ? 1.5 : 1))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -352,7 +352,7 @@ struct QuestionCard: View {
             // 아래에 더 있음을 알리는 흐림
             .overlay(alignment: .bottom) {
                 if overflow {
-                    LinearGradient(colors: [Theme.surfaceHigh.opacity(0), Theme.surfaceHigh],
+                    LinearGradient(colors: [Theme.purpleTint.opacity(0), Theme.purpleTint],
                                    startPoint: .top, endPoint: .bottom)
                         .frame(height: 22)
                         .allowsHitTesting(false)
@@ -366,7 +366,7 @@ struct QuestionCard: View {
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
                         .frame(height: 42)
-                        .background(Capsule().fill(Theme.accent.opacity(picked.isEmpty ? 0.4 : 1)))
+                        .background(Capsule().fill(Theme.purple.opacity(picked.isEmpty ? 0.4 : 1)))
                 }
                 .buttonStyle(.plain)
                 .disabled(picked.isEmpty)
@@ -375,8 +375,8 @@ struct QuestionCard: View {
             if item.isPrompt { cancelRow }
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.surfaceHigh))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.accent.opacity(0.55)))
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.purpleTint))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.purpleLine))
         .onAppear { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("questionCard")
@@ -386,9 +386,9 @@ struct QuestionCard: View {
         let q = questionParts
         return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top, spacing: 8) {
-                Image(systemName: "questionmark.bubble.fill")
+                Image(systemName: "questionmark.circle.fill")
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(Theme.accent)
+                    .foregroundColor(Theme.purple)
                     .padding(.top, 2)
                 Text(MarkdownParser.inline(q.title))
                     .font(.system(size: Typo.row, weight: q.title.count > 100 ? .regular : .semibold))
@@ -432,7 +432,7 @@ struct QuestionCard: View {
                 if item.multi {
                     Image(systemName: on ? "checkmark.square.fill" : "square")
                         .font(.system(size: 18))
-                        .foregroundColor(on ? Theme.accent : Theme.muted)
+                        .foregroundColor(on ? Theme.purple : Theme.muted)
                 } else {
                     Text("\(i + 1)")
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
@@ -460,9 +460,9 @@ struct QuestionCard: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.bgElevated))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(on ? Theme.accent : Theme.border.opacity(0.6)))
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(on ? Theme.purpleChip : Theme.surface))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(on ? Theme.purple : Theme.border, lineWidth: on ? 1.5 : 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -505,7 +505,7 @@ extension QuestionCard {
                         .foregroundColor(yes ? .white : Theme.text)
                         .frame(maxWidth: .infinity)
                         .frame(height: 42)
-                        .background(Capsule().fill(yes ? Theme.accent : Theme.bgElevated))
+                        .background(Capsule().fill(yes ? Theme.purple : Theme.bgElevated))
                         .overlay(Capsule().stroke(yes ? Color.clear : Theme.border.opacity(0.6)))
                 }
                 .buttonStyle(.plain)

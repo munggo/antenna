@@ -1112,7 +1112,7 @@ final class PiRemoteUITests: XCTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 10), "서랍 아래 사용량 카드가 보여야 함")
         let pct = expectation(for: NSPredicate(format: "label CONTAINS '%'"), evaluatedWith: card)
         XCTAssertEqual(XCTWaiter().wait(for: [pct], timeout: 15), .completed, "카드에 이번 주 %가 보여야 함(현재: \(card.label))")
-        XCTAssertTrue(card.label.contains("개인") || card.label.contains("이번 주"), "카드에 계정별 원형 고리(이름·%)가 보여야 함(현재: \(card.label))")
+        XCTAssertTrue(card.label.contains("개인") || card.label.contains("이번 주"), "카드에 계정별 사용량 막대(이름·%)가 보여야 함(현재: \(card.label))")
         shot("usage-mini")
         card.tap()
         XCTAssertTrue(waitGone(el("drawer"), 5), "카드를 누르면 서랍이 닫혀야 함")
@@ -2460,14 +2460,14 @@ final class PiRemoteUITests: XCTestCase {
         XCTAssertTrue(grew(count), "Gemini CLI 를 고르면 탭이 하나 늘어야 함(전 \(count)개, 지금 \(tabCount())개)")
     }
 
-    /// AAA. 서랍의 이번 주 사용량 고리(11-18 사용자 '전체와 Fable 의 색을 구분해서'). 모델별 주간 한도가 있는 계정은 고리가 두 겹
+    /// AAA. 서랍의 이번 주 사용량 카드(11-18 사용자 '전체와 Fable 의 색을 구분해서'). 12-08 디자인 C안부터 고리 대신 계정마다 막대, 모델별 주간 한도가 있는 계정은 막대 아래 'Fable 74%'
     ///      (바깥: 모든 모델, 안쪽: 모델별)이고 이름 아래에 'Fable 74%'가 붙는다. 없으면 전처럼 한 겹.
     ///      값은 시험 브리지가 /tmp/ptest/usage.json(사용량 조회 응답)·accounts.json(회사 계정 값)에서 읽는다(test/app.sh):
     ///      ① 개인 43%·Fable 74%, 회사 6%  ② 사용량 화면의 계정 카드에 모델별 막대  ③ 모델별 한도가 없어지면 한 겹(글도 없음)
     ///      ④ 모델별 한도가 여럿이면 가장 많이 쓴 것 하나(Fable 95%), 회사 계정에 적힌 Fable 값(구분 이름 oi → 'Fable 31%'),
     ///        회사 탭이 Fable 한도에 걸려 적힌 값은 100%, 풀렸다는 표시로 바뀌면 다시 한 겹
     ///      ⑤ 둘 다 100%  ⑥ 모델별 한도를 아직 안 씀(0%)
-    ///      고리 모양과 색(모델별은 보라, 90%를 넘으면 빨강)은 사진으로 본다(/tmp/usage-rings-*.png)
+    ///      막대 모양과 색(모델별 글은 보라, 90%를 넘으면 빨강)은 사진으로 본다(/tmp/usage-rings-*.png)
     func testAAA_UsageRings() throws {
         try XCTSkipUnless(FileManager.default.fileExists(atPath: "/tmp/ptest/usage.json"), "시험용 사용량 값이 없음(test/app.sh 가 준비)")
         defer { setUsage(week: 43, models: [("Fable", 74)]) }   // 뒤에 도는 시험을 위해 처음 값으로
@@ -2503,7 +2503,7 @@ final class PiRemoteUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["74% 사용"].exists && app.staticTexts["43% 사용"].exists, "막대마다 제 한도의 %")
         shot("usage-sheet-model")
 
-        // ③ 모델별 한도가 없는 응답으로 바뀌면: 막대도, 서랍의 모델별 글도 없어진다(전과 같은 한 겹 고리)
+        // ③ 모델별 한도가 없는 응답으로 바뀌면: 막대도, 서랍의 모델별 글도 없어진다(막대만)
         setUsage(week: 12)
         el("usageRefresh").tap()
         XCTAssertTrue(waitGone(app.staticTexts["주간 한도 · Fable"], 10), "모델별 한도가 없으면 그 막대도 없어야 함")
@@ -2527,7 +2527,7 @@ final class PiRemoteUITests: XCTestCase {
         shot("usage-sheet-many")
         closeSheet()
         openDrawer()
-        shows("label CONTAINS '50%' AND label CONTAINS 'Fable 95%' AND NOT (label CONTAINS 'Opus')", "서랍 고리에는 가장 많이 쓴 모델별 한도 하나")
+        shows("label CONTAINS '50%' AND label CONTAINS 'Fable 95%' AND NOT (label CONTAINS 'Opus')", "서랍 카드에는 가장 많이 쓴 모델별 한도 하나")
         shows("label CONTAINS 'Fable 31%' AND NOT (label CONTAINS 'Oi')", "회사 계정에도 Fable 값이 보여야 함")
         shot("usage-rings-red")
 
@@ -2539,8 +2539,8 @@ final class PiRemoteUITests: XCTestCase {
             closeSheet()
             openDrawer()
         }
-        // ④-1 회사 탭이 Fable 한도에 걸려 적힌 값(Claude Code 상태 줄이 대화 기록에서 읽어 적음): 꽉 찬 고리.
-        //      그 뒤 풀렸다는 표시로 바뀌면(리셋권·초기화) 회사 고리는 다시 한 겹
+        // ④-1 회사 탭이 Fable 한도에 걸려 적힌 값(Claude Code 상태 줄이 대화 기록에서 읽어 적음): 'Fable 100%' 빨강.
+        //      그 뒤 풀렸다는 표시로 바뀌면(리셋권·초기화) 회사 줄에서 모델별 글이 빠짐
         setUsage(week: 43, models: [("Fable", 74)], work: ["7d": 0.11], workHit: true)
         refresh()
         shows("label CONTAINS '11%' AND label CONTAINS 'Fable 100%' AND label CONTAINS 'Fable 74%'", "회사 계정이 Fable 한도에 걸리면 100%로 보여야 함")
@@ -2550,13 +2550,13 @@ final class PiRemoteUITests: XCTestCase {
         shows("label CONTAINS '11%' AND label CONTAINS 'Fable 74%' AND NOT (label CONTAINS 'Fable 100%')", "한도가 풀리면 회사 계정은 모든 모델 값만")
         XCTAssertEqual(card.label.components(separatedBy: "Fable").count - 1, 1, "풀린 뒤 Fable 글은 개인 계정에만(카드의 글: \(card.label))")
 
-        // ⑤ 둘 다 꽉 참: 가운데 '100%'가 안쪽 고리 안에 들어가는지는 사진으로
+        // ⑤ 둘 다 꽉 참: 막대와 '100%' 가 넘치지 않는지는 사진으로
         setUsage(week: 100, models: [("Fable", 100)])
         refresh()
         shows("label CONTAINS '100%' AND label CONTAINS 'Fable 100%'", "꽉 찬 값도 그대로 보여야 함")
         shot("usage-rings-full")
 
-        // ⑥ 모델별 한도는 있는데 아직 안 씀: 빈 안쪽 고리와 'Fable 0%'
+        // ⑥ 모델별 한도는 있는데 아직 안 씀: 'Fable 0%'
         setUsage(week: 3, models: [("Fable", 0)])
         refresh()
         shows("label CONTAINS '3%' AND label CONTAINS 'Fable 0%'", "안 쓴 모델별 한도도 보여야 함")
