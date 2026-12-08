@@ -164,6 +164,8 @@ struct MacScreenView: View {
     @State private var typing = false
     @State private var text = ""
     @State private var secure = false
+    /// 폰에 Face ID 로 저장해 둔 맥 로그인 비밀번호가 있는지(🔐sudo 탭에서 저장. 있으면 입력 줄에 Face ID 단추)
+    @State private var macPwSaved = MacPassword.isSaved
     @FocusState private var focused: Bool
 
     /// 특수 키 줄: (보이는 글, 키 이름, 보조 키)
@@ -364,6 +366,21 @@ struct MacScreenView: View {
             .submitLabel(.send)
             .onSubmit(sendText)
             .accessibilityIdentifier("macScreenText")
+            if macPwSaved {
+                // 맥이 로그인 비밀번호를 물을 때(잠금 풀기·관리자 권한 창): Face ID 한 번으로 저장한 비밀번호를 맥의 지금 칸에 넣는다.
+                // Enter 는 누르지 않음(맥 쪽 칸이 엉뚱한 곳이어도 메시지로 보내지지 않게. 확인은 ⏎ 키로). 비밀번호는 폰 입력칸·기록에 남지 않음
+                Button {
+                    Task { @MainActor in
+                        guard let pw = await MacPassword.read() else { return }
+                        model.typeText(pw)
+                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    }
+                } label: {
+                    Image(systemName: "faceid").font(.system(size: 20, weight: .medium)).foregroundColor(Theme.accent)
+                }
+                .accessibilityLabel(Text("Face ID 로 맥 비밀번호 넣기"))
+                .accessibilityIdentifier("macScreenMacPw")
+            }
             Button(action: sendText) {
                 Image(systemName: "arrow.up.circle.fill").font(.system(size: 26))
                     .foregroundColor(text.isEmpty ? Theme.muted : Theme.accent)

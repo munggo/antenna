@@ -119,10 +119,6 @@ object BackgroundText {
         else -> ""
     }
 
-    /** 백그라운드 탭이 쓰는 모델·생각 깊이: "Opus 5.5 · 높음". 모델을 모르면 "" */
-    fun model(w: TmuxWindow): String =
-        if (w.model.isEmpty()) "" else listOf(modelName(w.model), thinking(w.thinking)).filter { it.isNotEmpty() }.joinToString(" · ")
-
     /** 상태(걸린 시간·끝난 때) · 시킨 쪽. now: 1970년부터 초 */
     fun line(w: TmuxWindow, now: Long): String {
         val b = w.bg ?: return ""
@@ -283,7 +279,6 @@ private fun TabRow(
     val isBg = w.bg != null
     val title = if (isBg) BackgroundText.title(w) else w.name.ifEmpty { tr("창 ${w.index}", "Window ${w.index}") }
     val sub = if (isBg) BackgroundText.line(w, now) else TabStatus.label(w.status)
-    val model = if (isBg) BackgroundText.model(w) else ""
     val jobs = BackgroundText.jobs(w.jobs)
     val subColor = if (w.status == "working" || w.status == "asking" || !isBg) TabStatus.color(w.status) else colors.muted
     var menu by remember { mutableStateOf(false) }
@@ -305,7 +300,12 @@ private fun TabRow(
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (sub.isNotEmpty()) Text(sub, color = subColor, fontSize = Typo.caption + 1.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         fontWeight = if (w.status == "asking") FontWeight.SemiBold else FontWeight.Normal)
-                    if (model.isNotEmpty()) Text(model, color = colors.muted, fontSize = Typo.caption + 1.sp, maxLines = 1)
+                }
+                // 그 탭의 모델·생각 깊이: 줄 맨 오른쪽 작은 두 줄(12-09 사용자: 각 세션 맨 오른쪽 끝). 모르면 없음
+                if (w.model.isNotEmpty()) Column(horizontalAlignment = Alignment.End) {
+                    Text(modelName(w.model), color = colors.muted, fontSize = Typo.caption - 2.sp, maxLines = 1)
+                    val depth = BackgroundText.thinking(w.thinking)
+                    if (depth.isNotEmpty()) Text(depth, color = colors.muted, fontSize = Typo.caption - 2.sp, maxLines = 1)
                 }
             }
             if (jobs.isNotEmpty()) Row(

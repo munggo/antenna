@@ -156,6 +156,12 @@ class ChatStore {
                 if (meta.questions.none { it.id == q.id }) meta.questions = meta.questions + q
                 return
             }
+            "question-update" -> {
+                // 열려 있는 카드의 글·선택지만 바꿔 그림(맥 화면 창에서 체크·커서가 바뀜, 12-09). 없는 카드는 새로 띄우지 않음
+                val q = e.question ?: return
+                if (meta.questions.any { it.id == q.id }) meta.questions = meta.questions.map { if (it.id == q.id) q else it }
+                return
+            }
             "question-done" -> { e.id?.let { id -> meta.questions = meta.questions.filter { it.id != id } }; return }
             "bg-jobs" -> {
                 meta.bgJobs = e.jobs ?: emptyList()

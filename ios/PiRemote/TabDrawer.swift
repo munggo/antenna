@@ -75,12 +75,6 @@ enum BackgroundText {
         }
     }
 
-    /// 백그라운드 탭이 쓰는 모델·생각 깊이: "Opus 5.5 · 높음". 모델을 모르면 ""
-    static func model(_ w: TmuxWindow) -> String {
-        guard !w.model.isEmpty else { return "" }
-        return [InputBar.modelName(w.model), thinking(w.thinking)].filter { !$0.isEmpty }.joined(separator: " · ")
-    }
-
     /// 상태(걸린 시간·끝난 때) · 시킨 쪽. now: 1970년부터 초. 뒤에서 도는 일은 줄 아래 따로 누르는 '백그라운드 작업 N ›'
     static func line(_ w: TmuxWindow, now: Int) -> String {
         guard let b = w.bg else { return "" }
@@ -190,8 +184,6 @@ struct TabDrawer: View {
     let onUsage: () -> Void
     /// 새 탭(+). 맥 앱은 자기 고르기 창(⌘T 와 같은 창)을 연다. nil 이면 폰처럼 + 에서 바로 메뉴
     var onNewTab: (() -> Void)? = nil
-    /// 아래 '사용량' 줄(오른쪽에 '개인 43% · 회사 6%'). 맥 앱은 false 로 빼고 아래 연결 상태 줄에 같은 한 줄을 둔다(12-08 사용자: 카드가 너무 큼)
-    var showUsage: Bool = true
 
     /// 비서 탭은 맨 위에 따로 고정하므로 보통 탭 목록에서는 뺀다(12-08)
     private var assistantTab: TmuxWindow? { session.windows.first { $0.assistant && $0.bg == nil } }
@@ -253,10 +245,19 @@ struct TabDrawer: View {
             }
 
             Rectangle().fill(Theme.border).frame(height: 1)
-            let usageItems = showUsage ? UsageSummary.items(session.usage) : []
+            let usageItems = UsageSummary.items(session.usage)
+            // 탭 목록 바로 아래: 계정마다 이번 주 사용량 가로 막대(12-08 사용자, 12-09 지난 대화 위로 옮김. 맥 사이드바도 같음)
+            if !usageItems.isEmpty {
+                UsageBars(items: usageItems, onTap: onUsage)
+                    .padding(.horizontal, 8)
+                    #if os(macOS)
+                    .help(UsageSummary.detail(usageItems))   // 맥: 마우스를 올리면 모델별 한도·초기화 때
+                    #endif
+                Rectangle().fill(Theme.border).frame(height: 1)
+            }
             VStack(spacing: 2) {
-                // 사용량을 아직 받지 못했으면 메뉴 줄로(사용량 화면으로 가는 길은 남김). 받으면 맨 아래 막대가 그 자리를 맡음
-                if showUsage, usageItems.isEmpty {
+                // 사용량을 아직 받지 못했으면 메뉴 줄로(사용량 화면으로 가는 길은 남김). 받으면 위 막대가 그 자리를 맡음
+                if usageItems.isEmpty {
                     menuRow(String(localized: "사용량"), icon: "chart.bar", id: "drawerUsage", action: onUsage)
                 }
                 menuRow(String(localized: "지난 대화"), icon: "clock.arrow.circlepath", id: "drawerPast", action: onPastSessions)
@@ -266,13 +267,6 @@ struct TabDrawer: View {
                 }
             }
             .padding(8)
-            // 맨 아래: 계정마다 이번 주 사용량 가로 막대(12-08 사용자, 맥 사이드바도 같음)
-            if !usageItems.isEmpty {
-                Rectangle().fill(Theme.border).frame(height: 1)
-                UsageBars(items: usageItems, onTap: onUsage)
-                    .padding(.horizontal, 8)
-                    .padding(.bottom, 4)
-            }
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .background(Theme.bg.ignoresSafeArea())
@@ -359,7 +353,6 @@ struct TabDrawer: View {
         #endif
         let title = isBg ? BackgroundText.title(w) : (w.name.isEmpty ? String(localized: "창 \(w.index)") : w.name)
         let sub = isBg ? BackgroundText.line(w, now: now) : compact ? "" : TabStatus.label(w.status)
-        let model = isBg ? BackgroundText.model(w) : ""
         let jobs = BackgroundText.jobs(w.jobs)
         let subColor: Color = {
             if w.status == "working" || w.status == "asking" { return TabStatus.color(w.status) }
@@ -384,14 +377,9 @@ struct TabDrawer: View {
                                 .foregroundColor(subColor)
                                 .lineLimit(2)
                         }
-                        if !model.isEmpty {
-                            Text(model)
-                                .font(.system(size: Typo.caption + 1))
-                                .foregroundColor(Theme.muted)
-                                .lineLimit(1)
-                        }
                     }
                     Spacer(minLength: 0)
+                    modelColumn(w)
                     #if os(macOS)
                     // 같은 줄 작업 표시 자리(표시는 줄 단추 위에 따로 얹어 누를 수 있게: 단추 안에 단추를 겹치지 않음)
                     if compact, !jobs.isEmpty { Color.clear.frame(width: 38, height: 1) }
@@ -469,6 +457,21 @@ struct TabDrawer: View {
             Button(role: .destructive) { onCloseWindow(w) } label: {
                 Label("창 닫기", systemImage: "xmark.square")
             }
+        }
+    }
+
+    /// 그 탭의 모델·생각 깊이: 줄 맨 오른쪽 작은 두 줄(위 'Opus 5.5', 아래 '매우 높음'). 모르면 없음(12-09 사용자: 각 세션 맨 오른쪽 끝)
+    @ViewBuilder private func modelColumn(_ w: TmuxWindow) -> some View {
+        if !w.model.isEmpty {
+            let depth = BackgroundText.thinking(w.thinking)
+            VStack(alignment: .trailing, spacing: 1) {
+                Text(verbatim: InputBar.modelName(w.model))
+                if !depth.isEmpty { Text(verbatim: depth) }
+            }
+            .font(.system(size: Typo.caption - 2))
+            .foregroundColor(Theme.muted)
+            .lineLimit(1)
+            .fixedSize()
         }
     }
 

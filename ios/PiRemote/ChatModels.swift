@@ -473,6 +473,10 @@ final class ChatStore: ObservableObject {
         case "question":
             if let q = e.question, !meta.questions.contains(where: { $0.id == q.id }) { meta.questions.append(q) }
             return
+        case "question-update":
+            // 열려 있는 카드의 글·선택지만 바꿔 그림(맥 화면 창에서 체크·커서가 바뀜, 12-09). 없는 카드는 새로 띄우지 않음
+            if let q = e.question, let i = meta.questions.firstIndex(where: { $0.id == q.id }) { meta.questions[i] = q }
+            return
         case "bg-jobs":
             meta.bgJobs = e.jobs ?? []
             meta.bgJobsWindow = e.window

@@ -27,6 +27,13 @@ enum UsageFormat {
 
     static func weekdayName(_ d: Date) -> String { weekday[Calendar.current.component(.weekday, from: d) - 1] }
 
+    /// 막대 안에 넣는 짧은 리셋 때: '목 15:00'(12-09 사용자: 리셋 요일·시간을 막대 안에)
+    static func shortReset(_ iso: String?) -> String? {
+        guard let iso, let d = UsageSheet.parseDate(iso) else { return nil }
+        let c = Calendar.current.dateComponents([.hour, .minute], from: d)
+        return String(format: "%@ %02d:%02d", weekdayName(d), c.hour ?? 0, c.minute ?? 0)
+    }
+
     /// '11/16(월) 16:00 초기화'
     static func reset(_ iso: String?) -> String? {
         guard let iso, let d = UsageSheet.parseDate(iso) else { return nil }
@@ -204,7 +211,7 @@ struct DailyUsageChart: View {
 /// 이번 주 사용량 한 줄: '개인 43% · 추가 12% · 회사 6%'. 맥 사이드바 아래 줄과 폰 서랍 '사용량' 줄이 함께 쓴다(12-08 사용자: 카드가 너무 큼).
 /// 값 없는 계정은 빼고, 90% 넘으면 빨강. 모델별 주간 한도(예: Fable)는 90%를 넘을 때만 붙이고, 자세한 것(모델별·초기화 때)은 detail 로
 enum UsageSummary {
-    struct Item { let label: String; let week: Double?; let model: Double?; let modelName: String?; let note: String? }
+    struct Item { let label: String; let week: Double?; let model: Double?; let modelName: String?; let note: String?; var reset: String? = nil }
 
     /// 계정마다 하나(개인·추가 개인·회사). 아직 값이 없는 계정도 넣어 빈 막대로 보인다(12-08 사용자 '3개')
     static func items(_ usage: UsageInfo?) -> [Item] {
@@ -213,12 +220,12 @@ enum UsageSummary {
             return a.map {
                 Item(label: $0.label, week: $0.weekLimit?.percent,
                      model: $0.modelWeekLimit?.percent, modelName: $0.modelWeekLimit?.weekModel,
-                     note: $0.staleText ?? UsageFormat.reset($0.weekLimit?.resetsAt))
+                     note: $0.staleText ?? UsageFormat.reset($0.weekLimit?.resetsAt), reset: UsageFormat.shortReset($0.weekLimit?.resetsAt))
             }
         }
         guard let w = u.weekLimit else { return [] }
         return [Item(label: String(localized: "이번 주"), week: w.percent, model: u.modelWeekLimit?.percent,
-                     modelName: u.modelWeekLimit?.weekModel, note: UsageFormat.reset(w.resetsAt))]
+                     modelName: u.modelWeekLimit?.weekModel, note: UsageFormat.reset(w.resetsAt), reset: UsageFormat.shortReset(w.resetsAt))]
     }
 
     static func pct(_ v: Double?) -> String { v.map { "\(Int($0.rounded()))%" } ?? "–" }
@@ -235,27 +242,27 @@ enum UsageSummary {
 }
 
 /// 서랍(폰)·사이드바(맥) 맨 아래 이번 주 사용량(12-08 사용자: 한 줄 글은 작아 안 보임 → 계정마다 가로 막대 하나).
-/// 막대 하나 안에 위 칸은 전체(모든 모델), 아래 칸은 모델별 한도(Fable)를 함께 채운다. 모델별 한도가 없으면 전체가 막대를 다 쓴다.
-/// 오른쪽 숫자도 같은 색(전체 · Fable). 90%를 넘은 숫자는 빨간 바탕에 흰 글자(빨강이 전체의 클레이색과 비슷해 막대 색은 그대로). 누르면 자세한 사용량 화면
+/// 12-09 사용자: 막대 하나에 전체를 연한 클레이로 채우고, Fable 은 막대 안쪽 아래의 가는 보라 선. 막대 안 오른쪽에 리셋 요일·시간,
+/// 오른쪽에 전체 % 만(Fable % 는 숫자로 쓰지 않음). 자세한 값은 읽어 주는 글과 맥의 마우스 올림 글에 있고, 누르면 자세한 사용량 화면
 struct UsageBars: View {
     let items: [UsageSummary.Item]
     let onTap: () -> Void
 
-    private static let allColor = Theme.accent
-    private static let modelColor = Theme.purple
+    private static let allColor = Theme.usageAll
+    private static let modelColor = Theme.purple   // Fable 은 막대 안 가는 선이라 진한 보라(연하면 안 보임)
     /// 모델별 한도 이름(범례): 가진 계정의 것 하나(없으면 범례에서 뺌)
     private var modelName: String? { items.lazy.compactMap { $0.model == nil ? nil : ($0.modelName ?? "") }.first }
 
     var body: some View {
         Button(action: onTap) {
-            VStack(alignment: .leading, spacing: 7) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 10) {
                     Text("이번 주 사용량")
                         .font(.system(size: Typo.caption + 1, weight: .semibold))
                         .foregroundColor(Theme.muted)
                     Spacer(minLength: 4)
-                    legend(String(localized: "전체"), Self.allColor)
-                    if let m = modelName { legend(m.isEmpty ? String(localized: "모델") : m, Self.modelColor) }
+                    legend(String(localized: "전체"), Self.allColor, line: false)
+                    if let m = modelName { legend(m.isEmpty ? String(localized: "모델") : m, Self.modelColor, line: true) }
                 }
                 ForEach(Array(items.enumerated()), id: \.offset) { _, it in row(it) }
             }
@@ -270,65 +277,75 @@ struct UsageBars: View {
         .accessibilityIdentifier("drawerUsage")
     }
 
-    private func legend(_ text: String, _ color: Color) -> some View {
+    /// 범례: 전체는 칸(막대 채움), 모델별 한도는 선(막대 안 선)
+    private func legend(_ text: String, _ color: Color, line: Bool) -> some View {
         HStack(spacing: 4) {
-            RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 10, height: 6)
+            RoundedRectangle(cornerRadius: line ? 1 : 2).fill(color).frame(width: line ? 12 : 10, height: line ? 2.5 : 6)
             Text(verbatim: text).font(.system(size: Typo.caption)).foregroundColor(Theme.muted)
         }
     }
 
     private func row(_ it: UsageSummary.Item) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             Text(verbatim: it.label)
                 .font(.system(size: Typo.caption + 1, weight: .medium))
                 .foregroundColor(Theme.text)
                 .lineLimit(1)
                 .frame(width: 58, alignment: .leading)
             bar(it)
-            HStack(spacing: 3) {
-                number(it.week, Self.allColor)
-                if it.model != nil {
-                    Text(verbatim: "·").foregroundColor(Theme.muted)
-                    number(it.model, Self.modelColor)
-                }
-            }
+            number(it.week)
+        }
+    }
+
+    /// 전체 사용량 숫자(Fable 숫자는 빼고, 12-09 사용자). 값이 없으면 흐린 '–', 90% 넘으면 빨간 바탕
+    @ViewBuilder private func number(_ v: Double?) -> some View {
+        let t = Text(verbatim: UsageSummary.pct(v))
             .font(.system(size: Typo.caption + 1, weight: .semibold).monospacedDigit())
             .lineLimit(1)
             .fixedSize()
-            .frame(minWidth: 70, alignment: .trailing)
+        Group {
+            if let v, v >= 90 {
+                t.foregroundColor(.white)
+                    .padding(.horizontal, 4)
+                    .background(RoundedRectangle(cornerRadius: 4).fill(Theme.red))
+            } else {
+                t.foregroundColor(v == nil ? Theme.muted : Theme.accent)   // 숫자는 읽히게 진한 클레이
+            }
         }
+        .frame(minWidth: 40, alignment: .trailing)
     }
 
-    /// 막대와 같은 색 숫자. 값이 없으면 흐린 '–', 90% 넘으면 빨간 바탕
-    @ViewBuilder private func number(_ v: Double?, _ color: Color) -> some View {
-        let t = Text(verbatim: UsageSummary.pct(v))
-        if let v, v >= 90 {
-            t.foregroundColor(.white)
-                .padding(.horizontal, 4)
-                .background(RoundedRectangle(cornerRadius: 4).fill(Theme.red))
-        } else {
-            t.foregroundColor(v == nil ? Theme.muted : color)
-        }
-    }
-
-    /// 빈 막대(바탕) 안에 전체(위)·모델별(아래)을 채운다
+    /// 빈 막대(바탕) 안에 전체 사용량을 연한 색으로 채우고, Fable 은 막대 안쪽 아래에 가는 선(길이가 Fable %)으로 그린다(12-09 사용자)
     private func bar(_ it: UsageSummary.Item) -> some View {
         GeometryReader { g in
-            let w = g.size.width, inner = max(0, w - 4)   // 안쪽 칸은 바탕에서 2pt 씩 들여 그림
-            let fill = { (v: Double?) in max(0, min(1, (v ?? 0) / 100)) * inner }
+            let w = g.size.width
+            let fill = { (v: Double?) in max(0, min(1, (v ?? 0) / 100)) * w }
+            let allW = fill(it.week)
             ZStack(alignment: .leading) {
-                RoundedRectangle(cornerRadius: 4).fill(Theme.surfaceHigh)
-                VStack(alignment: .leading, spacing: 2) {
-                    Rectangle().fill(Self.allColor).frame(width: fill(it.week))
-                    if it.model != nil {
-                        Rectangle().fill(Self.modelColor).frame(width: fill(it.model))
-                    }
+                Rectangle().fill(Theme.surfaceHigh)
+                Rectangle().fill(Self.allColor).frame(width: allW)
+                // 리셋 요일·시간은 막대 안 오른쪽에(칸이 좁아지지 않게). 채운 부분 위는 조금 진한 글, 빈 칸 위는 흐린 글로 나눠 그림
+                if let r = it.reset {
+                    let label = Text(verbatim: r)
+                        .font(.system(size: Typo.caption - 5, weight: .medium).monospacedDigit())
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.trailing, 5)
+                        .padding(.bottom, 2)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                    label.foregroundColor(Theme.muted)
+                    label.foregroundColor(Theme.text.opacity(0.6))   // 연한 막대 위는 조금 진한 글(검정은 튀어서, 12-09 사용자)
+                        .mask(alignment: .leading) { Rectangle().frame(width: allW) }
                 }
-                .frame(width: inner, alignment: .leading)
-                .padding(2)
+                if let m = it.model {
+                    Capsule().fill(Self.modelColor)
+                        .frame(width: fill(m), height: 2)
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                        .padding(.bottom, 1)
+                }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 4))
+            .clipShape(RoundedRectangle(cornerRadius: 3))
         }
-        .frame(height: 16)
+        .frame(height: 12)   // 계정 이름 글자보다 살짝 얇게(12-09 사용자)
     }
 }

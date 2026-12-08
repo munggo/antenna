@@ -1685,9 +1685,9 @@ final class PiRemoteUITests: XCTestCase {
         XCTAssertTrue(has(w, "작업 중 · \\d+분 · 시킨탭에서 시킴"), "일하는 중·걸린 시간·시킨 탭(현재: \(w.label))")
         XCTAssertTrue(has(d, "끝남 · 1시간( \\d+분)? 전 · 시킨탭의 AI가 시킴"), "끝난 때·AI 가 시킴(현재: \(d.label))")
         XCTAssertTrue(has(dj, "끝남 · \\d+분 전 · 폰에서 시킴"), "끝났지만 뒤에서 셸이 돎·폰에서 시킴(현재: \(dj.label))")
-        // 그 아래 줄: 그 탭의 모델·생각 깊이(모르면 줄 없음)
-        XCTAssertTrue(w.label.contains("Opus 5.5 · 높음"), "백그라운드 탭의 모델·생각 깊이(현재: \(w.label))")
-        XCTAssertFalse(d.label.contains("Opus"), "모델을 모르는 탭에는 모델 줄이 없음(현재: \(d.label))")
+        // 모델·생각 깊이: 12-09 부터 줄 아래 따로 쓰지 않고 줄 맨 오른쪽 작은 두 줄(모르면 없음)
+        XCTAssertTrue(w.label.contains("Opus 5.5") && w.label.contains("높음") && !w.label.contains("Opus 5.5 · 높음"), "백그라운드 탭 줄 오른쪽에 모델·생각 깊이(현재: \(w.label))")
+        XCTAssertFalse(d.label.contains("Opus"), "모델을 모르는 탭에는 모델 글이 없음(현재: \(d.label))")
         // 뒤에서 도는 일은 줄 아래 따로 누르는 '백그라운드 작업 N ›'(종류를 합한 수: 셸 1개 · 에이전트 2개 → 3)
         XCTAssertEqual(el("tab-jobs-\(doneJobs)").label, "백그라운드 작업 1")
         // 준비한 값은 3이지만, 그 탭의 가짜 Claude Code 연결부가 곧 실제로 도는 것(셸 1 · 에이전트 1)으로 다시 적어 2가 되기도 한다(둘 다 합한 수)
@@ -2521,7 +2521,7 @@ final class PiRemoteUITests: XCTestCase {
     }
 
     /// AAA. 서랍의 이번 주 사용량(11-18 사용자 '전체와 Fable 의 색을 구분해서'). 12-08 밤부터 서랍 맨 아래 계정마다 가로 막대 하나
-    ///      (위 칸 전체·아래 칸 Fable, 오른쪽 숫자도 같은 색), 읽어 주는 글(접근성)에는 계정마다 'Fable 74%'·초기화 때까지 담긴다. 그 글로 값을 본다.
+    ///      (12-09 부터 전체를 채운 막대 안에 Fable 은 가는 선, 막대 안에 리셋 때, 오른쪽에 전체 %만, 지난 대화 위), 읽어 주는 글(접근성)에는 계정마다 'Fable 74%'·초기화 때까지 담긴다. 그 글로 값을 본다.
     ///      값은 시험 브리지가 /tmp/ptest/usage.json(사용량 조회 응답)·accounts.json(회사 계정 값)에서 읽는다(test/app.sh):
     ///      ① 개인 43%·Fable 74%, 회사 6%  ② 사용량 화면의 계정 카드에 모델별 막대  ③ 모델별 한도가 없어지면 한 겹(글도 없음)
     ///      ④ 모델별 한도가 여럿이면 가장 많이 쓴 것 하나(Fable 95%), 회사 계정에 적힌 Fable 값(구분 이름 oi → 'Fable 31%'),
@@ -3039,6 +3039,25 @@ final class PiRemoteUITests: XCTestCase {
         secret.typeText("pw-test")
         el("macScreenSend").tap()
         XCTAssertNotNil(waitLog { $0["t"] as? String == "text" && $0["s"] as? String == "pw-test" }, "가려진 입력창의 글도 맥 쪽에 가야 함")
+        XCTAssertFalse(el("macScreenMacPw").exists, "저장한 맥 비밀번호가 없으면 Face ID 단추가 없음")
+        el("macScreenClose").tap()
+        XCTAssertNotNil(waitLog { $0["t"] as? String == "end" }, "닫으면 맥 화면 도우미가 끝나야 함")
+
+        // ⑦ 🔐sudo 탭에서 맥 비밀번호를 저장해 두었으면 입력 줄에 Face ID 단추 → 누르면 그 비밀번호만 맥의 지금 칸에 넣음(Enter 없음, 12-09 사용자)
+        //    (시험에서는 Face ID 를 건너뜀: PI_REMOTE_TEST_MACPW)
+        try? "".write(toFile: log, atomically: true, encoding: .utf8)
+        app.launchEnvironment["PI_REMOTE_TEST_MACPW"] = "saved-mac-pw"
+        defer { app.launchEnvironment["PI_REMOTE_TEST_MACPW"] = nil }
+        relaunch(test: "notif:screen")
+        XCTAssertTrue(el("macScreenCanvas").waitForExistence(timeout: 20), "알림을 누르면 맥 화면이 바로 열려야 함")
+        let faceID = el("macScreenMacPw")
+        XCTAssertTrue(faceID.waitForExistence(timeout: 5), "저장한 맥 비밀번호가 있으면 Face ID 단추가 보여야 함")
+        shot("aah-faceid")
+        faceID.tap()
+        XCTAssertNotNil(waitLog { $0["t"] as? String == "text" && $0["s"] as? String == "saved-mac-pw" }, "Face ID 단추를 누르면 저장한 비밀번호가 맥 쪽에 가야 함")
+        sleep(2)
+        let sent = (try? String(contentsOfFile: log, encoding: .utf8)) ?? ""
+        XCTAssertFalse(sent.contains("\"return\""), "Enter 는 누르지 않음")
         el("macScreenClose").tap()
         XCTAssertNotNil(waitLog { $0["t"] as? String == "end" }, "닫으면 맥 화면 도우미가 끝나야 함")
     }

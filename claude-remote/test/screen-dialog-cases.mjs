@@ -1,6 +1,6 @@
 // 훅 없이 묻는 Claude Code 창(피드백 초안 종료 안내·목록·검토, /export 같은 명령 창) 판정과 폰 카드 만들기 시험.
 // 화면은 실제 Claude Code 2.1.325 에서 캡처한 모양(11-15). 실행: node claude-remote/test/screen-dialog-cases.mjs
-const { screenDialog, parseGuide, dialogCard, approveKeys } = await import(new URL("../claude-feed.mjs", import.meta.url).pathname);
+const { screenDialog, parseGuide, dialogCard, approveKeys, sameScreenDialog, dialogCut } = await import(new URL("../claude-feed.mjs", import.meta.url).pathname);
 
 const TOP = "▔".repeat(120), LINE = "─".repeat(120);
 const blank = (n) => "\n".repeat(n);
@@ -161,6 +161,39 @@ ok(keysOf(screenDialog(del(true, " "))) === '[{"key":"Enter"}]', "맥에서 Yes 
 ok(keysOf(screenDialog(approval)) === '[{"key":"1"}]' && keysOf(screenDialog(approvalCol0)) === '[{"key":"1"}]', "번호 고르기 승인 창: 예전처럼 '1'");
 ok(keysOf(null) === '[{"key":"1"}]', "창을 읽지 못하면 예전처럼 '1'");
 ok(approveKeys(screenDialog(export331())) === null, "'예' 줄이 없는 번호 없는 목록(/export): 누르지 않음");
+
+
+// 여러 개 고르기 질문 창(12-09 실제 Claude Code 2.1.340): 카드가 뜨면 폰 터미널이 줄어 창이 잘려 그려진다.
+// 체크·커서가 바뀌거나 잘려도 같은 창으로 보고(카드를 닫았다 열지 않음), 잘린 다른 창은 다른 창으로
+const askFull = "────────────────────────────────────────────────────────────────────────────────────────────────────\n  Ask · 설치\n\n  무엇을 설치할까요?\n  ❯ 1. [ ] 브리지\n           연결부(브리지) 설치\n    2. [ ] 맥 앱\n           맥 앱 설치\n    3. [ ] 폰\n           폰 앱 설치\n    4. [ ] TestFlight\n           TestFlight 로 빌드 설치\n    5. [ ] Type something else\n       Submit\n\n  ↑/↓ to navigate · Space to toggle · Esc to cancel";
+const askSubmit = "────────────────────────────────────────────────────────────────────────────────────────────────────\n  Ask · 설치\n\n  무엇을 설치할까요?\n    1. [ ] 브리지\n           연결부(브리지) 설치\n    2. [✔] 맥 앱\n           맥 앱 설치\n    3. [ ] 폰\n           폰 앱 설치\n    4. [ ] TestFlight\n           TestFlight 로 빌드 설치\n    5. [ ] Type something else\n  ❯    Submit\n\n  ↑/↓ to navigate · Enter to confirm · Esc to cancel";
+const askTiny = "  무엇을 설치할까요?\n  ↓ 1. [ ] 브리지\n           연결부(브리지) 설치\n  ❯    Submit\n ↑ 2 more lines\n  ↑/↓ to navigate · Enter to confirm · Esc to cancel";
+const askD = screenDialog(askFull);
+const askCard = { title: askD?.title, lines: askD?.lines };
+ok(askD?.title === "Ask · 설치" && askD?.items.length === 5, `여러 개 고르기 창: 제목·항목 5개(${askD?.title}, ${askD?.items.length})`);
+ok(screenDialog(askSubmit)?.sig !== askD?.sig && sameScreenDialog(askCard, askSubmit), "체크하고 Submit 줄로 옮기면 서명은 바뀌어도 같은 창");
+ok(dialogCut(askTiny) && !dialogCut(askFull), "아주 낮은 창은 잘림 표시(↑ 2 more lines·↓)로 알아봄");
+ok(screenDialog(askTiny)?.title !== askD?.title && sameScreenDialog(askCard, askTiny), `잘려서 제목이 밀려나도(${screenDialog(askTiny)?.title}) 같은 창`);
+const otherTiny = askTiny.replace("무엇을 설치할까요?", "무엇을 지울까요?").replace("1. [ ] 브리지", "1. [ ] 캐시").replace("연결부(브리지) 설치", "쌓인 캐시 지우기");
+ok(!sameScreenDialog(askCard, otherTiny), "잘린 창이어도 보이는 줄이 처음 창과 하나도 안 겹치면 다른 창(옛 키를 누르지 않음)");
+ok(!sameScreenDialog(askCard, askFull.replace("Ask · 설치", "Ask · 지우기")), "잘리지 않은 채 제목이 다르면 다른 창");
+ok(!sameScreenDialog(askCard, `${askFull}%\n /tmp                        ✔  3s  08:23:59`), "창이 끝나고 그 글 아래에 셸 프롬프트가 붙은 화면은 같은 창 아님(맨 아래가 키 안내가 아님)");
+ok(sameScreenDialog(askCard, askFull.replace("Esc to cancel", "Esc to\n  cancel")), "좁은 폭에서 키 안내 끝이 다음 줄로 접혀도 같은 창");
+ok(!sameScreenDialog(askCard, "❯ \n" + "─".repeat(40) + "\n  ⏸ manual mode on · ? for shortcuts"), "창이 닫히고 입력창·모드 줄이 보이면 같은 창 아님");
+
+
+// 폴더 신뢰 창(12-09 실제 Claude Code 2.1.340): 터미널이 낮아지면 윗부분('Accessing workspace:')이 화면 위로 밀려나 제목이 달라진다.
+// 그래도 같은 창으로 보고(카드가 6초마다 닫혔다 열리던 것), 밀려난 창에서도 고른 선택지의 키를 다시 셀 수 있어야 함
+const trustFull = "\n────────────────────────────────────────────────────────────────────────────────────────────────────\n Accessing workspace:\n\n /Users/me/works/new-app\n\n Quick safety check: Is this a project you created or one you trust? (Like your own code, a\n well-known open source project, or work from your team). If not, take a moment to review what's in\n this folder first.\n\n Claude Code'll be able to read, edit, and execute files here.\n\n Trusting this folder loads .claude/settings.json.\n Security guide\n\n ❯ No, exit\n   Yes, I trust this folder\n\n Enter to confirm · Esc to cancel";
+const trustLow = " Quick safety check: Is this a project you created or one you trust? (Like your own code, a\n well-known open source project, or work from your team). If not, take a moment to review what's in\n this folder first.\n Claude Code'll be able to read, edit, and execute files here.\n Trusting this folder loads .claude/settings.json.\n Security guide\n\n ❯ No, exit\n   Yes, I trust this folder\n\n Enter to confirm · Esc to cancel";
+const trustTiny = " this folder first.\n Claude Code'll be able to read, edit, and execute files here.\n Trusting this folder loads .claude/settings.json.\n Security guide\n\n ❯ No, exit\n\n Enter to confirm · Esc to cancel";
+const trustD = screenDialog(trustFull);
+const trustCard = { title: trustD?.title, lines: trustD?.lines };
+ok(trustD?.title === "Accessing workspace:" && !trustD?.clipped, `신뢰 창 제목(${trustD?.title})`);
+ok(screenDialog(trustLow)?.clipped && screenDialog(trustLow)?.title !== trustD?.title && sameScreenDialog(trustCard, trustLow), "낮아져 윗부분이 밀려난 신뢰 창도 같은 창");
+ok(sameScreenDialog(trustCard, trustTiny), "더 낮아져 본문 끝만 보여도 같은 창");
+ok(JSON.stringify(dialogCard(screenDialog(trustLow)).press.get("Yes, I trust this folder")) === JSON.stringify(dialogCard(trustD).press.get("Yes, I trust this folder")), "밀려난 창에서도 '예' 키(↓ Enter)를 같게 셈");
+ok(!sameScreenDialog(askCard, trustLow) && !sameScreenDialog(trustCard, askTiny), "밀려나거나 잘린 다른 창은 다른 창");
 
 console.log(`전체 ${total}개 중 틀림 ${bad}개`);
 process.exit(bad ? 1 : 0);

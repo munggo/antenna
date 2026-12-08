@@ -889,6 +889,22 @@
         }
       }
     },
+    "Face ID 로 맥 비밀번호 넣기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fill Mac password with Face ID"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Face ID 로 맥 비밀번호 넣기"
+          }
+        }
+      }
+    },
     "Finder 에서 보기" : {
       "localizations" : {
         "en" : {

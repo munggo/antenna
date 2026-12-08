@@ -24,6 +24,8 @@ enum Theme {
     static let accent = dyn(light: 0xB5532F, dark: 0xD98A66)      // 클레이(작업 중·주 단추)
     static let green = dyn(light: 0x3F7D3A, dark: 0x8DC07E)
     static let purple = dyn(light: 0x6D4FB8, dark: 0xB39BEA)    // 사용자를 기다림(허락·질문·답): 카드·탭·위 줄 모두 이 색 하나
+    static let usageAll = dyn(light: 0xEDB49A, dark: 0x8F5E4A)  // 사용량 막대: 전체(클레이를 연하게, 12-09 사용자 '파스텔 느낌')
+    static let usageModel = dyn(light: 0xC6B8EE, dark: 0x67599C) // 사용량 막대: 모델별 한도(보라를 연하게)
     static let purpleTint = dyn(light: 0xF6F2FC, dark: 0x262130)  // 기다림 카드 바탕
     static let purpleLine = dyn(light: 0xDDD2F3, dark: 0x3E3556)  // 기다림 카드 테두리·옅은 막대
     static let purpleChip = dyn(light: 0xEFE8FA, dark: 0x312A42)  // 위 줄 '승인 기다림' 알약·선택된 탭

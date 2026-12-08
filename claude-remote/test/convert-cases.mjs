@@ -145,8 +145,10 @@ ok(K(answerKeys([Q("Pet?", ["Cat", "Dog"])], [{ answers: ["Dog"] }])) === "2", "
 ok(K(answerKeys([Q("Pet?", ["Cat", "Dog"])], [{ answers: [], other: "Hamster" }])) === '3 "Hamster" Enter', "질문 하나·직접 입력: 그 줄 번호 → 글 → Enter");
 ok(K(answerKeys([Q("Color?", ["Red", "Blue"]), Q("Size?", ["Small", "Large"], true)], [{ answers: ["Blue"] }, { answers: ["Small", "Large"] }])) === "2 1 2 Right 1",
   "질문 둘(하나+여러 개): 번호 → 체크들 → 오른쪽 → 검토 화면 1");
-ok(K(answerKeys([Q("Drinks?", ["Tea", "Coffee"], true)], [{ answers: ["Tea"], other: "Juice" }])) === '1 Down Down "Juice" Down Enter 1',
-  "여러 개 고르기 + 직접 입력: 아래로 직접 입력 줄 → 글 → Submit 줄 → 검토 화면 1");
+ok(K(answerKeys([Q("Drinks?", ["Tea", "Coffee"], true)], [{ answers: ["Tea"], other: "Juice" }])) === '1 Down Down "Juice" Down Enter',
+  "여러 개 고르기 하나 + 직접 입력: 아래로 직접 입력 줄 → 글 → Submit 줄에서 Enter(검토 화면 없음, 2.1.340)");
+ok(K(answerKeys([Q("Install?", ["Bridge", "Mac", "Phone", "TestFlight"], true)], [{ answers: ["Bridge", "Mac", "Phone", "TestFlight"] }])) === "1 2 3 4 Right Enter",
+  "여러 개 고르기 하나: 체크들 → 오른쪽(Submit 줄) → Enter. 예전처럼 끝에 1 을 누르면 1번 체크가 풀림(12-09 사용자 보고)");
 ok(K(answerKeys([Q("Color?", ["Red", "Blue"]), Q("Pet?", ["Cat", "Dog"])], [{ answers: ["Red"] }, { answers: [], other: "Fox" }])) === '1 3 "Fox" Enter 1',
   "질문 둘(둘째는 직접 입력)");
 ok(questionAnswer('Your questions have been answered: "Color?"="Blue", "Size?"="Small, Large". You can now continue') === "Blue / Small, Large", "질문 결과에서 답만");

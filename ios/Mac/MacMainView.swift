@@ -1,7 +1,7 @@
 import SwiftTerm
 import SwiftUI
 
-/// 맥 앱 창(Claude 앱처럼): 왼쪽 탭 목록(폰 서랍과 같은 줄·백그라운드 칸·사용량 고리·지난 대화), 가운데 그 탭의 채팅(Claude Code·pi) 또는 터미널,
+/// 맥 앱 창(Claude 앱처럼): 왼쪽 탭 목록(폰 서랍과 같은 줄·백그라운드 칸·이번 주 사용량 막대·지난 대화), 가운데 그 탭의 채팅(Claude Code·pi) 또는 터미널,
 /// 위 줄은 폰 앱 위 줄처럼 컨텍스트 고리·아티팩트·채팅↔터미널·더 보기 메뉴.
 /// 채팅이 되는 탭은 채팅이 기본이고 ⌘I 나 위 단추로 터미널과 바꾼다. 셸·Codex·Gemini CLI 탭은 터미널만(폰 앱과 같은 방식)
 struct MacMainView: View {
@@ -264,7 +264,7 @@ struct MacMainView: View {
 }
 
 /// 왼쪽 탭 목록: 폰 앱 서랍(TabDrawer)을 그대로 쓴다. 탭 줄(상태 그림·이름·작업 중/답을 기다려요/끝났어요, 오른쪽 ⌘번호),
-/// 백그라운드 칸(끝난 것 모두 닫기·뒤에서 도는 작업 N ›), 지난 대화. 아래 줄은 연결 상태와 이번 주 사용량 한 줄.
+/// 백그라운드 칸(끝난 것 모두 닫기·뒤에서 도는 작업 N ›), 이번 주 사용량 막대, 지난 대화. 아래 줄은 연결 상태.
 /// 목록이 버튼이라 키 입력을 가져가지 않는다(12-08 사용자 보고: 예전 목록은 누른 뒤 친 글쇠를 '글자로 줄 찾기'로 가져감).
 /// 탭 찾기는 목록에서 뺐다(12-08 사용자). ⌘K 메뉴로는 그대로 연다
 private struct MacSidebar: View {
@@ -303,8 +303,7 @@ private struct MacSidebar: View {
                       onNewTab: {
                           // ⌘T 와 같이: 고를 것이 있으면 고르기 창, 없으면(예전 브리지) 바로 새 탭
                           if session.newTabTools.isEmpty { session.newWindow() } else { ui.choosingTool = true }
-                      },
-                      showUsage: false)
+                      })
             Divider()
             HStack(spacing: 6) {
                 Circle().fill(statusColor).frame(width: 7, height: 7)
@@ -320,14 +319,6 @@ private struct MacSidebar: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
-            // 맨 아래: 계정마다 이번 주 사용량 가로 막대(폰 서랍과 같음, 12-08 사용자). 마우스를 올리면 초기화 때까지, 누르면 사용량 화면
-            let items = UsageSummary.items(session.usage)
-            if !items.isEmpty {
-                Divider()
-                UsageBars(items: items) { ui.showUsage = true }
-                    .padding(.horizontal, 2)
-                    .help(UsageSummary.detail(items))
-            }
         }
         .background(Theme.bg)
     }

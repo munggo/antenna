@@ -409,6 +409,46 @@ export function dialogOpen(screen) {
   return ESC_CANCEL.test(tail) && !shownMode(String(screen ?? ""));
 }
 
+/** 창이 잘려 그려졌는지: 터미널이 낮으면(폰에 카드가 떠 폰 터미널이 줄어든 때 등) Claude Code 가 목록 일부만 그리고
+ *  '↑ 2 more lines' 줄이나 항목 앞 '↓'·'↑' 표시를 붙인다. 이때는 제목이 밀려나 다른 줄이 제목으로 읽힐 수 있다 */
+export function dialogCut(screen) {
+  return /^\s*[↑↓]\s*\d+\s+more\s+lines?\b/m.test(String(screen ?? "")) || /^\s*[↑↓]\s+\d+\.\s/m.test(String(screen ?? ""));
+}
+
+/** 화면 맨 아래 줄이 키 안내인지(창이 살아 있으면 안내 줄이 맨 아래). 좁은 폭에서 'Esc to' / 'cancel' 처럼 짧은 끝 조각으로
+ *  접혔으면 바로 앞 줄과 이어 봄. 창이 끝난 뒤 그 글이 남고 아래에 셸 프롬프트 같은 다른 줄이 붙은 화면은 아님 */
+function guideAtBottom(screen) {
+  const ls = String(screen ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
+  const last = ls.at(-1) ?? "", prev = ls.at(-2) ?? "";
+  return !!parseGuide(last) || (last.length <= 12 && !!(parseGuide(`${prev} ${last}`) || parseGuide(prev + last)));
+}
+
+/** 창 글 한 줄을 견줄 모양으로: 커서·잘림 표시(❯ ↑ ↓)와 체크 칸([ ]·[✔])을 떼고, 'Submit'·'↑ 2 more lines' 같은 흔한 줄은 빈 글 */
+const dialogLineKey = (l) => {
+  const t = String(l).replace(/^[\s❯↑↓]+/, "").replace(/\[[ ✔✓x]\]\s*/g, "").trim();
+  return /^(Submit|Next|\d+\s+more\s+lines?)$/i.test(t) || t.length < 2 ? "" : t;
+};
+
+/** 폰 카드로 띄운 화면 창(card: 띄울 때의 제목 title·창 글 lines)이 아직 맥에 떠 있는지. 체크·커서가 바뀌어 서명이 달라졌거나,
+ *  잘려 그려져 제목을 못 읽어도 같은 창으로 본다(12-09 사용자 보고: 카드가 뜨면 폰 터미널이 줄어 창이 잘리거나(질문 창 '↑ 2 more lines')
+ *  윗부분이 화면 위로 밀려나(폴더 신뢰 창) 제목이 달라지고, 그걸 다른 창으로 읽어 카드가 6~7초마다 닫혔다 열림).
+ *  잘리거나 밀려난 창은 보이는 글 줄의 60% 이상(둘 이상)이 처음 창 글에 들어 있을 때만(그사이 뜬 다른 창에 옛 키를 누르지 않게).
+ *  폭이 바뀌어 줄이 달리 접혀도 맞게 처음 창 글을 이어 붙인 글 속에서 찾는다 */
+export function sameScreenDialog(card, screen) {
+  if (!dialogOpen(screen) || !guideAtBottom(screen)) return false;
+  const d = screenDialog(screen);
+  if (!d) return false;
+  // 같은 제목이어도 주소·입력 칸이 새로 나타나거나 바뀌면 다른 창(로그인 창: 방법을 고르면 같은 제목 아래 주소와 코드 칸이 뜸)
+  if ((d.url ?? "") !== (card.url ?? "") || !!d.input !== !!card.input) return false;
+  if (d.title === card.title) return true;
+  if (!dialogCut(screen) && !d.clipped) return false;
+  const squash = (t) => t.replace(/\s+/g, " ");
+  const known = ` ${squash((card.lines ?? []).map(dialogLineKey).filter(Boolean).join(" "))} `;
+  const vis = d.lines.map(dialogLineKey).filter(Boolean);
+  const hit = vis.filter((k) => known.includes(squash(k))).length;
+  return hit >= 2 && hit >= vis.length * 0.6;
+}
+
 /** 글자 하나가 터미널에서 차지하는 칸(대략): 한글·한자·가나·전각 글자와 그림 문자는 두 칸, 결합용 글자는 0 칸 */
 function cellsOf(ch) {
   const c = ch.codePointAt(0);
@@ -625,7 +665,8 @@ export function screenDialog(screen) {
   const focusLine = shown.find((l) => /^❯/.test(l));
   const focus = focusLine ? focusLine.replace(/^❯\s*/, "").split(/\s{2,}/)[0].trim() : "";
   const guideLine = ls.slice(gStart, end + 1).map((l) => l.trim()).join(" ");
-  return { title: shown[0], lines: shown, guide, guideLine, items, cursor, focus, url, input, sig: `${shown[0]}|${guideLine}|${focus}|${url}|${input ? "input" : ""}` };
+  // clipped: 창 위 끝(테두리 등)이 화면에 없음. 터미널이 낮아져 창 윗부분이 화면 위로 밀려난 경우(12-09 폴더 신뢰 창)
+  return { title: shown[0], lines: shown, guide, guideLine, items, cursor, focus, url, input, clipped: top < 0, sig: `${shown[0]}|${guideLine}|${focus}|${url}|${input ? "input" : ""}` };
 }
 
 /** 창 키 안내의 동작 → 한글(사전에 없으면 원문) */
@@ -861,9 +902,11 @@ export function agentDefEffort(type, cwd, home = HOME) {
   return "";
 }
 
-/** 폰 답 → 맥 질문 창 키. 질문이 여럿이거나 여러 개 고르기가 있으면 끝에 검토 화면이 나옴 */
+/** 폰 답 → 맥 질문 창 키. 질문이 여럿이면 끝에 검토 화면('1. Submit answers')이 나온다.
+ *  여러 개 고르기 질문이 하나뿐이면 검토 화면 없이 목록 아래 'Submit' 줄에서 Enter 로 바로 제출된다(12-09 Claude Code 2.1.340 으로 확인.
+ *  예전처럼 끝에 '1'을 누르면 그 줄에서 1번 체크를 풀어 버려, 폰에서 고른 1번이 빠진 채 창이 남았다) */
 export function answerKeys(qs, answers) {
-  const tabs = qs.length > 1 || qs.some((q) => q.multiSelect);
+  const review = qs.length > 1;
   const seq = [];
   qs.forEach((q, i) => {
     const a = answers[i] ?? { answers: [], other: "" };
@@ -883,11 +926,12 @@ export function answerKeys(qs, answers) {
       if (other) {
         // 커서는 첫 줄 → 직접 입력 줄까지 내려가 쓰고, 'Submit' 줄로 내려가 Enter
         for (let k = 0; k < n; k++) seq.push({ key: "Down", wait: 150 });
-        seq.push({ text: other }, { key: "Down" }, { key: "Enter" });
-      } else seq.push({ key: "Right" });
+        seq.push({ text: other }, { key: "Down" }, { key: "Enter" });   // 'Submit'(하나뿐) 또는 'Next'(여럿) 줄에서 Enter
+      } else if (review) seq.push({ key: "Right" });   // 다음 질문 탭(마지막이면 검토 화면)
+      else seq.push({ key: "Right" }, { key: "Enter" });   // 'Submit' 줄로 옮겨 Enter
     }
   });
-  if (tabs) seq.push({ key: "1", wait: 600 });   // 검토 화면: 1. Submit answers
+  if (review) seq.push({ key: "1", wait: 600 });   // 검토 화면: 1. Submit answers
   return seq;
 }
 
@@ -1763,6 +1807,7 @@ export function runFeed(pane) {
   let pendingSet = null;        // 그동안 들어온 앱 메뉴 요청({sock, want}, 겹쳐 오면 합침). 그 일이 끝나면 이어서 처리
   let dlgSeen = null;
   let dlgMiss = 0;
+  let dlgOther = 0;             // 카드로 띄운 창과 다른 창으로 연속 읽힌 횟수(폭이 바뀌어 다시 그리는 도중의 한 장면에 카드를 닫지 않게, 12-09)
   let dlgDismissed = null;
   let dlgGone = 0;              // 창이 연속으로 안 보인 횟수
   let dlgTicks = 0;             // 같은 창을 연속으로 본 횟수
@@ -1783,7 +1828,7 @@ export function runFeed(pane) {
     const quiet = now || flowNotified;
     const card = dialogCard(d);
     const id = `cc-s-${Date.now()}`;
-    screenAsk = { id, sig: d.sig, press: card.press, input: !!d.input,
+    screenAsk = { id, sig: d.sig, title: d.title, lines: d.lines, url: d.url, press: card.press, input: !!d.input,
       item: { id, question: card.question, options: card.options, multiSelect: false, since: Date.now(), kind: card.kind ?? "select", ...(card.placeholder ? { placeholder: card.placeholder } : {}) } };
     broadcast({ t: "question", question: screenAsk.item });
     setStatus("asking");
@@ -1818,7 +1863,7 @@ export function runFeed(pane) {
     if (text) {
       screenAskDone();
       dlgSeen = null;
-      if (screenDialog(tmux("capture-pane", "-p", "-t", pane) ?? "")?.sig !== a.sig) {
+      if (!sameScreenDialog(a, tmux("capture-pane", "-p", "-t", pane) ?? "")) {
         broadcast({ t: "notice", text: tr("맥 화면이 그사이 바뀌어 넣지 않았어요", "The Mac screen changed in the meantime, so nothing was entered") });
         return;
       }
@@ -1830,12 +1875,19 @@ export function runFeed(pane) {
       })();
       return;
     }
-    const k = a.press.get(String((Array.isArray(o.answers) ? o.answers[0] : "") ?? ""));
+    const label = String((Array.isArray(o.answers) ? o.answers[0] : "") ?? "");
+    let k = a.press.get(label);
     screenAskDone();
     if (!k) return;
     dlgSeen = null;
-    // 누르기 직전에 그 창이 아직 떠 있는지(맥에서 먼저 답해 다른 창이 됐으면 그 창에 엉뚱한 키가 들어감)
-    if (screenDialog(tmux("capture-pane", "-p", "-t", pane) ?? "")?.sig !== a.sig) {
+    // 누르기 직전에 그 창이 아직 떠 있는지(맥에서 먼저 답해 다른 창이 됐으면 그 창에 엉뚱한 키가 들어감).
+    // 체크·커서만 바뀌었거나 잘려 그려진 같은 창이면 누른다. 번호 없는 목록(↑/↓ + Enter)은 지금 커서에서 다시 센다(잘려서 못 세면 누르지 않음)
+    const scr = tmux("capture-pane", "-p", "-t", pane) ?? "";
+    if (sameScreenDialog(a, scr) && Array.isArray(k)) {
+      const d = dialogCut(scr) ? null : screenDialog(scr);
+      k = d ? dialogCard(d).press.get(label) : null;
+    }
+    if (!k || !sameScreenDialog(a, scr)) {
       broadcast({ t: "notice", text: tr("맥 화면이 그사이 바뀌어 누르지 않았어요", "The Mac screen changed in the meantime, so nothing was pressed") });
       return;
     }
@@ -1849,10 +1901,33 @@ export function runFeed(pane) {
       }
     })();
   };
+  /** 같은 창인데 체크·커서가 바뀜: 카드를 닫지 않고 글·선택지만 바꿔 그림(question-update, 예전 앱은 모르는 알림이라 그대로 둠).
+   *  누를 키는 합친다(앱이 아직 앞 글의 선택지로 답해도 번호 키는 같음. 번호 없는 목록은 답할 때 지금 커서로 다시 셈) */
+  const refreshScreenAsk = (d) => {
+    const a = screenAsk;
+    const card = dialogCard(d);
+    a.sig = d.sig;
+    a.lines = [...new Set([...a.lines, ...d.lines])];
+    for (const [l, k] of card.press) a.press.set(l, k);
+    if (a.item.question === card.question && JSON.stringify(a.item.options) === JSON.stringify(card.options)) return;
+    a.item = { ...a.item, question: card.question, options: card.options };
+    broadcast({ t: "question-update", question: a.item });
+  };
   setInterval(() => {
     if (switching) return;
     const busy = pickerBusy || approvals.size > 0 || questions.size > 0 || !!limitAsk || !!accountAsk || Date.now() - lastCardAt < 4000;
-    const d = busy ? null : screenDialog(tmux("capture-pane", "-p", "-t", pane) ?? "");
+    const scr = busy ? "" : (tmux("capture-pane", "-p", "-t", pane) ?? "");
+    // 카드로 띄운 창이 아직 떠 있으면(체크·커서가 바뀌었거나 잘려 그려짐) 닫지 않는다
+    if (!busy && screenAsk && sameScreenDialog(screenAsk, scr)) {
+      dlgMiss = 0;
+      dlgGone = 0;
+      dlgOther = 0;
+      // 숫자 키 체크는 커서 줄·서명을 바꾸지 않으니 카드 글로 견줌(바뀐 게 없으면 refreshScreenAsk 가 그냥 돌아감)
+      const d = dialogCut(scr) ? null : screenDialog(scr);
+      if (d && !d.clipped && d.title === screenAsk.title) refreshScreenAsk(d);
+      return;
+    }
+    const d = busy ? null : screenDialog(scr);
     if (!d) {
       if (!busy) {
         dlgDismissed = null;
@@ -1860,12 +1935,20 @@ export function runFeed(pane) {
       }
       dlgSeen = null;
       if (!screenAsk) dlgMiss = 0;
-      else if (busy || ++dlgMiss >= 2) screenAskDone();
+      else if (busy || ++dlgMiss >= 2) {
+        logHook(`맥 화면 창이 ${busy ? "다른 카드로 바뀌어" : "안 보여"} 카드를 닫음: ${screenAsk.title}`);
+        screenAskDone();
+      }
       return;
     }
     dlgMiss = 0;
     dlgGone = 0;
-    if (screenAsk && screenAsk.sig !== d.sig) screenAskDone();   // 다른 창으로 바뀜: 앞 카드는 바로 닫고 새 창은 다음에
+    if (screenAsk && screenAsk.sig !== d.sig) {   // 다른 창으로 바뀜: 두 번 연속이면 앞 카드를 닫고 새 창은 다음에
+      if (++dlgOther < 2) return;
+      dlgOther = 0;
+      logHook(`맥 화면 창이 다른 창(${d.title})으로 바뀌어 카드를 닫음: ${screenAsk.title}`);
+      screenAskDone();
+    }
     if (screenAsk || dlgDismissed === d.sig) return;
     if (dlgSeen !== d.sig) {
       dlgSeen = d.sig;

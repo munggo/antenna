@@ -183,6 +183,7 @@ if command -v tmux >/dev/null 2>&1; then
   run stuck-screen "'작업 중' 바로잡기·훅 유실 막기·대화 기록으로 켜기·질문 카드" "$NODE" claude-remote/test/stuck-screen.test.mjs
   run bg-jobs "뒤에서 도는 작업 목록·종료(셸은 바로, 에이전트는 Claude 에게 부탁)" "$NODE" claude-remote/test/bg-jobs.test.mjs
   run screen-picker "번호 없는 고르기 창(❯ No / Yes)을 폰 카드로 묻고 고른 대로 ↑/↓·Enter" "$NODE" claude-remote/test/screen-picker.test.mjs
+  run screen-ask-resize "맥 화면 창 카드: 창이 잘려 그려지거나 체크가 바뀌어도 닫혔다 열리지 않고, 잘린 창에서도 고른 키가 들어감" "$NODE" claude-remote/test/screen-ask-resize.test.mjs
   run card-resend "열린 카드를 주기마다·폰 글이 막힐 때 다시 보냄, 승인 카드의 허용은 창 모양대로(번호 없는 No/Yes 는 Yes 로 옮겨 Enter)" "$NODE" claude-remote/test/card-resend.test.mjs
   run screen-login "로그인 같은 맥 화면 창: 접힌 주소를 한 줄로, 폰에서 보낸 코드를 맥 칸에 넣고 Enter, 그사이 창이 바뀌면 넣지 않음" "$NODE" claude-remote/test/screen-login.test.mjs
   run context-feed "Claude Code 탭의 컨텍스트 사용량이 앱까지 가는지(새 응답·압축·설정·새 대화)" "$NODE" claude-remote/test/context-feed.test.mjs
@@ -210,6 +211,7 @@ else
   skip stuck-screen "tmux 가 없음"
   skip bg-jobs "tmux 가 없음"
   skip screen-picker "tmux 가 없음"
+  skip screen-ask-resize "tmux 가 없음"
   skip context-feed "tmux 가 없음"
   skip compacting "tmux 가 없음"
   skip feed-alive "tmux 가 없음"
