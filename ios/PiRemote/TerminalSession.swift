@@ -462,9 +462,9 @@ final class TerminalSession: NSObject, ObservableObject {
 
     private func tabsUpdated(_ wins: [TmuxWindow]) {
         #if os(iOS)
-        // 앱 아이콘 숫자: 답을 기다리는 탭 + 끝났는데 아직 안 본 탭(백그라운드 탭은 물을 때만). 맥의 계산(windows.mjs unreadTabs)과 같다
-        // 안 본 맡긴 일 결과도 더한다(12-09, server/bridge.mjs badgeCount 와 같음)
-        PushManager.shared.setBadge(wins.filter { $0.status == "asking" || ($0.status == "yourturn" && $0.bg == nil) }.count + delegatedUnread)
+        // 앱 아이콘 숫자: 답을 기다리는 탭(질문·승인) 수. 끝난 탭과 안 본 맡긴 일 결과는 세지 않는다
+        // (12-09 저녁 사용자 '작업이 끝난 것은 숫자 표시 안 함'). 맥의 계산(windows.mjs askingTabs)과 같다
+        PushManager.shared.setBadge(wins.filter { $0.status == "asking" }.count)
         #endif
         bridgeKnowsTabs = wins.contains { !$0.key.isEmpty }
         guard bridgeKnowsTabs else { return }

@@ -84,5 +84,5 @@ export function staleFinishedIds(windows, since, now, after) {
 /** 비서 탭(@assistant = 1). 여럿이면 번호가 가장 앞인 것 */
 export const assistantWindow = (windows) => windows.filter((w) => w.assistant).sort((a, b) => a.index - b.index)[0] ?? null;
 
-/** 앱 아이콘 숫자(12-09): 확인 안 한 탭 수 = 답을 기다리는 탭 + 끝났는데 아직 안 본 탭(백그라운드 탭은 물을 때만, 서랍의 점과 같다) */
-export const unreadTabs = (wins) => (Array.isArray(wins) ? wins : []).filter((w) => w?.status === "asking" || (w?.status === "yourturn" && !w.bg)).length;
+/** 앱 아이콘 숫자: 답을 기다리는 탭(질문·승인) 수. 끝난 탭은 세지 않는다(12-09 저녁 사용자 '작업이 끝난 것은 숫자 표시 안 함') */
+export const askingTabs = (wins) => (Array.isArray(wins) ? wins : []).filter((w) => w?.status === "asking").length;

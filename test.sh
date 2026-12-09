@@ -107,7 +107,7 @@ run usage-auth "사용량 조회용 로그인: 만료가 가까우면 pi 의 방
 run usage-login "회사·추가 개인 계정 조회용 로그인 명령: 그 계정만 저장(다른 계정으로 승인하면 저장 안 함), 토큰을 찍지 않음" "$NODE" server/test/usage-login.test.mjs
 run status-line "맥 화면 상태 줄에서 모델·생각 깊이 읽기, 입력창이 비었는지" "$NODE" server/test/status-line.test.mjs
 run live-activity "작업 표시(잠금 화면)" "$NODE" server/test/live-activity.test.mjs
-run badge "앱 아이콘 숫자: 확인 안 한 탭 수를 알림에 싣고, 바뀌면 숫자만 보냄(같으면 안 보냄·안드로이드 빼고)" "$NODE" server/test/badge.test.mjs
+run badge "앱 아이콘 숫자: 답을 기다리는 탭 수를 알림에 싣고, 바뀌면 숫자만 보냄(같으면 안 보냄·안드로이드 빼고)" "$NODE" server/test/badge.test.mjs
 run delegated "맡긴 일 결과함: 결과 모으기·안 본 수·읽음·7일 지나면 지움, 맡긴 일 알림은 결과함을 열고 따로 묶임" "$NODE" server/test/delegated.test.mjs
 run tool-tab "🔐sudo·🔐암호 탭을 채팅 모양으로 그릴 것 읽기: 설명·명령·출력 끝부분·종료 코드, 비밀번호 관은 안 읽음, 정해진 임시 폴더만" "$NODE" server/test/tool-tab.test.mjs
 run screen "맥 화면: 켜는 설정·앱 명령 거르기·장면 흐름·도우미 컴파일, 진짜 도우미와 끝까지(맥에 넣지 않음)" "$NODE" server/test/screen.test.mjs
@@ -203,7 +203,7 @@ if command -v tmux >/dev/null 2>&1; then
   run battery-bridge "맥북 배터리를 앱에 보내고, 낮으면 폰에 한 번 알림" "$NODE" server/test/battery-bridge.test.mjs
   run voice-bridge "음성 입력을 진짜 브리지로: 마이크를 누르면 받아쓰기를 미리 띄움(한 번만)·받아쓴 글·빈 글·오류가 앱에 감·녹음 파일 지움·기록에 글 없음·브리지가 꺼지면 같이 끝남" "$NODE" server/test/voice-bridge.test.mjs
   run new-tab "새 탭에서 고른 도구(Claude Code·pi·Codex·Gemini CLI)를 보던 탭의 폴더에서 켬, 예전 앱은 전처럼, 모르는 값은 무시" "$NODE" server/test/new-tab.test.mjs
-  run folder-trust "연결부가 새로 켠 Claude Code 탭(앱의 새 탭·단축어)의 '이 폴더를 믿나요' 창에서 '예'를 누름, pi 는 그대로" "$NODE" server/test/folder-trust.test.mjs
+  run folder-trust "연결부가 새로 켠 Claude Code 탭(앱의 새 탭·맡긴 일 탭)의 '이 폴더를 믿나요' 창에서 '예'를 누름, pi 는 그대로" "$NODE" server/test/folder-trust.test.mjs
   run usage-limits "사용량 한도를 계정별로, 모든 모델과 모델별(예: Fable)을 나눠 앱에 보냄(앱의 두 겹 고리가 기대는 구분, 회사·추가 개인 조회 포함)" "$NODE" server/test/usage-limits.test.mjs
   run mac-image "답 속 맥의 그림 경로를 폰에서 누르면 브리지가 그 그림을 줌(크기별로 줄임·투명은 PNG, 그림이 아닌 파일은 안 줌)" "$NODE" server/test/mac-image.test.mjs
   run chat-delta "탭을 바꿀 때 폰에 있는 메시지는 다시 보내지 않음·다른 탭 미리 받기·예전 앱은 전처럼·연결부 기다림 없이 바로" "$NODE" server/test/chat-delta.test.mjs

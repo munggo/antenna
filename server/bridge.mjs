@@ -32,7 +32,7 @@ import { launchBackground } from "../claude-remote/bg-launch.mjs";
 import { createAssistantSayer, createTaskStarter } from "./tasks.mjs";
 import { createSession, loadSnapshot, saveSnapshot, snapshotTabs } from "./tabs-restore.mjs";
 import { editorEmpty, LEVELS, parseStatusLine } from "./status-line.mjs";
-import { assistantWindow, finishedBackgroundIds, forApp, parseWindows, SEEN_HOOK, SEEN_HOOK_CMD, staleFinishedIds, WINDOW_FORMAT, unreadTabs } from "./windows.mjs";
+import { assistantWindow, finishedBackgroundIds, forApp, parseWindows, SEEN_HOOK, SEEN_HOOK_CMD, staleFinishedIds, WINDOW_FORMAT, askingTabs } from "./windows.mjs";
 import { parseHave, snapshotForApp } from "./chat-delta.mjs";
 import { createFeedReviver } from "./feed-revive.mjs";
 import { accountsState, claimsFromUsage, dailyUsage, MIXED_TEXT, mixedDirection, readUsageHistory, recordSharedClaims, recordUsage, recordWorkUsage, sharedLimits, usageHistoryForApp, workUsageForApp } from "./usage-history.mjs";
@@ -834,12 +834,12 @@ setInterval(batteryTick, Number(process.env.PI_REMOTE_BATTERY_SEC ?? 60) * 1000)
 
 // --- 맥에 뜬 권한 창(사용자 요청 11-19): 10초마다 보고, 떠 있으면 어느 탭·무슨 권한인지 폰에 한 번 알림(맥을 쓰는 중이면 미룸) ---
 // macOS 가 이 창을 프로그램이 누르지 못하게 막아 둬서 폰에서 허용할 수는 없다. 자세한 것은 mac-prompts.mjs
-// --- 앱 아이콘 숫자(12-09 사용자: 확인 안 한 것만큼): 답을 기다리는 탭 + 끝났는데 아직 안 본 탭(백그라운드 탭은 물을 때만, 서랍의 점과 같다) ---
-// 알림마다 싣고, 맥에서 답하거나 탭을 봐서 숫자가 바뀌면 3초 넘게 그대로일 때 숫자만 바꾸는 알림을 보낸다
-// --- 맡긴 일 결과함(12-09 사용자): 맡긴 일 탭이 끝날 때 보내는 알림의 결과 전문을 7일 모아 둔다(delegated.mjs). 안 본 결과는 아이콘 숫자에도 더함 ---
+// --- 앱 아이콘 숫자: 답을 기다리는 탭(질문·승인) 수. 끝난 탭과 안 본 맡긴 일 결과는 세지 않는다(12-09 저녁 사용자 '작업이 끝난 것은 숫자 표시 안 함') ---
+// 알림마다 싣고, 맥에서 답해 숫자가 바뀌면 3초 넘게 그대로일 때 숫자만 바꾸는 알림을 보낸다
+// --- 맡긴 일 결과함(12-09 사용자): 맡긴 일 탭이 끝날 때 보내는 알림의 결과 전문을 7일 모아 둔다(delegated.mjs) ---
 const delegatedInbox = createDelegatedInbox({ file: process.env.PI_REMOTE_DELEGATED_FILE || `${process.env.HOME}/.config/pi-remote/delegated.json` });
 setDelegatedSink((m) => delegatedInbox.add(m, listWindows().find((w) => w.index === m.window) ?? null));
-const badgeCount = () => unreadTabs(listWindows()) + delegatedInbox.unread();
+const badgeCount = () => askingTabs(listWindows());
 /** 탭 목록 메시지에 얹는 결과함 요약(결과가 하나도 없으면 빼서 예전과 같은 글) */
 const delegatedField = () => {
   const d = delegatedInbox.summary();
@@ -1058,11 +1058,7 @@ const sayToAssistant = createAssistantSayer({
 
 // 단축어로 시킨 일: 폰이 짧은 접속으로 보낸 할 일을 새 백그라운드 탭에서 시작(폰의 '백그라운드로 보내기'와 같은 실행기)
 const startTask = createTaskStarter({
-  launch: (o) => {
-    const r = launchBackground(o);
-    if (o.agent === "claude") trustNewTab(r.pane);   // 단축어는 아무 폴더나 고를 수 있음
-    return r;
-  },
+  launch: (o) => launchBackground(o),   // Claude Code 면 '이 폴더를 믿나요' 창 감시도 띄움(단축어는 아무 폴더나 고를 수 있음)
   home: process.env.HOME, session: SESSION, log: (text) => console.log(`[pi-remote] ${text}`) });
 
 wss.on("connection", (ws, req) => {

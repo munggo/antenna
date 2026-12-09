@@ -14,7 +14,7 @@
  *          브리지(폰 '백그라운드로 보내기'·단축어로 시킨 일), 명령줄(비서·AI 가 일을 맡길 때: 이 파일 맨 아래)
  * 작성: 서문교
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,6 +22,9 @@ import { fileURLToPath } from "node:url";
 // 폰에 보일 글의 언어(PI_REMOTE_LANG). 설치본은 같은 폴더(Claude Code 쪽)나 lib/(pi 쪽), 저장소에서는 pi-extension/lib/
 const LANG_FILE = ["lang.mjs", "../pi-extension/lib/lang.mjs"].map((f) => join(dirname(fileURLToPath(import.meta.url)), f)).find((p) => existsSync(p));
 const { tr } = LANG_FILE ? await import(LANG_FILE) : { tr: (ko) => ko };
+
+// '이 폴더를 믿나요' 창 감시(설치본은 같은 폴더, 저장소에서는 server/). pi 쪽 설치본에는 없음(pi 탭만 열어 쓰지 않음)
+const TRUST_FILE = ["folder-trust.mjs", "../server/folder-trust.mjs"].map((f) => join(dirname(fileURLToPath(import.meta.url)), f)).find((p) => existsSync(p));
 
 const HOME = process.env.HOME ?? "";
 const TMUX = ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux"].find((p) => existsSync(p)) ?? "tmux";
@@ -126,7 +129,22 @@ export function launchBackground({ agent, cwd, task, name = "", originPane = "",
     ...Object.entries(tabOptions).filter(([, v]) => v)]) {
     tmux("set-option", "-w", "-t", pane, k, v);
   }
+  if (agent === "claude") watchFolderTrust(pane);
   return { window: Number(win), pane, name: tabName, session: sess };
+}
+
+/**
+ * 새 Claude Code 탭이 '이 폴더를 믿나요' 창에서 멈추지 않게 '예'를 누를 감시를 띄움(folder-trust.mjs, 사용자 결정 11-20·12-09).
+ * 처음 여는 폴더(비서가 새로 만든 폴더 등)에서 뜬다. 부른 쪽(훅·명령줄)이 곧 끝나도 이어지게 떨어진 프로세스로. PI_TRUST_WATCH_MS=0 이면 끔
+ */
+function watchFolderTrust(pane) {
+  const ms = process.env.PI_TRUST_WATCH_MS ?? "60000";
+  if (!TRUST_FILE || ms === "0") return;
+  try {
+    spawn(process.execPath, [TRUST_FILE, pane], { detached: true, stdio: "ignore", env: { ...process.env, PI_TRUST_WATCH_MS: ms } }).unref();
+  } catch {
+    /* 못 띄워도 탭은 열림(폰에서 그 탭을 열어 고를 수 있음) */
+  }
 }
 
 /** 이 칸의 백그라운드 정보(없으면 null): 끝났을 때 연결부가 읽음.

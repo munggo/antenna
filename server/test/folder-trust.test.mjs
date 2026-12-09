@@ -121,6 +121,27 @@ try {
   await waitFor(() => /Yes, I trust this folder/.test(screen(tpPane)), 15_000);
   await sleep(3000);
   ok(tp?.type === "task-started" && /Yes, I trust this folder/.test(screen(tpPane)) && !chose(tpPane), "단축어로 시킨 pi 일에는 누르지 않음");
+
+  // 맡긴 일 탭(/bgtab·비서가 다른 폴더에 맡김·폰의 백그라운드로 보내기, 12-09): bg-launch.mjs 를 부른 프로세스가 곧바로 끝나도 감시가 이어짐
+  const BG = join(SERVER, "..", "claude-remote", "bg-launch.mjs");
+  const launchBg = (agent, more = {}) => execFileSync(node, ["--input-type=module", "-e",
+    `const m = await import(${JSON.stringify(BG)}); console.log(m.launchBackground({ agent: ${JSON.stringify(agent)}, cwd: ${JSON.stringify(PROJ)}, task: "할 일", session: ${JSON.stringify(S)} }).pane);`],
+  { encoding: "utf8", timeout: 10_000, env: { PATH: process.env.PATH, HOME, LANG: "ko_KR.UTF-8", PI_BG_CLAUDE_CMD: `${node} ${FAKE} bg-claude`, PI_BG_PI_CMD: `${node} ${FAKE} bg-pi`, ...more } }).trim();
+  const bc = launchBg("claude");
+  ok(/^%\d+$/.test(bc) && await waitFor(() => chose(bc), 20_000) === "yes", `맡긴 일로 연 Claude Code 탭: 부른 쪽이 끝난 뒤에도 '예'를 누름 → ${chose(bc) || "안 누름"}`);
+  const bp = launchBg("pi");
+  const bz = launchBg("claude", { PI_TRUST_WATCH_MS: "0" });
+  await waitFor(() => /Yes, I trust this folder/.test(screen(bp)) && /Yes, I trust this folder/.test(screen(bz)), 15_000);
+  await sleep(3000);
+  ok(/Yes, I trust this folder/.test(screen(bp)) && !chose(bp), "맡긴 일로 연 pi 탭에는 누르지 않음");
+  ok(/Yes, I trust this folder/.test(screen(bz)) && !chose(bz), "감시를 끄면(PI_TRUST_WATCH_MS=0) 누르지 않음");
+  let bad = 0;
+  try {
+    execFileSync(node, [join(SERVER, "folder-trust.mjs"), "abc"], { stdio: "ignore" });
+  } catch (e) {
+    bad = e.status;
+  }
+  ok(bad === 1, `명령줄에 칸 번호가 아니면 종료 코드 1 (${bad})`);
   ws.close();
 } catch (e) {
   ok(false, `시험 중 오류: ${e.message}`);

@@ -25,6 +25,8 @@ if [ "${1:-}" != "--remove" ]; then
   chmod +x "$DEST/claude-as.sh"
   # 관리자 권한(sudo) 탭 화면과 판정 함수는 pi 확장과 같은 것을 씀
   cp "$HERE/../pi-extension/sudo-tab.sh" "$HERE/../pi-extension/lib/sudo-rules.mjs" "$HERE/../pi-extension/lib/lang.mjs" "$DEST/"
+  # 맡긴 일 탭(bg-launch.mjs)의 '이 폴더를 믿나요' 창에서 '예'를 누르는 감시는 브리지와 같은 것을 씀
+  cp "$HERE/../server/folder-trust.mjs" "$DEST/"
   # 셸 함수 claude() 가 켤 때 부르는 계정 고르기(노드 경로를 박아 둠: 셸의 node 는 nvm 을 늦게 불러와 0.8초 걸림)
   printf '#!/bin/sh\nexec "%s" "%s/claude-account.mjs" "$@"\n' "$NODE" "$DEST" > "$DEST/claude-account"
   chmod +x "$DEST/claude-account"
@@ -60,7 +62,7 @@ MDEOF
     rm -f "$DEST/mac-screen" "$HOME/.claude/skills/mac-screen/SKILL.md"
     rmdir "$HOME/.claude/skills/mac-screen" 2>/dev/null || true
   fi
-  echo "설치: $DEST/{claude-feed.mjs,pi-remote-hook.mjs,claude-account.mjs,artifact-relay.mjs,bg-launch.mjs,assistant.mjs,sudo-check.mjs,sudo-run.mjs,claude-as.sh,password-run.mjs,password-tab.sh,secret-clip.js,sudo-tab.sh,statusline.mjs}, ~/.claude/commands/bgtab.md"
+  echo "설치: $DEST/{claude-feed.mjs,pi-remote-hook.mjs,claude-account.mjs,artifact-relay.mjs,bg-launch.mjs,assistant.mjs,sudo-check.mjs,sudo-run.mjs,claude-as.sh,password-run.mjs,password-tab.sh,secret-clip.js,sudo-tab.sh,statusline.mjs,folder-trust.mjs}, ~/.claude/commands/bgtab.md"
 else
   rm -f "$HOME/.claude/commands/bgtab.md" "$DEST/mac-screen" "$HOME/.claude/skills/mac-screen/SKILL.md"
   rmdir "$HOME/.claude/skills/mac-screen" 2>/dev/null || true

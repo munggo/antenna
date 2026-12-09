@@ -1,5 +1,5 @@
-// 앱 아이콘 숫자(확인 안 한 탭 수) 시험: node server/test/badge.test.mjs (Apple 로 보내지 않음)
-// 보는 것: 세는 규칙(답 기다림·안 본 끝남, 백그라운드 탭은 물을 때만), 알림마다 숫자를 싣는지, 숫자만 바꾸는 알림(같으면 다시 안 보냄, 안드로이드 제외)
+// 앱 아이콘 숫자(답을 기다리는 탭 수) 시험: node server/test/badge.test.mjs (Apple 로 보내지 않음)
+// 보는 것: 세는 규칙(답을 기다리는 탭만, 끝난 탭은 세지 않음), 알림마다 숫자를 싣는지, 숫자만 바꾸는 알림(같으면 다시 안 보냄, 안드로이드 제외)
 // 작성: 서문교
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,7 +12,7 @@ Object.assign(process.env, {
 });
 delete process.env.PI_REMOTE_PUSH_DRYRUN;
 const m = await import("../push.mjs");
-const { unreadTabs } = await import("../windows.mjs");
+const { askingTabs } = await import("../windows.mjs");
 let fail = 0;
 const ok = (c, name) => { console.log(`${c ? "통과" : "실패"}: ${name}`); if (!c) fail++; };
 
@@ -21,8 +21,8 @@ const wins = [
   { status: "asking" }, { status: "yourturn" }, { status: "working" }, { status: "" },
   { status: "yourturn", bg: { by: "ai" } }, { status: "asking", bg: { by: "ai" } },
 ];
-ok(unreadTabs(wins) === 3, "답 기다림 둘(백그라운드 포함) + 안 본 끝남 하나(백그라운드의 끝남은 빼고)");
-ok(unreadTabs([]) === 0 && unreadTabs(null) === 0, "탭이 없거나 못 읽으면 0");
+ok(askingTabs(wins) === 2, "답 기다림 둘(백그라운드 포함)만, 끝난 탭은 세지 않음(12-09 저녁)");
+ok(askingTabs([]) === 0 && askingTabs(null) === 0, "탭이 없거나 못 읽으면 0");
 
 // 2. 보내기
 const sent = [];
