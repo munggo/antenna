@@ -7985,6 +7985,22 @@
         }
       }
     },
+    "전달 취소" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel delivery"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "전달 취소"
+          }
+        }
+      }
+    },
     "전체" : {
       "localizations" : {
         "en" : {

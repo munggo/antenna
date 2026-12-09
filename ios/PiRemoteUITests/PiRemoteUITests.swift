@@ -3347,6 +3347,37 @@ final class PiRemoteUITests: XCTestCase {
         shot("aan-notif")
     }
 
+    /// AAO. 대기 글 취소(12-09 사용자: '곧 전달돼요' 메시지에 아주 작은 취소 단추). 작업 중인 Claude Code 탭의 대기 말풍선마다
+    ///      안내 옆에 작은 '취소'(안내 글과 같은 크기). 누르면 그 말풍선만 바로 사라지고, 맥 연결부에 그 글(번호와 글)이 간다.
+    ///      맥 쪽은 test/fake-feed.mjs --queue 가 흉내(받은 것을 /tmp/ptest/unqueue-cmds 에 적고 대기열에서 뺌)
+    func testAAO_CancelQueued() throws {
+        guard let text = try? String(contentsOfFile: "/tmp/ptest/queue-win", encoding: .utf8),
+              let win = Int(text.trimmingCharacters(in: .whitespacesAndNewlines)) else { throw XCTSkip("대기 글 시험 탭 준비 안 됨") }
+        let cmds = "/tmp/ptest/unqueue-cmds"
+        let sent = { (try? String(contentsOfFile: cmds, encoding: .utf8)) ?? "" }
+        relaunch(test: "")
+        openTab(win)
+        let one = app.staticTexts["전달 취소 시험 하나"], two = app.staticTexts["전달 취소 시험 둘"]
+        XCTAssertTrue(one.waitForExistence(timeout: 20) && two.exists, "대기 말풍선 둘이 보여야 함")
+        XCTAssertTrue(app.staticTexts["다음 단계에서 전달돼요"].exists, "대기 안내")
+        let cancels = app.buttons.matching(identifier: "cancelQueued")
+        XCTAssertEqual(cancels.count, 2, "말풍선마다 '취소'")
+        let c0 = cancels.element(boundBy: 0)
+        XCTAssertEqual(c0.label, "전달 취소", "읽어 주는 이름은 '전달 취소'")
+        // 작게: 안내 글 줄 높이를 넘지 않음(누르는 자리는 위아래로 조금 넉넉)
+        let caption = app.staticTexts["다음 단계에서 전달돼요"].firstMatch
+        XCTAssertLessThanOrEqual(c0.frame.height, caption.frame.height + 14, "취소 단추는 안내 줄만큼 작게(단추 \(c0.frame.height), 안내 \(caption.frame.height))")
+        shot("aao-queued")
+        c0.tap()
+        XCTAssertTrue(waitGone(one, 5), "누른 말풍선은 바로 사라짐")
+        XCTAssertTrue(two.exists, "다른 대기 말풍선은 그대로")
+        var got = ""
+        for _ in 0..<20 where !got.contains("q1") { got = sent(); if !got.contains("q1") { usleep(250_000) } }
+        XCTAssertTrue(got.contains("\"id\":\"q1\"") && got.contains("전달 취소 시험 하나") && !got.contains("q2"), "맥 연결부에 그 글만 감(지금: \(got))")
+        XCTAssertEqual(app.buttons.matching(identifier: "cancelQueued").count, 1, "남은 말풍선의 '취소' 하나")
+        shot("aao-cancelled")
+    }
+
     /// AAM. 맥에 비밀번호 창·권한 창이 뜰 때(12-09 사용자: 그때마다 앱으로 받고 싶음): 어느 탭에서든 입력창 위 카드.
     ///      비밀번호 창이면 '맥 화면에서 넣기'로 맥 화면이 가려진 입력칸과 함께 열리고, 권한 창으로 바뀌면 글이 바뀌고, 닫히면 카드도 내려간다.
     ///      맥의 창 목록 대신 test/app.sh 가 시험 브리지에 준 가짜 창 목록 파일을 쓴다

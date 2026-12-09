@@ -1791,6 +1791,11 @@ wss.on("connection", (ws, req) => {
           }
           return;
         }
+        if (msg.type === "unqueue") {
+          // 대기 말풍선의 '취소'(12-09): 지금 탭의 연결부가 그 글을 대기열에서 뺀다(Claude Code 탭만 받음, 안 되면 연결부가 까닭을 알림)
+          if (feed && feedOn && feedCanSend) feed.write(`${JSON.stringify({ cmd: "unqueue", id: String(msg.id ?? "").slice(0, 40), text: String(msg.text ?? "").slice(0, 100_000) })}\n`);
+          return;
+        }
         if (msg.type === "question-answer") {
           // 질문 카드의 답 → 확장(ask-user)에 전달
           if (feed && feedOn && feedCanSend) {

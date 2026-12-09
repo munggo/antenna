@@ -25,6 +25,7 @@ const box = (input, extra = "") => `⏺ 이전 답\n\n${extra}──────
 eq(inputEmpty(box("❯ ")), true, "빈 입력창");
 eq(inputEmpty(box("❯")), true, "빈 입력창(공백 없음)");
 eq(inputEmpty(box('❯ Try "create a util logging.py that..."')), true, "안내 문구만");
+eq(inputEmpty(box("❯ Press up to edit queued messages", "❯ 대기 중인 글\n  ⎿  Queued · ctrl+x ctrl+s to send now\n")), true, "받아 둔 글이 있을 때의 안내 문구만(12-09 실제 화면)");
 eq(inputEmpty(box("❯ draft words")), false, "쓰던 글");
 eq(inputEmpty(box("❯ first line\n  second line")), false, "여러 줄로 쓰는 중");
 eq(inputEmpty(box("❯ ", "❯ 이전에 보낸 내 메시지\n\n")), true, "대화 속 내 메시지(❯)는 무시하고 입력창만");

@@ -764,7 +764,8 @@ export function readStart(size, offset, max = MAX_READ_BYTES) {
 /** 맥 Claude Code 입력창이 비었는지(화면 글). 안내 문구 'Try "…"' 만 있으면 빈 것, 여러 줄로 쓰는 중이면 안 빈 것 */
 export function inputEmpty(screen) {
   const t = inputLine(screen);
-  return t !== null && (t === "" || /^Try ".*"$/.test(t));
+  // 받아 둔 글이 있으면 빈 입력창에 'Press up to edit queued messages' 가 뜬다(12-09 실제 화면)
+  return t !== null && (t === "" || /^Try ".*"$/.test(t) || /^Press up to edit queued messages$/.test(t));
 }
 /** 입력창의 글(❯ 뒤, 앞뒤 빈칸 뺌). 입력창이 안 보이면 null.
  *  폭이 좁아 접혔거나 여러 줄이면, 위아래 입력창 테두리(─) 사이의 들여쓴 줄을 빈칸 하나로 이어 붙인다
@@ -837,6 +838,20 @@ export function dropGhost(esc) {
 /** 글이 '@경로'로 끝나면 끝에 빈칸을 붙인다. Claude Code 는 그때 파일 고르기 목록을 열어 두어 Enter 를 그 목록이 먹고
  *  보내지 않는다(11-21 재현: 앱에서 글 없이 사진만 보내면 '@사진경로' 한 줄이라 아무 응답이 없었다) */
 export const closeMention = (t) => (/(^|\s)@\S+$/.test(t) ? `${t} ` : t);
+/** 대기 말풍선의 '취소'(12-09): 받아 둔 글({id, text} 목록)에서 앱이 고른 글의 자리. 없으면 -1.
+ *  id(앱이 받은 대기열 표시의 번호)가 맞으면 그것, 아니면 글로 찾는다. 앱의 글은 다듬은 글이거나 줄바꿈·빈칸이 달라질 수 있어
+ *  빈칸을 모두 빼고 견주고(다듬은 글 먼저), 그래도 없으면 받아 둔 글이 앱의 글을 품은 것(사진 경로가 붙은 글) */
+export function queueIndex(items, { id, text }, clean = (s) => s) {
+  if (id) {
+    const i = items.findIndex((q) => q.id === id);
+    if (i >= 0) return i;
+  }
+  const n = (s) => String(s ?? "").replace(/\s+/g, "");
+  const t = n(text);
+  if (!t) return -1;
+  const i = items.findIndex((q) => n(clean(q.text)) === t || n(q.text) === t);
+  return i >= 0 ? i : items.findIndex((q) => n(q.text).includes(t));
+}
 
 /** 지금 계정이 사용 한도에 걸려 답을 못 하는지: 한도 오류 답(대화 기록의 오류 글)이나, Claude Code 가 띄운 '어떻게 할까요'
  *  창(1. 한도가 풀릴 때까지 멈춤 · 2. 여기서 기다렸다 이어 감 · 3. 사용 크레딧으로). 11-21: 계정을 바꾸려고 인수인계를 묻자마자
@@ -976,7 +991,9 @@ export function contextInfo(model, tokens, settings = {}, env = {}) {
 }
 
 /** 대화 기록 줄 → 폰 메시지(같은 응답의 조각은 하나로 모음) */
-export function createConverter() {
+/** @param fillQueued 대기열 넣기(enqueue) 줄에 글이 없을 때 그 줄의 시각(ISO)으로 글을 찾아 주는 함수. 이 판 Claude Code 는 넣기 줄에
+ *  글을 적지 않아(12-09 실제 기록) 연결부가 붙여 넣은 시각으로 짝짓는다. 찾지 못하면 빈 글(맥에서 직접 친 글) */
+export function createConverter({ fillQueued } = {}) {
   const order = [];
   const byId = new Map();
   const calls = new Map();    // 도구 호출 id → {name, input}
@@ -988,6 +1005,7 @@ export function createConverter() {
   let usage = null;           // 마지막 응답이 쓴 입력 토큰(= 지금 컨텍스트에 든 양). 모르면 null(첫 응답 전, 압축 직후)
   const queue = [];           // Claude Code 가 받아 둔 글(작업 중에 들어온 것): 넣은 순서대로 {id, text}
   let queueSeq = 0;
+  let taken = { n: 0, items: [] };   // ↑ 로 입력창에 되돌린 횟수와 마지막에 되돌린 글들(대기 글 취소가 확인에 씀)
   const STATUS = new Set(["pending", "in_progress", "completed"]);
   const put = (m) => {
     if (!byId.has(m.id)) order.push(m.id);
@@ -1004,9 +1022,13 @@ export function createConverter() {
     // 받아 둔 글: 넣기(enqueue)·차례가 돼 꺼내기(dequeue)·작업 중에 전달돼 빼기(remove)·모두 꺼내기(popAll)를 따라감
     if (o.type === "queue-operation") {
       const text = String(o.content ?? "");
-      if (o.operation === "enqueue") queue.push({ id: `q${++queueSeq}`, text });
+      if (o.operation === "enqueue") queue.push({ id: `q${++queueSeq}`, text: text || (fillQueued?.(o.timestamp) ?? "") });
       else if (o.operation === "dequeue") queue.shift();
-      else if (o.operation === "popAll") queue.length = 0;
+      else if (o.operation === "popAll") {
+        // ↑ 한 번에 popAll 이 두 줄 찍힌다(12-09 실제 기록): 빈 대기열의 두 번째 줄로 되돌린 글을 지우지 않게
+        taken = { n: taken.n + 1, items: queue.length ? queue.map((q) => ({ ...q })) : taken.items };
+        queue.length = 0;
+      }
       else if (o.operation === "remove") {
         const i = queue.findIndex((q) => q.text === text);
         if (i >= 0) queue.splice(i, 1);
@@ -1130,6 +1152,10 @@ export function createConverter() {
     usage: () => usage,
     /** 받아 둔 글 가운데 사람이 보낸 것(작업 알림은 빼고): 앱의 대기 말풍선으로 보임. 작업 중에 들어온 글은 다음 단계에서 전달됨 */
     queue: () => queue.map((q) => ({ id: q.id, text: cleanUserText(q.text), kind: "steer" })).filter((q) => q.text),
+    /** 받아 둔 글 그대로(다듬지 않음, 번호 포함). 대기 글 취소가 고르고 나머지를 다시 넣는 데 씀 */
+    queueRaw: () => queue.map((q) => ({ ...q })),
+    /** ↑ 로 입력창에 되돌린 횟수와 그때 되돌린 글들 */
+    taken: () => taken,
     /** 작업이 끝나면 남은 것은 버림(꺼낸 기록이 빠져도 대기 표시가 남지 않게) */
     clearQueue: () => { queue.length = 0; },
     /** 할 일 목록(새 방식이 있으면 그것, 없으면 예전 방식) */
@@ -1360,7 +1386,17 @@ export function runFeed(pane) {
   let transcript = null;
   let offset = 0;
   let rest = "";
-  let conv = createConverter();
+  // 연결부가 붙여 넣은 글(최근 2분): 대기열 넣기 줄에 글이 없어(12-09) 붙여 넣은 시각(Enter)과 그 줄의 시각이 3초 안이면 그 글로 본다.
+  // 맥에서 직접 친 글은 짝이 없어 빈 글로 남는다(앱에 보이지 않고, 대기 글 취소는 그때 그만둔다)
+  const pasted = [];
+  const fillQueued = (ts) => {
+    const now = Date.now();
+    while (pasted.length && now - pasted[0].at > 120_000) pasted.shift();
+    const t = Date.parse(ts ?? "");
+    const i = Number.isFinite(t) ? pasted.findIndex((p) => Math.abs(t - p.at) < 3000) : -1;
+    return i < 0 ? "" : pasted.splice(i, 1)[0].text;
+  };
+  let conv = createConverter({ fillQueued });
   let working = false;
   let workSince = null;
   let lastAskNotify = 0;
@@ -1466,6 +1502,7 @@ export function runFeed(pane) {
       working, queue: q, canSend: true, notice: null, context: contextNow(), compacting: !!compactSince, since: working ? workSince : null,
       approvals: [...approvals.values()], questions: cardQuestions(), todos: visibleTodos(), planMode: permMode === "plan", compactSince: compactSince || null,
       permMode, modelChoices: MODEL_CHOICES, rev: CODE_REV,
+      unqueue: true,   // 대기 말풍선에 '취소'를 보여도 됨(앱은 이것이 있는 탭에만 보임)
     };
   };
 
@@ -1592,7 +1629,7 @@ export function runFeed(pane) {
     } catch {
       return;
     }
-    if (size < offset) { offset = 0; rest = ""; conv = createConverter(); initial = true; }   // 파일이 새로 쓰임
+    if (size < offset) { offset = 0; rest = ""; conv = createConverter({ fillQueued }); initial = true; }   // 파일이 새로 쓰임
     if (size === offset) return;
     const { from, skip } = readStart(size, offset);
     const fd = openSync(transcript, "r");
@@ -1685,7 +1722,7 @@ export function runFeed(pane) {
     transcript = path;
     offset = 0;
     rest = "";
-    conv = createConverter();
+    conv = createConverter({ fillQueued });
     readNew(true);
     updateChips();
   };
@@ -1697,6 +1734,7 @@ export function runFeed(pane) {
       execFileSync(TMUX, ["load-buffer", "-b", name, "-"], { input: text, timeout: 3000 });
       tmux("paste-buffer", "-p", "-d", "-b", name, "-t", pane);
       setTimeout(() => tmux("send-keys", "-t", pane, "Enter"), 150);
+      pasted.push({ text, at: Date.now() + 150 });   // 작업 중이면 대기열에 들어가 넣기 줄과 짝지어짐(fillQueued)
       return true;
     } catch {
       return false;
@@ -2471,7 +2509,7 @@ export function runFeed(pane) {
     // 명령 이름이 없는 줄({hello:true}: 브리지가 붙자마자 대화를 받으려고 보냄, 앱의 미리 받기 포함)은 쓰는 움직임이 아니다
     if (o?.cmd && o.cmd !== "hook" && o.cmd !== "detail" && o.cmd !== "toolimage" && o.cmd !== "bg-jobs") lastActivity = Date.now();
     // 계정 전환 중(인수인계·비우기·다시 켜기)에 넣은 글은 비워질 대화나 셸에 들어가므로 받지 않음
-    if (switching && ["send", "slash", "set-model", "set-thinking", "compact", "set-account"].includes(o?.cmd)) {
+    if (switching && ["send", "unqueue", "slash", "set-model", "set-thinking", "compact", "set-account"].includes(o?.cmd)) {
       return void write(sock, { t: "notice", text: tr("계정을 바꾸는 중이라 지금은 보낼 수 없어요. 다시 켜진 뒤 보내 주세요", "Switching accounts, so it can't be sent now. Send it after it restarts") });
     }
     switch (o?.cmd) {
@@ -2514,6 +2552,7 @@ export function runFeed(pane) {
         sendNow();
         return;
       }
+      case "unqueue": return void unqueue(sock, o);
       case "slash": {
         // 브리지가 넘긴 pi 식 명령을 Claude Code 명령으로
         let t = String(o.text ?? "").trim();
@@ -2848,6 +2887,77 @@ export function runFeed(pane) {
       await sleepMs(80);
     }
     return inputEmpty(screenNow());
+  };
+  /** 대기 말풍선의 '취소'(12-09 사용자): 고른 글을 Claude Code 대기열에서 뺀다. Claude Code 는 빈 입력창에서 ↑ 를 누르면 받아 둔 글을
+   *  모두 입력창으로 되돌리고 기록에 popAll 을 남긴다(12-09 실제 확인). 그 기록이 보일 때만 입력창을 비우고 나머지를 차례대로 다시
+   *  넣는다(작업 중이라 다시 대기열로). 기록이 없으면 ↑ 가 지난 입력을 불러온 것(그 사이 전달됨)이라 입력창만 비우고 다시 넣지 않는다.
+   *  글은 기록(hooks.log)에 남기지 않는다 */
+  let unqueueBusy = false;
+  const unqueue = async (sock, o) => {
+    const tell = (ko, en) => write(sock, { t: "notice", text: tr(ko, en) });
+    if (unqueueBusy) return tell("앞의 취소를 하는 중이에요. 잠시 뒤 다시 눌러 주세요", "Still cancelling the previous one. Try again in a moment");
+    unqueueBusy = true;
+    try {
+      readNew(false);
+      const want = { id: String(o.id ?? ""), text: String(o.text ?? "") };
+      // 앱이 막 보낸 글이면 넣기 줄을 아직 못 읽었을 수 있어 2초까지 다시 읽는다
+      for (let t = 0; t < 2000 && working && queueIndex(conv.queueRaw(), want, cleanUserText) < 0; t += 200) {
+        await sleepMs(200);
+        readNew(false);
+      }
+      if (!working || queueIndex(conv.queueRaw(), want, cleanUserText) < 0) {
+        return tell("이미 전달돼서 취소하지 못했어요", "It was already delivered, so it couldn't be cancelled");
+      }
+      // 맥에서 직접 친 글(연결부가 글을 모름)이 함께 대기 중이면 되돌린 뒤 다시 넣을 수 없다
+      const unknown = (list) => list.some((q) => !q.text);
+      const mixedText = ["맥에서 직접 넣은 글이 함께 대기 중이라 취소하지 못했어요", "Text typed on the Mac is queued too, so it couldn't be cancelled"];
+      if (unknown(conv.queueRaw())) return tell(...mixedText);
+      const scr = screenNow();
+      if (dialogOpen(scr)) return tell("맥 Claude Code 에 확인·질문 창이 떠 있어 취소하지 못했어요. 카드에서 먼저 답해 주세요", "A prompt is open in Claude Code on the Mac, so it couldn't be cancelled. Answer the card first");
+      if (!inputEmpty(scr)) return tell("맥 Claude Code 입력창에 쓰던 글이 있어 취소하지 못했어요", "There's a draft in Claude Code's input on the Mac, so it couldn't be cancelled");
+      const before = conv.taken().n;
+      tmux("send-keys", "-t", pane, "Up");
+      for (let t = 0; t < 3000 && conv.taken().n === before; t += 150) {
+        await sleepMs(150);
+        readNew(false);
+      }
+      if (conv.taken().n === before) {
+        await clearInput();
+        logHook("대기 글 취소: 되돌린 기록이 없어 그만둠(이미 전달됨)");
+        return tell("이미 전달돼서 취소하지 못했어요", "It was already delivered, so it couldn't be cancelled");
+      }
+      const back = conv.taken().items;
+      const i = queueIndex(back, want, cleanUserText);
+      // 입력창에 돌아온 글이 연결부가 아는 대기 글(차례대로 이음)과 같을 때만 비운다(빈칸·줄바꿈은 빼고 견줌, 그리는 틈이 있어 1.5초까지 다시 읽음).
+      // 다르면 입력창에 그대로 둔다(보내지 않음): 그 사이 맥에서 친 글이 들어왔거나, 작업이 끝나는 순간이라 연결부는 대기열을 비웠는데
+      // Claude Code 는 아직 들고 있던 글(12-09 실제 시험: 확인 없이 비웠다가 두 글이 모두 사라짐), 긴 글이 '[Pasted text …]'로 보일 때
+      const flat = (s) => String(s ?? "").replace(/\s+/g, "");
+      const want0 = flat(back.map((q) => q.text).join(""));
+      let same = false;
+      for (let t = 0; t < 1500 && !same; t += 150) {
+        same = back.length > 0 && !unknown(back) && flat(inputLine(screenNow())) === want0;
+        if (!same) await sleepMs(150);
+      }
+      if (!same) {
+        logHook(`대기 글 취소: 입력창의 글이 아는 대기 글(${back.length}개)과 달라 입력창에 둠`);
+        return tell("대기 중이던 글을 맥 입력창으로 되돌려 두었어요(보내지 않음). 맥에서 직접 넣은 글이 섞였거나 막 전달되는 중이었어요", "The queued text was moved back to Claude Code's input on the Mac (not sent). Text typed on the Mac was mixed in, or it was just being delivered");
+      }
+      if (!(await clearInput())) {
+        logHook("대기 글 취소: 되돌린 글을 입력창에서 지우지 못함");
+        return tell("맥 Claude Code 입력창을 비우지 못했어요. 되돌린 글이 입력창에 남아 있어요(보내지 않음)", "Couldn't clear Claude Code's input on the Mac. The queued text is still in the input (not sent)");
+      }
+      const keep = back.filter((_, k) => k !== i);
+      for (const q of keep) {
+        paste(closeMention(q.text));
+        await sleepMs(500);
+      }
+      logHook(`대기 글 취소: ${i < 0 ? "고른 글이 그 사이 전달돼 모두 다시 넣음" : "뺌"}(다시 넣은 글 ${keep.length}개)`);
+      if (i < 0) tell("이미 전달돼서 취소하지 못했어요", "It was already delivered, so it couldn't be cancelled");
+      readNew(false);
+      pushQueue();
+    } finally {
+      unqueueBusy = false;
+    }
   };
   /** Esc 로 멈춘 뒤 입력창에 되돌아온 사용자 글(없으면 null). 대화 기록에 그 글이 늦게 적힐 수 있어 3초까지 다시 읽고 견준다.
    *  기록이 끝내 맞지 않아도 멈추기 전에 입력창이 비어 있었으면(wasEmpty) 지금 입력창 글을 되돌아온 글로 본다

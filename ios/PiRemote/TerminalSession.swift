@@ -709,6 +709,12 @@ final class TerminalSession: NSObject, ObservableObject {
     }
 
     /// with: 함께 보낼 첨부(맥에 올라간 사진·영상). nil 이면 입력창에 붙인 것(보낸 뒤 비움)
+    /// 대기 말풍선의 '취소'(12-09): 맥 연결부가 그 글을 Claude Code 대기열에서 뺀다. 말풍선은 바로 지운다
+    func cancelQueued(text: String, pendingID: String? = nil, queueID: String? = nil) {
+        sendControl(["type": "unqueue", "text": text, "id": queueID ?? ""])
+        chat.removeWaiting(pendingID: pendingID, queueID: queueID)
+    }
+
     func sendMessage(_ body: String, mode: String, with list: [Attachment]? = nil) {
         let (text, paths) = AttachmentText.compose(list ?? attachments, body: body)
         guard !text.isEmpty else { return }

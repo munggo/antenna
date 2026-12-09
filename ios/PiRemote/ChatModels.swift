@@ -115,6 +115,7 @@ struct ChatEvent: Decodable {
     let permMode: String?          // t == snapshot: 권한 모드(auto·ask·plan)
     let mode: String?              // t == permmode: 권한 모드
     let agent: String?             // t == snapshot: 이 탭의 에이전트(claude 면 Claude Code, 없으면 pi)
+    let unqueue: Bool?             // t == snapshot: 대기 말풍선의 '취소'를 받는 연결부(Claude Code 탭)
     let modelChoices: [ModelChoice]?   // t == snapshot: 이 탭에서 고를 수 있는 모델(Claude Code 탭: 맥의 /model 화면과 같은 목록)
     let on: Bool?                  // t == planmode
     let files: [FileSuggestion]?   // t == files: '@' 파일 찾기 결과
@@ -220,6 +221,8 @@ final class ChatStore: ObservableObject {
     var visiblePending: [PendingMessage] { pending.filter { $0.window == window } }
     /// pi 가 실제로 받아 둔 끼워넣기 대기열(맥에서 친 것 포함)
     @Published private(set) var queue: [QueueItem] = []
+    /// 이 탭의 연결부가 대기 글 취소를 받는지(Claude Code 탭). 그때만 대기 말풍선에 '취소'
+    @Published private(set) var canUnqueue = false
     /// 단계 상세(키: 도구 id 또는 생각 위치)
     @Published private(set) var details: [String: ToolDetail] = [:]
     /// 입력창용 값(명령 목록·컨텍스트 사용량)
@@ -419,6 +422,7 @@ final class ChatStore: ObservableObject {
             truncated = e.truncated ?? 0
             toolStates = [:]
             queue = e.queue ?? []
+            canUnqueue = e.unqueue == true
             if let n = e.notice, !n.isEmpty { showNotice(n) }
             meta.context = e.context
             let pendingApprovals = e.approvals ?? []
@@ -539,6 +543,7 @@ final class ChatStore: ObservableObject {
             if !w { clearLeftoverPending(after: 2) }
         case "unavailable":
             refreshing = false
+            canUnqueue = false
             setState(available: false, working: false)
             meta.context = nil   // pi 가 없는 창이면 게이지도 숨김
             meta.outdated = false
@@ -597,6 +602,13 @@ final class ChatStore: ObservableObject {
                 self.rebuild()
             }
         }
+        rebuild()
+    }
+
+    /// 대기 말풍선의 '취소'를 누르면 바로 지운다(맥에서 빼지 못하면 연결부가 까닭을 알리고, 이미 전달됐으면 대화에 들어온다)
+    func removeWaiting(pendingID: String?, queueID: String?) {
+        if let pendingID { pending.removeAll { $0.id == pendingID } }
+        if let queueID { queue.removeAll { $0.id == queueID } }
         rebuild()
     }
 

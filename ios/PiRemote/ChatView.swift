@@ -75,11 +75,14 @@ struct ChatView: View {
                                 .id(item.id)
                         }
                         // 작업 중에 보낸 메시지: pi 가 받아 둔 대기열 + 앱이 보내자마자 먼저 띄운 것
+                        // 대기 글 취소는 받는 탭(Claude Code)에서만(12-09 사용자: 작게)
                         ForEach(store.queue) { q in
-                            WaitingBubble(text: q.text, caption: WaitingBubble.caption(q.kind))
+                            WaitingBubble(text: q.text, caption: WaitingBubble.caption(q.kind),
+                                          onCancel: store.canUnqueue ? { session.cancelQueued(text: q.text, queueID: q.id) } : nil)
                         }
                         ForEach(store.visiblePending) { p in
-                            WaitingBubble(text: p.text, caption: WaitingBubble.caption(p.mode))
+                            WaitingBubble(text: p.text, caption: WaitingBubble.caption(p.mode),
+                                          onCancel: store.canUnqueue && p.mode != nil ? { session.cancelQueued(text: p.text, pendingID: p.id) } : nil)
                         }
                         // 이 탭에서 바로 보내기(↑)로 녹음해 받아쓰는 중이거나 받아쓰지 못한 음성(12-08 사용자)
                         ForEach(voiceBubbles) { job in
@@ -718,6 +721,8 @@ struct CopyButton: View {
 struct WaitingBubble: View {
     let text: String
     let caption: String?
+    /// 있으면 안내 옆에 작은 '취소'(맥 대기열에서 뺌)
+    var onCancel: (() -> Void)? = nil
 
     /// 작업 중에 보낸 방식별 안내
     static func caption(_ mode: String?) -> String? {
@@ -751,12 +756,32 @@ struct WaitingBubble: View {
                         .opacity(caption == nil ? 1 : 0.75)
                 }
                 if let caption {
-                    Label(caption, systemImage: "clock")
-                        .font(.system(size: Typo.caption))
-                        .foregroundColor(Theme.muted)
+                    HStack(spacing: 10) {
+                        Label(caption, systemImage: "clock")
+                            .font(.system(size: Typo.caption))
+                            .foregroundColor(Theme.muted)
+                        if let onCancel {
+                            // 작게: 안내와 같은 크기의 흐린 글에 밑줄만(누르는 자리는 넉넉히)
+                            Button(action: onCancel) {
+                                Text("취소")
+                                    .font(.system(size: Typo.caption))
+                                    .underline()
+                                    .foregroundColor(Theme.muted)
+                                    .padding(.vertical, 6)
+                                    .padding(.horizontal, 4)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.vertical, -6)
+                            .accessibilityLabel(String(localized: "전달 취소"))
+                            .accessibilityIdentifier("cancelQueued")
+                        }
+                    }
                 }
             }
         }
+        // 묶음으로: 바깥 이름표가 안쪽 '취소' 단추의 이름표(cancelQueued)를 덮지 않게
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("pendingBubble")
         #if DEBUG
         .onAppear { NSLog("[perf] 대기 말풍선 표시") }

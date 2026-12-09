@@ -1,7 +1,7 @@
 // Claude Code 대화 기록 → 폰 메시지 변환 판정 시험: node claude-remote/test/convert-cases.mjs
 import { closeSync, openSync, readdirSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { answerDone, answerKeys, belowInput, cleanUserText, closeMention, CLOUDFLARE_BLOCK, CLOUDFLARE_NOTE, createConverter, describeTool, dialogOpen, ESC_CANCEL, limitCard, limitStopped, modelLimit, pickerEffort, resetFromText, resetText, screenBusy, prettyModel, questionAnswer, readStart } from "../claude-feed.mjs";
+import { answerDone, answerKeys, belowInput, cleanUserText, closeMention, CLOUDFLARE_BLOCK, CLOUDFLARE_NOTE, createConverter, describeTool, dialogOpen, ESC_CANCEL, limitCard, limitStopped, modelLimit, pickerEffort, resetFromText, resetText, screenBusy, prettyModel, questionAnswer, queueIndex, readStart } from "../claude-feed.mjs";
 
 let fail = 0;
 const ok = (c, n) => { console.log(`${c ? "통과" : "실패"}: ${n}`); if (!c) fail++; };
@@ -243,6 +243,28 @@ ok(files.length > 0 && bad === 0 && total > 0, `최근 실제 기록 ${files.len
   ok(im.length === 1 && im[0].text === "사진과 글" && im[0].images === 1, "작업 중에 보낸 사진 딸린 글");
   ok(c.add({ type: "attachment", uuid: "a6", attachment: { type: "hook_additional_context", content: "x" } }).length === 0, "다른 첨부는 말풍선이 아님");
   ok(JSON.stringify(c.messages().filter((x) => x.role === "user").map((x) => x.text)) === '["사람이 보낸 글","출처 표시 없는 글","둘째 글","사진과 글"]', "대화에는 사람이 보낸 글만");
+}
+
+// 대기 글 취소(12-09): 이 판 Claude Code 는 넣기 줄에 글이 없다 → 연결부가 붙여 넣은 시각으로 채움, ↑ 의 popAll 두 줄, 고를 글 찾기
+{
+  const at = (s) => new Date(Date.UTC(2026, 11, 9, 5, 4, s)).toISOString();
+  const asked = [];
+  const c = createConverter({ fillQueued: (ts) => { asked.push(ts); return { [at(19)]: "취소 시험 하나", [at(21)]: "취소 시험 둘" }[ts] ?? ""; } });
+  const q = (operation, s, content) => c.add({ type: "queue-operation", operation, timestamp: at(s), ...(content === undefined ? {} : { content }) });
+  q("enqueue", 19); q("enqueue", 21); q("enqueue", 25);
+  ok(JSON.stringify(c.queueRaw().map((x) => x.text)) === '["취소 시험 하나","취소 시험 둘",""]', `글 없는 넣기 줄은 붙여 넣은 시각으로 채우고, 짝이 없으면(맥에서 친 글) 빈 글 → ${JSON.stringify(c.queueRaw().map((x) => x.text))}`);
+  ok(JSON.stringify(c.queue().map((x) => x.text)) === '["취소 시험 하나","취소 시험 둘"]', "앱에는 글을 아는 것만 대기 표시로");
+  q("enqueue", 30, "글이 적힌 줄");
+  ok(c.queueRaw()[3].text === "글이 적힌 줄" && asked.length === 3, "넣기 줄에 글이 있으면 그것을 씀(찾지 않음)");
+  const n0 = c.taken().n;
+  q("popAll", 31); q("popAll", 31);
+  ok(c.taken().n === n0 + 2 && JSON.stringify(c.taken().items.map((x) => x.text)) === '["취소 시험 하나","취소 시험 둘","","글이 적힌 줄"]' && c.queueRaw().length === 0,
+    "↑ 한 번에 찍히는 popAll 두 줄: 되돌린 글은 첫 줄 것 그대로, 대기열은 빔");
+  const items = [{ id: "q1", text: "첫 글" }, { id: "q2", text: '<pasted_content id="a">\n둘째\n글\n</pasted_content id="a">' }, { id: "q3", text: "사진 글 @/Users/x/.cache/pi-remote/img-1.jpg " }];
+  ok(queueIndex(items, { id: "q3", text: "아무 글" }) === 2, "번호가 맞으면 그 자리");
+  ok(queueIndex(items, { id: "q9", text: "둘째 글" }, cleanUserText) === 1, "번호가 없거나 틀리면 다듬은 글로(빈칸·줄바꿈 무시)");
+  ok(queueIndex(items, { text: "사진 글" }) === 2, "받아 둔 글이 앱 글을 품으면(사진 경로가 붙음) 그 자리");
+  ok(queueIndex(items, { text: "없는 글" }) === -1 && queueIndex(items, { text: "  " }) === -1, "없는 글·빈 글은 -1");
 }
 
 // 10. API 오류: Cloudflare 가 막은 403 에는 '로그인 문제가 아님' 안내를 붙인다(다른 오류에는 붙이지 않음)

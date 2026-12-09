@@ -12,6 +12,8 @@
 //   <신호 폴더>/<이름>-slow 가 있는 동안 새로 붙는 쪽에 처음 대화를 6초 늦게 준다(느린 연결 흉내: 앱은 저장해 둔 것을 먼저 보여야 함)
 // 보내기 명령({cmd:"send"})은 <신호 폴더>/<이름 또는 칸 번호>-sent 에 한 줄씩 적는다(AAI: 다른 탭에서 받아쓴 글이 이 탭에 왔는지)
 //   <신호 폴더>/<이름>-add  가 생기면 새 답을 하나 더하고 탭 상태를 '끝남'으로 바꾼 뒤 신호를 지운다(앱이 이 탭을 미리 받아야 함)
+// --queue 를 붙이면 대기 글 취소 시험(AAO)용 Claude Code 탭 흉내: 작업 중이고 맥이 받아 둔 글 둘이 대기열에 있으며 취소를 받는다고 알림.
+//   앱이 보낸 {cmd:"unqueue"} 를 <신호 폴더>/unqueue-cmds 에 한 줄씩 적고 맥 연결부처럼 그 글을 대기열에서 뺀다
 // 소켓 자리는 진짜 피드와 같은 ~/.cache/pi-remote/feed/<칸 번호>.sock (시험 세션의 칸이라 쓰는 탭과 겹치지 않음). 끝날 때 지운다.
 // 작성: 서문교
 import { execFileSync } from "node:child_process";
@@ -25,6 +27,8 @@ const ACCOUNT = process.argv.includes("--account");
 // --image: 답 속 맥의 그림 경로 시험(AAD)용. 그림 파일(<신호 폴더>/맥 그림 01.png, 한글·띄어쓰기 이름)을 만들고,
 //   그 경로를 코드 글자로 쓴 답과 없는 그림 경로를 쓴 답을 준다(앱이 경로를 누르면 브리지가 그 파일을 줌)
 const IMAGE = process.argv.includes("--image");
+const QUEUE = process.argv.includes("--queue");
+let queued = QUEUE ? [{ id: "q1", text: "전달 취소 시험 하나", kind: "steer" }, { id: "q2", text: "전달 취소 시험 둘", kind: "steer" }] : [];
 const CACHE = process.argv.includes("--tabcache") ? process.argv[process.argv.indexOf("--tabcache") + 1] ?? "" : "";
 const PIC = `${signals}/맥 그림 01.png`, NO_PIC = `${signals}/없는 그림.png`;
 if (IMAGE) {
@@ -67,7 +71,8 @@ const messages = CACHE ? cacheTalk(CACHE, CACHE === "cache1" ? 70 : 4) : IMAGE ?
   // 글 고르기 시험(AAF): 제목·문단·목록·문단이 이어진 답. 꾹 눌러 고른 영역을 아래 문단까지 넓혀 복사한다
   user("u2", "고르기 시험 질문입니다"),
   answer("a2", "## 고르기 시험 제목\n\n고르기 시험의 첫 문단입니다. 꾹 눌러 고른 뒤 아래로 넓힙니다.\n\n- 고르기 목록의 첫 줄입니다.\n- 고르기 목록의 둘째 줄입니다.\n\n고르기 시험의 끝 문단입니다.")]
-  : ACCOUNT ? [user("u1", "계정 시험 질문입니다"), answer("a1", "계정 시험 답입니다.")] : [
+  : ACCOUNT ? [user("u1", "계정 시험 질문입니다"), answer("a1", "계정 시험 답입니다.")]
+  : QUEUE ? [user("u1", "대기 시험 질문입니다"), answer("a1", "대기 시험 답을 쓰는 중입니다.", "pending")] : [
   user("u1", "짧은 질문입니다"),
   answer("a1", "짧은 답입니다."),
   user("u2", Array.from({ length: 80 }, (_, i) => `붙여 넣은 글 ${i + 1}번째 줄`).join("\n")),
@@ -80,9 +85,9 @@ const messages = CACHE ? cacheTalk(CACHE, CACHE === "cache1" ? 70 : 4) : IMAGE ?
 
 const clients = new Set();
 const send = (o) => { for (const c of clients) c.write(`${JSON.stringify(o)}\n`); };
-let busySince = 0;   // 0 이 아니면 '작업 중'(그때부터 일한 것으로)
-const snapshot = () => ({ t: "snapshot", v: 3, messages, truncated: 0, working: busySince > 0, since: busySince || null, queue: [], canSend: true, notice: null, context: null, compacting: false,
-  ...(ACCOUNT ? { agent: "claude" } : {}) });
+let busySince = QUEUE ? Date.now() : 0;   // 0 이 아니면 '작업 중'(그때부터 일한 것으로)
+const snapshot = () => ({ t: "snapshot", v: 3, messages, truncated: 0, working: busySince > 0, since: busySince || null, queue: queued, canSend: true, notice: null, context: null, compacting: false,
+  ...(ACCOUNT || QUEUE ? { agent: "claude" } : {}), ...(QUEUE ? { unqueue: true } : {}) });
 
 // 계정 시험: 맥 연결부처럼 탭 옵션에 계정 상태를 적는다(브리지가 탭 목록에 실어 앱에 보냄)
 const tmuxSet = (key, value) => {
@@ -132,6 +137,11 @@ const server = createServer((c) => {
           if (CACHE) upsert(user(`sent-${Date.now()}`, String(o.text ?? "")));
         }
         if (ACCOUNT && o.cmd === "set-account") pickAccount(String(o.account ?? ""));
+        if (QUEUE && o.cmd === "unqueue") {
+          appendFileSync(`${signals}/unqueue-cmds`, `${JSON.stringify({ id: o.id, text: o.text })}\n`);
+          queued = queued.filter((q) => q.id !== o.id);
+          send({ t: "queue", items: queued });
+        }
       } catch { /* 줄 단위 JSON 이 아님 */ }
     }
   });
