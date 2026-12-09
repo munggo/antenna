@@ -265,7 +265,7 @@ The Mac app (Antenna for Mac) is a window for using the Mac in place of a termin
 
 Drag across the chat to select paragraphs, code, tables and your own messages in one go, and copy with ⌘C. Click the chat text and press ⌘A to select the whole conversation. Each tab has its own message box, so a draft and attached photos stay with their tab.
 
-To attach photos, choose files with + in the message box, drop them on the window, or paste with ⌘V. Clicking an artifact card in an answer opens that file in its default Mac app.
+To attach photos and videos, choose files with + in the message box, drop them on the window or the message box, or paste with ⌘V. Dropped on the message box they still become attachments with a preview instead of a file path. Other files and folders (PDFs, code and so on) become chips with a thumbnail and name, and are sent as their path. While you drag, the message box is outlined and shows "Drop to attach". Clicking an artifact card in an answer opens that file in its default Mac app.
 
 The app connects to the bridge on the same Mac the way the phone app does. The first time it starts, it pairs by itself without a QR code, so it shows up in the [paired devices](#paired-devices) list as "Antenna for Mac" ("Antenna 맥 앱" on a Mac set to Korean).
 

@@ -50,6 +50,15 @@ struct InputBar: View {
     /// 녹음 중 ↑ 로 끝내면 받아쓰자마자 보낸다(사용자 12-08)
     @StateObject private var voice = VoiceRecorder()
 
+    /// 맥: 파일을 끌고 채팅 칸이나 입력칸 위에 있음(12-09 사용자: 놓을 곳 표시)
+    private var dropHover: Bool {
+        #if os(macOS)
+        return session.dropOverChat || session.dropOverComposer
+        #else
+        return false
+        #endif
+    }
+
     private var showTodos: Bool {
         !meta.todos.isEmpty && (session.isWorking || meta.todos.contains(where: { $0.status != "completed" }))
     }
@@ -130,6 +139,8 @@ struct InputBar: View {
                              onFocusChange: { session.inputFocused = $0 },
                              onSubmit: submitFromKeyboard,
                              onPasteImages: { MacAttach.add(datas: $0, to: session) },
+                             onDropFiles: { MacAttach.addFiles($0, to: session) },
+                             onDropHover: { session.dropOverComposer = $0 },
                              onEscape: {
                                  // Esc: 일하는 중이면 멈추기(Claude Code 화면의 Esc 와 같음)
                                  guard session.isWorking else { return false }
@@ -203,9 +214,23 @@ struct InputBar: View {
                     .opacity(sheet ? 1 : 0)
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
                     .fill(Theme.surface)
-                    .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Theme.border))
+                    .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .stroke(dropHover ? Theme.accent : Theme.border, lineWidth: dropHover ? 2 : 1))
                     .opacity(sheet ? 0 : 1)
             })
+            // 맥: 파일을 끌고 들어오면 '놓으면 첨부'(입력칸 위를 덮어 글과 겹치지 않게)
+            .overlay {
+                if dropHover {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Theme.surface.opacity(0.92))
+                        Label("놓으면 첨부", systemImage: "paperclip")
+                            .font(.system(size: Typo.body, weight: .semibold))
+                            .foregroundColor(Theme.accent)
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityIdentifier("dropHint")
+                }
+            }
             .padding(.horizontal, sheet ? 0 : 10)
             .padding(.bottom, sheet ? 0 : 6)
         }
@@ -1428,7 +1453,15 @@ struct AttachmentChip: View {
         ZStack(alignment: .topTrailing) {
             Group {
                 if let data = attachment.preview, let img = UIImage(data: data) {
-                    Image(uiImage: img).resizable().scaledToFill()
+                    if attachment.file != nil {
+                        // 파일 칩: 섬네일·아이콘을 잘리지 않게 위쪽에, 아래 이름 띠 자리를 비움
+                        Image(uiImage: img).resizable().scaledToFit()
+                            .padding(EdgeInsets(top: 4, leading: 6, bottom: 15, trailing: 6))
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(Theme.surfaceHigh)
+                    } else {
+                        Image(uiImage: img).resizable().scaledToFill()
+                    }
                 } else {
                     Theme.surfaceHigh
                 }
@@ -1457,6 +1490,19 @@ struct AttachmentChip: View {
                     EmptyView()
                 }
             }
+            .overlay(alignment: .bottom) {
+                if let f = attachment.file {
+                    Text(verbatim: (f as NSString).lastPathComponent)
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundColor(Theme.text)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .padding(.horizontal, 3)
+                        .padding(.bottom, 3)
+                        .frame(width: 58)
+                }
+            }
+            .help(attachment.file ?? "")   // 맥: 올리면 전체 경로
             .overlay(alignment: .bottomLeading) {
                 if let v = attachment.video, v.duration > 0 {
                     HStack(spacing: 2) {
@@ -1473,7 +1519,8 @@ struct AttachmentChip: View {
             }
             .accessibilityElement()
             .accessibilityIdentifier("attachmentThumb")
-            .accessibilityLabel(attachment.video != nil ? "영상" : attachment.preview == nil ? "사진 받는 중" : "사진")
+            .accessibilityLabel(attachment.file.map { Text(verbatim: ($0 as NSString).lastPathComponent) }
+                                ?? Text(attachment.video != nil ? "영상" : attachment.preview == nil ? "사진 받는 중" : "사진"))
             .accessibilityValue(stateName)
 
             Button(action: onRemove) {

@@ -175,8 +175,8 @@ struct MacMainView: View {
                         // 질문 카드의 스크롤 칸은 가운데 칸 높이의 40%까지(입력창 초점과 상관없이)
                         .environment(\.cardMaxHeight, (detailHeight * 0.4).rounded())
                 }
-                // 사진을 창에 끌어다 놓으면 첨부
-                .onDrop(of: [.fileURL, .image], isTargeted: nil) { MacAttach.drop($0, to: session) }
+                // 파일·사진을 창에 끌어다 놓으면 첨부(끌고 있는 동안 입력창 테두리 강조)
+                .onDrop(of: [.fileURL, .image], isTargeted: $session.dropOverChat) { MacAttach.drop($0, to: session) }
             }
             if let problem = link.problem {
                 Text(problem)

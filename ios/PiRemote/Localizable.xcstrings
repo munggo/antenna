@@ -1953,6 +1953,22 @@
         }
       }
     },
+    "놓으면 첨부" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drop to attach"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "놓으면 첨부"
+          }
+        }
+      }
+    },
     "누구에게" : {
       "localizations" : {
         "en" : {

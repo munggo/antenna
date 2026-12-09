@@ -1,4 +1,5 @@
 import AppKit
+import QuickLookThumbnailing
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -28,20 +29,55 @@ enum MacAttach {
         panel.allowedContentTypes = [.image, .movie]
         panel.begin { result in
             guard result == .OK else { return }
-            let videos = panel.urls.filter(isVideo)
-            let datas = panel.urls.filter { !isVideo($0) }.compactMap { try? Data(contentsOf: $0) }
-            Task { @MainActor in
-                for v in videos { session.addVideo(v, owned: false) }
-                add(datas: datas, to: session)
-            }
+            Task { @MainActor in addFiles(panel.urls, to: session) }
         }
+    }
+
+    /// 파일들을 첨부칸에: 영상은 장면을 뽑아서, 사진은 줄여서, 그 밖의 파일·폴더는 섬네일 칩으로(보낼 때 경로 글)
+    static func addFiles(_ urls: [URL], to session: TerminalSession) {
+        let media = urls.filter(isMedia)
+        for v in media.filter(isVideo) { session.addVideo(v, owned: false) }
+        add(datas: media.filter { !isVideo($0) }.compactMap { try? Data(contentsOf: $0) }, to: session)
+        for u in urls where !isMedia(u) { addFile(u, to: session) }
+    }
+
+    /// 사진·영상이 아닌 파일·폴더: 아이콘으로 칩을 바로 붙이고, Quick Look 섬네일(PDF 첫 장·문서 등)이 나오면 그것으로 바꾼다
+    static func addFile(_ url: URL, to session: TerminalSession) {
+        let id = session.addFileAttachment(url.path, preview: square(NSWorkspace.shared.icon(forFile: url.path)))
+        let req = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: 58, height: 58), scale: 2, representationTypes: .thumbnail)
+        QLThumbnailGenerator.shared.generateBestRepresentation(for: req) { rep, _ in
+            guard let rep, let data = square(rep.nsImage) else { return }
+            Task { @MainActor in session.setAttachmentPreview(id, data) }
+        }
+    }
+
+    /// 그림을 116×116 PNG 안에 비율대로 맞춰 그린다(남는 곳은 투명). 칩이 58pt 라 2배
+    nonisolated static func square(_ image: NSImage, side: Int = 116) -> Data? {
+        guard image.size.width > 0, image.size.height > 0,
+              let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8,
+                                         samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                         bytesPerRow: 0, bitsPerPixel: 0),
+              let ctx = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
+        let s = CGFloat(side), k = min(s / image.size.width, s / image.size.height)
+        let w = image.size.width * k, h = image.size.height * k
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = ctx
+        image.draw(in: NSRect(x: (s - w) / 2, y: (s - h) / 2, width: w, height: h))
+        NSGraphicsContext.restoreGraphicsState()
+        return rep.representation(using: .png, properties: [:])
     }
 
     nonisolated static func isVideo(_ url: URL) -> Bool {
         UTType(filenameExtension: url.pathExtension)?.conforms(to: .movie) == true
     }
 
-    /// 창에 끌어다 놓은 것: 사진 파일이나 그림이면 첨부. 받을 것이 하나라도 있었으면 true
+    /// 첨부칸에 붙일 수 있는 파일(사진·영상)
+    nonisolated static func isMedia(_ url: URL) -> Bool {
+        guard let t = UTType(filenameExtension: url.pathExtension) else { return false }
+        return t.conforms(to: .image) || t.conforms(to: .movie)
+    }
+
+    /// 창에 끌어다 놓은 것: 파일은 첨부칸에(사진·영상은 미리보기, 그 밖의 파일은 섬네일 칩), 그림이면 첨부. 받을 것이 하나라도 있었으면 true
     static func drop(_ providers: [NSItemProvider], to session: TerminalSession) -> Bool {
         var took = false
         for p in providers {
@@ -49,13 +85,7 @@ enum MacAttach {
                 took = true
                 p.loadDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier) { data, _ in
                     guard let data, let url = URL(dataRepresentation: data, relativeTo: nil) else { return }
-                    if isVideo(url) {
-                        Task { @MainActor in session.addVideo(url, owned: false) }
-                        return
-                    }
-                    guard UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true,
-                          let image = try? Data(contentsOf: url) else { return }
-                    Task { @MainActor in add(datas: [image], to: session) }
+                    Task { @MainActor in addFiles([url], to: session) }
                 }
             } else if p.hasItemConformingToTypeIdentifier(UTType.image.identifier) {
                 took = true

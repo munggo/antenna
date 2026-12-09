@@ -27,11 +27,12 @@ enum UsageFormat {
 
     static func weekdayName(_ d: Date) -> String { weekday[Calendar.current.component(.weekday, from: d) - 1] }
 
-    /// 막대 안에 넣는 짧은 리셋 때: '목 15:00'(12-09 사용자: 리셋 요일·시간을 막대 안에)
+    /// 막대 안에 넣는 짧은 리셋 때: 'Thu 15:00'(12-09 사용자: 리셋 요일·시간을 막대 안에, 요일은 영어 줄임말로)
     static func shortReset(_ iso: String?) -> String? {
         guard let iso, let d = UsageSheet.parseDate(iso) else { return nil }
-        let c = Calendar.current.dateComponents([.hour, .minute], from: d)
-        return String(format: "%@ %02d:%02d", weekdayName(d), c.hour ?? 0, c.minute ?? 0)
+        let c = Calendar.current.dateComponents([.weekday, .hour, .minute], from: d)
+        let day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][((c.weekday ?? 1) - 1 + 7) % 7]
+        return String(format: "%@ %02d:%02d", day, c.hour ?? 0, c.minute ?? 0)
     }
 
     /// '11/16(월) 16:00 초기화'
@@ -208,8 +209,7 @@ struct DailyUsageChart: View {
     }
 }
 
-/// 이번 주 사용량 한 줄: '개인 43% · 추가 12% · 회사 6%'. 맥 사이드바 아래 줄과 폰 서랍 '사용량' 줄이 함께 쓴다(12-08 사용자: 카드가 너무 큼).
-/// 값 없는 계정은 빼고, 90% 넘으면 빨강. 모델별 주간 한도(예: Fable)는 90%를 넘을 때만 붙이고, 자세한 것(모델별·초기화 때)은 detail 로
+/// 이번 주 사용량을 계정마다 하나씩(서랍·사이드바의 막대가 씀). 자세한 것(모델별·초기화 때)은 detail 로(읽어 주는 글·맥 마우스 올림 글)
 enum UsageSummary {
     struct Item { let label: String; let week: Double?; let model: Double?; let modelName: String?; let note: String?; var reset: String? = nil }
 
@@ -242,20 +242,20 @@ enum UsageSummary {
 }
 
 /// 서랍(폰)·사이드바(맥) 맨 아래 이번 주 사용량(12-08 사용자: 한 줄 글은 작아 안 보임 → 계정마다 가로 막대 하나).
-/// 12-09 사용자: 막대 하나에 전체를 연한 클레이로 채우고, Fable 은 막대 안쪽 아래의 가는 보라 선. 막대 안 오른쪽에 리셋 요일·시간,
+/// 12-09 사용자: 막대 하나에 전체를 연한 클레이로 채우고, Fable 은 막대 안쪽 아래의 가는 진한 주황 선. 막대 안 오른쪽에 리셋 요일·시간,
 /// 오른쪽에 전체 % 만(Fable % 는 숫자로 쓰지 않음). 자세한 값은 읽어 주는 글과 맥의 마우스 올림 글에 있고, 누르면 자세한 사용량 화면
 struct UsageBars: View {
     let items: [UsageSummary.Item]
     let onTap: () -> Void
 
     private static let allColor = Theme.usageAll
-    private static let modelColor = Theme.purple   // Fable 은 막대 안 가는 선이라 진한 보라(연하면 안 보임)
+    private static let modelColor = Theme.usageModel   // Fable 은 막대 안 가는 선: 전체보다 조금 진한 주황
     /// 모델별 한도 이름(범례): 가진 계정의 것 하나(없으면 범례에서 뺌)
     private var modelName: String? { items.lazy.compactMap { $0.model == nil ? nil : ($0.modelName ?? "") }.first }
 
     var body: some View {
         Button(action: onTap) {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 9) {
                 HStack(spacing: 10) {
                     Text("이번 주 사용량")
                         .font(.system(size: Typo.caption + 1, weight: .semibold))
@@ -277,10 +277,10 @@ struct UsageBars: View {
         .accessibilityIdentifier("drawerUsage")
     }
 
-    /// 범례: 전체는 칸(막대 채움), 모델별 한도는 선(막대 안 선)
+    /// 범례: 전체는 둥근 칸(막대 채움), 모델별 한도는 선(막대 안 선)
     private func legend(_ text: String, _ color: Color, line: Bool) -> some View {
         HStack(spacing: 4) {
-            RoundedRectangle(cornerRadius: line ? 1 : 2).fill(color).frame(width: line ? 12 : 10, height: line ? 2.5 : 6)
+            Capsule().fill(color).frame(width: 12, height: line ? 2.5 : 7)
             Text(verbatim: text).font(.system(size: Typo.caption)).foregroundColor(Theme.muted)
         }
     }
@@ -288,8 +288,8 @@ struct UsageBars: View {
     private func row(_ it: UsageSummary.Item) -> some View {
         HStack(spacing: 10) {
             Text(verbatim: it.label)
-                .font(.system(size: Typo.caption + 1, weight: .medium))
-                .foregroundColor(Theme.text)
+                .font(.system(size: Typo.caption + 1))
+                .foregroundColor(it.week == nil ? Theme.muted : Theme.text)
                 .lineLimit(1)
                 .frame(width: 58, alignment: .leading)
             bar(it)
@@ -297,54 +297,56 @@ struct UsageBars: View {
         }
     }
 
-    /// 전체 사용량 숫자(Fable 숫자는 빼고, 12-09 사용자). 값이 없으면 흐린 '–', 90% 넘으면 빨간 바탕
-    @ViewBuilder private func number(_ v: Double?) -> some View {
-        let t = Text(verbatim: UsageSummary.pct(v))
-            .font(.system(size: Typo.caption + 1, weight: .semibold).monospacedDigit())
-            .lineLimit(1)
-            .fixedSize()
+    /// 전체 사용량 숫자(Fable 숫자는 빼고, 12-09 사용자). 값이 없으면 흐린 '–'. 많이 써도 강조하지 않고 같은 모양(12-09 사용자)
+    /// 숫자는 크게, '%' 는 작게(숫자가 먼저 읽히게)
+    private func number(_ v: Double?) -> some View {
         Group {
-            if let v, v >= 90 {
-                t.foregroundColor(.white)
-                    .padding(.horizontal, 4)
-                    .background(RoundedRectangle(cornerRadius: 4).fill(Theme.red))
+            if let v {
+                (Text(verbatim: "\(Int(v.rounded()))").font(.system(size: Typo.caption + 1, weight: .semibold).monospacedDigit())
+                 + Text(verbatim: "%").font(.system(size: Typo.caption - 2, weight: .medium)))
+                    .foregroundColor(Theme.accent)   // 숫자는 읽히게 진한 클레이
             } else {
-                t.foregroundColor(v == nil ? Theme.muted : Theme.accent)   // 숫자는 읽히게 진한 클레이
+                Text(verbatim: "–").font(.system(size: Typo.caption + 1)).foregroundColor(Theme.muted)
             }
         }
-        .frame(minWidth: 40, alignment: .trailing)
+        .lineLimit(1)
+        .fixedSize()
+        .frame(minWidth: 36, alignment: .trailing)
     }
 
-    /// 빈 막대(바탕) 안에 전체 사용량을 연한 색으로 채우고, Fable 은 막대 안쪽 아래에 가는 선(길이가 Fable %)으로 그린다(12-09 사용자)
+    /// 둥근 빈 막대(바탕) 안에 전체 사용량을 연한 색으로 채우고, Fable 은 막대 안쪽 아래에 가는 선(길이가 Fable %)으로 그린다(12-09 사용자).
+    /// 막대 안 오른쪽에 리셋 요일·시간. 값이 없는 계정은 막대를 흐리게
     private func bar(_ it: UsageSummary.Item) -> some View {
         GeometryReader { g in
-            let w = g.size.width
-            let fill = { (v: Double?) in max(0, min(1, (v ?? 0) / 100)) * w }
-            let allW = fill(it.week)
+            let w = g.size.width, h = g.size.height
+            let ratio = { (v: Double?) in max(0, min(1, (v ?? 0) / 100)) }
+            let allW = ratio(it.week) * w
             ZStack(alignment: .leading) {
-                Rectangle().fill(Theme.surfaceHigh)
+                Capsule().fill(Theme.surfaceHigh)
+                // 채운 부분은 왼쪽만 둥글게(막대 모양을 따름). 끝까지 둥글게 하면 작은 값이 동그라미처럼 보였다
                 Rectangle().fill(Self.allColor).frame(width: allW)
-                // 리셋 요일·시간은 막대 안 오른쪽에(칸이 좁아지지 않게). 채운 부분 위는 조금 진한 글, 빈 칸 위는 흐린 글로 나눠 그림
+                // 리셋 요일·시간: 채운 부분 위는 조금 진한 글, 빈 칸 위는 흐린 글로 나눠 그림
                 if let r = it.reset {
                     let label = Text(verbatim: r)
-                        .font(.system(size: Typo.caption - 5, weight: .medium).monospacedDigit())
+                        .font(.system(size: Typo.caption - 4, weight: .medium).monospacedDigit())
                         .lineLimit(1)
                         .fixedSize()
-                        .padding(.trailing, 5)
-                        .padding(.bottom, 2)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .padding(.trailing, h / 2 + 1)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                        .offset(y: it.model == nil ? 0 : -1)
                     label.foregroundColor(Theme.muted)
                     label.foregroundColor(Theme.text.opacity(0.6))   // 연한 막대 위는 조금 진한 글(검정은 튀어서, 12-09 사용자)
                         .mask(alignment: .leading) { Rectangle().frame(width: allW) }
                 }
-                if let m = it.model {
-                    Capsule().fill(Self.modelColor)
-                        .frame(width: fill(m), height: 2)
+                // Fable: 막대 맨 아래 가장자리의 띠(막대 모양대로 잘려 막대의 일부로 보이게)
+                if let m = it.model, m > 0 {
+                    Rectangle().fill(Self.modelColor)
+                        .frame(width: ratio(m) * w, height: 2.5)
                         .frame(maxHeight: .infinity, alignment: .bottom)
-                        .padding(.bottom, 1)
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 3))
+            .clipShape(Capsule())
+            .opacity(it.week == nil ? 0.6 : 1)
         }
         .frame(height: 12)   // 계정 이름 글자보다 살짝 얇게(12-09 사용자)
     }

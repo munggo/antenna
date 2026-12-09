@@ -6,6 +6,7 @@ import SwiftUI
 /// - Esc: 일하는 중이면 멈추기(입력창 쪽이 정함)
 /// - 1줄에서 시작해 `maxLines` 줄까지 자라고, 넘치면 안에서 스크롤
 /// - ⌘V: 클립보드에 사진이 있으면 첨부로, 글이면 꾸밈 없는 글로
+/// - 파일을 끌어다 놓으면 경로 글 대신 첨부칸에(사진·영상은 미리보기, 그 밖의 파일·폴더는 섬네일 칩, 12-09 사용자)
 /// SwiftUI 의 TextField 는 맥에서 ⏎ 가 줄바꿈이 아니라 제출이고 한글 조합과도 부딪혀서 글 보기를 직접 쓴다
 struct MacComposerField: NSViewRepresentable {
     @Binding var text: String
@@ -16,6 +17,10 @@ struct MacComposerField: NSViewRepresentable {
     var onFocusChange: (Bool) -> Void
     var onSubmit: () -> Void
     var onPasteImages: ([Data]) -> Void
+    /// 끌어다 놓은 파일들
+    var onDropFiles: ([URL]) -> Void = { _ in }
+    /// 파일을 끌고 입력칸 위에 들어옴·나감(입력창 테두리 강조)
+    var onDropHover: (Bool) -> Void = { _ in }
     /// Esc 를 눌렀을 때. 처리했으면 true
     var onEscape: () -> Bool = { false }
     var maxLines = 8
@@ -28,6 +33,8 @@ struct MacComposerField: NSViewRepresentable {
         tv.string = text
         tv.onFocus = { on in DispatchQueue.main.async { context.coordinator.parent.onFocusChange(on) } }
         tv.onPasteImages = { datas in context.coordinator.parent.onPasteImages(datas) }
+        tv.onDropFiles = { urls in context.coordinator.parent.onDropFiles(urls) }
+        tv.onDropHover = { on in DispatchQueue.main.async { context.coordinator.parent.onDropHover(on) } }
         tv.wantsFocus = focused
 
         let scroll = NSScrollView()
@@ -127,6 +134,8 @@ struct MacComposerField: NSViewRepresentable {
 final class ComposerTextView: NSTextView {
     var onFocus: ((Bool) -> Void)?
     var onPasteImages: (([Data]) -> Void)?
+    var onDropFiles: (([URL]) -> Void)?
+    var onDropHover: ((Bool) -> Void)?
     /// 창에 붙는 순간 키 입력을 받을지(창이 아직 없을 때 포커스를 달라고 한 경우)
     var wantsFocus = false
     /// 글 보기가 붙들지 않는 글 저장소를 대신 붙든다(TextKit 1 을 직접 짜서 씀: 높이를 줄 수로 재려고)
@@ -240,5 +249,44 @@ final class ComposerTextView: NSTextView {
             return
         }
         super.paste(sender)
+    }
+
+    /// 끌어다 놓기: 글 보기는 파일을 받으면 경로를 글로 넣는다. 대신 채팅 화면에 놓을 때처럼 첨부칸에 붙인다
+    /// (사진·영상은 미리보기, 그 밖의 파일·폴더는 섬네일 칩). 파일 없이 그림만 끌어 온 것(브라우저 그림 등)도 첨부로
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        onDropHover?(false)
+        let pb = sender.draggingPasteboard
+        let urls = (pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
+        if !urls.isEmpty {
+            onDropFiles?(urls)
+            return true
+        }
+        if let datas = MacPaste.imageDatas(pb) {
+            onPasteImages?(datas)
+            return true
+        }
+        return super.performDragOperation(sender)
+    }
+
+    /// 첨부칸에 붙일 것(파일·그림)을 끌고 있는지
+    private func carriesAttachment(_ sender: NSDraggingInfo) -> Bool {
+        sender.draggingPasteboard.availableType(from: [.fileURL, .png, .tiff]) != nil
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        let op = super.draggingEntered(sender)
+        guard carriesAttachment(sender) else { return op }
+        onDropHover?(true)
+        return .copy
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        let op = super.draggingUpdated(sender)
+        return carriesAttachment(sender) ? .copy : op
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        super.draggingExited(sender)
+        onDropHover?(false)
     }
 }

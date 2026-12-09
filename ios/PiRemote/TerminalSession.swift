@@ -152,6 +152,11 @@ final class TerminalSession: NSObject, ObservableObject {
     @Published var inputFocused: Bool = false    // 입력바 키보드 포커스(터미널 탭으로 내림)
     @Published var scrolledUp: Bool = false      // 위로 스크롤 중(→ 맨아래로 버튼 표시)
     @Published var attachments: [Attachment] = [] // 입력창에 붙인 사진(미리 올리는 중/완료/실패)
+    #if os(macOS)
+    /// 맥: 파일을 끌고 채팅 칸·입력칸 위에 있는지. 입력창 테두리를 강조하고 '놓으면 첨부'를 보인다(12-09 사용자)
+    @Published var dropOverChat = false
+    @Published var dropOverComposer = false
+    #endif
     /// 말풍선·답변 속 사진 썸네일
     let thumbs = ThumbStore()
     @Published var models: [String] = []         // 선택 가능한 모델(provider/id)
@@ -498,6 +503,14 @@ final class TerminalSession: NSObject, ObservableObject {
     /// 사진을 받지 못했거나 줄이지 못함(칸은 남겨 실패로 보임: 빼고 다시 고를 수 있게)
     func failAttachment(_ id: String) {
         updateAttachment(id) { $0.state = .failed }
+    }
+
+    /// 맥 파일·폴더(사진·영상이 아닌 것)를 칩으로 붙인다. 맥에 이미 있어 올리지 않고, 보낼 때 경로 글로 들어간다(맥 앱, 12-09 사용자)
+    @discardableResult
+    func addFileAttachment(_ path: String, preview: Data?) -> String {
+        let id = UUID().uuidString
+        attachments.append(Attachment(id: id, preview: preview, state: .ready(path), file: path))
+        return id
     }
 
     /// 이미 줄인 사진을 붙이고 바로 올린다(복사한 사진 붙여넣기·시험)

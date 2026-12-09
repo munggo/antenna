@@ -17,11 +17,14 @@ struct Attachment: Identifiable, Equatable {
     var state: State
     /// 영상이면 그 정보(12-08). 준비가 끝나면 state 의 경로는 맥에 저장한 영상
     var video: VideoInfo?
+    /// 사진·영상이 아닌 맥 파일·폴더의 경로(맥 앱에서 끌어다 놓은 것, 12-09). 맥에 이미 있어 올리지 않고, 보낼 때 경로 글로 들어간다.
+    /// preview 는 그 파일의 Quick Look 섬네일이나 아이콘
+    var file: String? = nil
 
     var path: String? { if case .ready(let p) = state { return p } else { return nil } }
-    /// 함께 넣을 사진 경로: 사진은 자기, 영상은 장면 사진들
+    /// 함께 넣을 사진 경로: 사진은 자기, 영상은 장면 사진들, 파일 칩은 없음
     var imagePaths: [String] {
-        guard let p = path else { return [] }
+        guard file == nil, let p = path else { return [] }
         return video.map { $0.frames.map(\.path) } ?? [p]
     }
 }
@@ -49,7 +52,8 @@ struct VideoFrame: Equatable {
 enum AttachmentText {
     static func compose(_ list: [Attachment], body: String) -> (text: String, images: [String]) {
         let ready = list.filter { $0.path != nil }
-        let photos = ready.filter { $0.video == nil }.compactMap { $0.path.map { "@\($0)" } }
+        let photos = ready.filter { $0.video == nil && $0.file == nil }.compactMap { $0.path.map { "@\($0)" } }
+            + ready.compactMap(\.file).map(quoted)   // 파일 칩은 경로 글 그대로(입력칸에 경로를 넣던 예전과 같은 글)
         let videos = ready.compactMap { a -> String? in
             guard let v = a.video, let p = a.path else { return nil }
             return VideoPrep.block(path: p, duration: v.duration, frames: v.frames.map { ($0.time, $0.path) }, speech: v.speech)
@@ -61,6 +65,11 @@ enum AttachmentText {
         let head = photos.joined(separator: " ")
         let parts = (head.isEmpty ? [] : [head]) + videos + (body.isEmpty ? [] : [body])
         return (parts.joined(separator: "\n"), images)
+    }
+
+    /// 빈칸이 든 경로는 따옴표로 묶는다(글 속에서 한 덩어리로 읽히게)
+    static func quoted(_ path: String) -> String {
+        path.contains(where: \.isWhitespace) ? "\"\(path)\"" : path
     }
 }
 
