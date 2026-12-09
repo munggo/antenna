@@ -12,6 +12,8 @@
 // 13) 단축어로 시킨 탭(시킨 칸 없음)이 끝나면 백그라운드 끝남 알림과 끝난 때 기록, 그 뒤 차례는 보통 알림
 // 14) 맥이 바빠 질문·승인 창이 훅보다 늦게 그려져도 카드를 지우지 않음(창을 한 번 본 뒤에 사라져야 닫음).
 //     11-27 사용자 보고: 질문 4개 창이 폰 카드로 뜨지 않음(부하 96 에서 창이 훅 뒤 3초 넘게 늦게 그려져 '창이 닫힘'으로 보고 지웠다)
+// 15) 시킨 탭이 있는 맡긴 일의 마지막 답이 '[조용히]' 로 시작하면 폰 알림·시킨 탭 보고 없이 끝 표시만, 아니면 예전처럼 둘 다
+// 16) 끝 훅이 대화 기록보다 먼저 와도(마지막 답 줄이 늦게 적힘) 끝 훅의 last_assistant_message 로 시킨 탭 결과·폰 알림·조용히 판정
 // 11-14 사용자 보고 '처리 중인데 앱에 처리 중 표시가 안 보임'(맥이 바빠 훅이 빠지고, 훅이 도는 동안의 진행 줄을 놓쳐 끔)
 // 시험 세션(stuckscreentest)·가짜 홈을 만들고 끝나면 지운다. 쓰는 tmux 세션과 쓰는 연결부는 건드리지 않는다.
 // 실행: node claude-remote/test/stuck-screen.test.mjs
@@ -325,6 +327,72 @@ try {
   const p13b = await waitFor(() => pushes.slice(n13b).find((p) => p.kind === "done"), 4000);
   ok(/^작업이 끝났어요/.test(p13b?.title ?? "") && !p13b?.background, `13) 그 뒤 차례의 끝은 보통 알림(${p13b?.title})`);
   for (const k of ["@bg_origin", "@bg_from", "@bg_by", "@bg_name", "@bg_done"]) tm("set-option", "-w", "-u", "-t", pane, k);
+
+  // 15) 시킨 탭이 있는 맡긴 일(예약작업·/bgtab): 마지막 답이 '[조용히]' 로 시작하면 폰 알림도 시킨 탭 보고도 없이 끝 표시만
+  //     (@bg_origin 지움·@bg_done 적음 → 예약작업 run.mjs 가 끝난 것으로 보고 탭을 닫음). 아니면 예전처럼 알림 + 시킨 탭에 결과.
+  //     12-09 사용자 "고양이 쇼츠 예약 작업이 잘 안 되는 거는 여기다가 보고 안 해도 돼. 귀찮아. 된 것만 얘기해"
+  const ORIGIN = "%9999";
+  const got15 = [];
+  const originSrv = createServer((s) => {
+    let b = "";
+    s.setEncoding("utf8");
+    s.on("data", (d) => { b += d; let i; while ((i = b.indexOf("\n")) >= 0) { try { got15.push(JSON.parse(b.slice(0, i))); } catch { /* 반쪽 */ } b = b.slice(i + 1); } });
+  });
+  await new Promise((r) => originSrv.listen(`${HOME}/.cache/pi-remote/feed/${ORIGIN.replace(/\W/g, "")}.sock`, r));
+  const bgTurn = async (answer) => {
+    tm("set-option", "-w", "-u", "-t", pane, "@bg_done");
+    for (const [k, v] of [["@bg_origin", ORIGIN], ["@bg_from", ORIGIN], ["@bg_by", "ai"], ["@bg_name", "⚙️ 예약 일"]]) tm("set-option", "-w", "-t", pane, k, v);
+    await sleep(GAP);
+    const np = pushes.length, ng = got15.length;
+    user("고양이 컷을 만들어 줘");
+    reply([{ type: "text", text: answer }], "end_turn");
+    await waitFor(() => working === true, 3000);
+    hook({ hook_event_name: "Stop" });
+    const done = await waitFor(() => Number(tm("show-options", "-w", "-v", "-t", pane, "@bg_done")) > 0, 3000);
+    await sleep(1000);   // 보낼 것이 있으면 다 오게
+    return { done: Boolean(done), origin: tm("show-options", "-w", "-v", "-t", pane, "@bg_origin") ?? "", pushes: pushes.slice(np), results: got15.slice(ng) };
+  };
+  const q15 = await bgTurn("[조용히] 만든 컷이 0개라 조용히 끝냅니다.\n원본 영상을 찾지 못했습니다.");
+  ok(q15.done && q15.origin === "", `15) 조용히 끝낸 맡긴 일도 보고 표시를 지우고 끝난 때를 적음(@bg_origin '${q15.origin}')`);
+  ok(q15.pushes.length === 0, `15) 조용히 끝낸 맡긴 일은 폰 알림을 보내지 않음(${JSON.stringify(q15.pushes)})`);
+  ok(q15.results.length === 0, `15) 조용히 끝낸 맡긴 일은 시킨 탭에 결과를 보내지 않음(${JSON.stringify(q15.results)})`);
+  const l15 = await bgTurn("고양이 컷 3개를 만들었습니다.\n[조용히] 표시가 첫 줄이 아니면 보통처럼 알림");
+  ok(l15.done && l15.origin === "", "15) 보통 맡긴 일도 보고 표시를 지우고 끝난 때를 적음");
+  const p15 = l15.pushes.find((p) => /^맡긴 일이 끝났어요/.test(p.title ?? ""));
+  ok(p15?.title === "맡긴 일이 끝났어요: ⚙️ 예약 일" && p15.body === "고양이 컷 3개를 만들었습니다.", `15) 보통 맡긴 일은 예전처럼 폰 알림(${JSON.stringify(l15.pushes)})`);
+  const r15 = l15.results[0];
+  ok(l15.results.length === 1 && r15.cmd === "bg-result" && r15.name === "⚙️ 예약 일" && /^고양이 컷 3개/.test(r15.text), `15) 보통 맡긴 일은 예전처럼 시킨 탭에 결과(${JSON.stringify(l15.results)})`);
+
+  // 16) 끝 훅이 대화 기록보다 먼저 옴(12-09 실제: Claude Code 는 기록을 늦게 써서 끝 훅 때 마지막 답 줄이 아직 없었다 →
+  //     시킨 탭에 빈 글이나 그 앞 단계의 진행 글이 감). 끝 훅 입력의 last_assistant_message 로 보내고, 늦게 적힌 답 줄로 다시 보내지 않음
+  const lagTurn = async (step, last) => {
+    tm("set-option", "-w", "-u", "-t", pane, "@bg_done");
+    for (const [k, v] of [["@bg_origin", ORIGIN], ["@bg_from", ORIGIN], ["@bg_by", "ai"], ["@bg_name", "⚙️ 예약 일"]]) tm("set-option", "-w", "-t", pane, k, v);
+    await sleep(GAP);
+    const np = pushes.length, ng = got15.length;
+    user("고양이 움직임을 만들어 줘");
+    put(step);   // 마지막 답 앞 단계(진행 설명 + 도구 호출)까지만 적힘
+    await waitFor(() => working === true, 3000);
+    hook({ hook_event_name: "Stop", last_assistant_message: last });
+    const done = await waitFor(() => Number(tm("show-options", "-w", "-v", "-t", pane, "@bg_done")) > 0, 3000);
+    reply([{ type: "text", text: last }], "end_turn");   // 마지막 답 줄은 끝 훅 뒤에 늦게 적힘
+    await sleep(1500);
+    return { done: Boolean(done), pushes: pushes.slice(np), results: got15.slice(ng) };
+  };
+  const FINAL = "시안 30·31 움직임 영상 다섯 컷을 만들어 다듬어 두었습니다.\n\n- 시안 30: 4a, 6a";
+  // 앞 단계가 진행 설명(생각 칸에 담긴 글)뿐: 고치기 전에는 빈 글이 감
+  const a16 = await lagTurn({ type: "assistant", thinkingDisplay: "updates", message: { id: `m${n}`, model: "claude-opus-5-5", content: [{ type: "thinking", thinking: "저장소 바뀐 파일을 확인합니다", signature: "s" }, { type: "tool_use", id: "tu16a", name: "Bash", input: { command: "git status --short" } }], stop_reason: "tool_use" } }, FINAL);
+  ok(a16.done && a16.results.length === 1 && a16.results[0].text === FINAL, `16) 끝 훅이 기록보다 먼저 와도 시킨 탭에 마지막 답(${JSON.stringify(a16.results)})`);
+  const p16 = a16.pushes.find((p) => /^맡긴 일이 끝났어요/.test(p.title ?? ""));
+  ok(p16?.body === "시안 30·31 움직임 영상 다섯 컷을 만들어 다듬어 두었습니다.", `16) 폰 알림 본문도 마지막 답 첫 줄(${JSON.stringify(p16?.body)})`);
+  // 앞 단계가 글 + 도구 호출: 고치기 전에는 그 진행 글('기록을 커밋합니다.')이 감
+  const b16 = await lagTurn({ type: "assistant", message: { id: `m${n}`, model: "claude-opus-5-5", content: [{ type: "text", text: "기록을 커밋합니다." }, { type: "tool_use", id: "tu16b", name: "Bash", input: { command: "git commit" } }], stop_reason: "tool_use" } }, "기록을 커밋했고 남은 일은 없습니다.");
+  ok(b16.results.length === 1 && b16.results[0].text === "기록을 커밋했고 남은 일은 없습니다.", `16) 앞 단계의 진행 글이 아니라 마지막 답(${JSON.stringify(b16.results)})`);
+  // 조용히 끝내기도 끝 훅의 글로 판정: 기록이 늦어도 알림·보고 없음
+  const q16 = await lagTurn({ type: "assistant", message: { id: `m${n}`, model: "claude-opus-5-5", content: [{ type: "text", text: "작업 탭을 닫습니다." }, { type: "tool_use", id: "tu16c", name: "Bash", input: { command: "true" } }], stop_reason: "tool_use" } }, "[조용히] 만든 컷이 0개입니다.");
+  ok(q16.done && q16.results.length === 0 && !q16.pushes.some((p) => /^맡긴 일이 끝났어요/.test(p.title ?? "")), `16) 기록이 늦어도 '[조용히]' 답은 알리지 않음(${JSON.stringify(q16)})`);
+  for (const k of ["@bg_origin", "@bg_from", "@bg_by", "@bg_name", "@bg_done"]) tm("set-option", "-w", "-u", "-t", pane, k);
+  originSrv.close();
   notifySrv.close();
 
   // 11) 연결부가 새로 뜰 때: 맥에 질문 창이 떠 있으면 답이 없는 마지막 질문을 카드로, 창이 없으면 열지 않음

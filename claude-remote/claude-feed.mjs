@@ -57,6 +57,16 @@ export const CLOUDFLARE_NOTE = tr("⚠️ 로그인 문제가 아니에요. Anth
 const HOME = process.env.HOME ?? "";
 const TMUX = ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux"].find((p) => existsSync(p)) ?? "tmux";
 const QUESTION_END = /([?？]|까요|나요|습니까)[.!)\s"'」』]*$/;
+// 맡긴 일의 마지막 답이 이것으로 시작하면 조용히 끝냄: 폰 알림도 시킨 탭 보고도 없이 끝 표시만(예약작업의 안 된 회차, 12-09 사용자 "된 것만 얘기해")
+const QUIET_START = /^\s*\[조용히\]/;
+
+/** 끝 훅(Stop) 때의 마지막 답 글. Claude Code 는 대화 기록을 늦게 써서 끝 훅이 올 때 마지막 답 줄이 아직 없을 수 있다
+ *  (12-09: 맡긴 일 결과가 빈 글이나 그 앞 단계의 진행 글('기록을 커밋합니다.')로 시킨 탭에 감). 공식 문서도 끝 훅 입력의
+ *  last_assistant_message 를 쓰라고 한다. 그 값이 있으면 그것, 없으면(옛 Claude Code) 대화 기록에서 읽은 마지막 답 */
+export function stopAnswer(ev, fromTranscript) {
+  const said = typeof ev?.last_assistant_message === "string" ? ev.last_assistant_message.trim() : "";
+  return said || String(fromTranscript ?? "");
+}
 
 const clip = (t, n) => (t.length > n ? tr(`${t.slice(0, n)}\n…(${t.length - n}자 더)`, `${t.slice(0, n)}\n…(${t.length - n} more characters)`) : t);
 const cut = (t, n = 70) => (t.length > n ? `${t.slice(0, n)}…` : t);
@@ -2166,7 +2176,7 @@ export function runFeed(pane) {
       conv.clearQueue();
       pushQueue();
       broadcast({ t: "working", value: false });
-      const text = conv.lastAnswerText();
+      const text = stopAnswer(ev, conv.lastAnswerText());
       const ls = lines(text);
       const tail = ls[ls.length - 1] ?? "";
       const durationSec = workSince ? (Date.now() - workSince) / 1000 : 0;
@@ -2177,8 +2187,9 @@ export function runFeed(pane) {
       } else if (bg) {
         // 다른 탭이 시킨 백그라운드 일(/bgtab)·단축어로 시킨 일: 시간과 상관없이 알림 + (시킨 탭이 있으면) 그 탭에 결과 요약
         setStatus(viewing() ? "" : "yourturn");
-        notifyPhone("done", tr(`맡긴 일이 끝났어요: ${bg.name}`, `Delegated task finished: ${bg.name}`), ls[0] ?? tr("결과를 확인해 주세요", "Check the result"), { durationSec, background: true, name: bg.name, result: clip(String(text ?? ""), 4000) });
-        bgReport(bg, text);
+        const quiet = QUIET_START.test(String(text ?? ""));
+        if (!quiet) notifyPhone("done", tr(`맡긴 일이 끝났어요: ${bg.name}`, `Delegated task finished: ${bg.name}`), ls[0] ?? tr("결과를 확인해 주세요", "Check the result"), { durationSec, background: true, name: bg.name, result: clip(String(text ?? ""), 4000) });
+        bgReport(bg, text, quiet);
       } else if (QUESTION_END.test(tail)) {
         setStatus("asking");
         notifyPhone("question", tr("질문이 있어요", "There's a question"), tail);
@@ -2199,12 +2210,13 @@ export function runFeed(pane) {
     }
   };
 
-  /** 끝난 백그라운드 일 보고: 시킨 탭 연결부에 결과, 이 탭은 다시 보고하지 않게 표시를 지우고 끝난 때를 적음(앱 서랍이 보임) */
-  const bgReport = (bg, text) => {
+  /** 끝난 백그라운드 일 보고: 시킨 탭 연결부에 결과, 이 탭은 다시 보고하지 않게 표시를 지우고 끝난 때를 적음(앱 서랍이 보임).
+   *  quiet 면 표시만 지우고 끝난 때를 적고 시킨 탭에는 보내지 않음(예약작업 run.mjs 는 이 표시로 끝난 것을 알고 탭을 닫음) */
+  const bgReport = (bg, text, quiet = false) => {
     const win = tmux("display", "-p", "-t", pane, "#{window_index}");
     tmux("set-option", "-w", "-u", "-t", pane, "@bg_origin");
     tmux("set-option", "-w", "-t", pane, "@bg_done", String(Math.floor(Date.now() / 1000)));
-    if (!bg.origin) return;   // 단축어로 시킨 일: 시킨 탭이 없어 폰 알림만
+    if (!bg.origin || quiet) return;   // 단축어로 시킨 일: 시킨 탭이 없어 폰 알림만. 조용히 끝낸 일: 아무 데도 보내지 않음
     const path = `${HOME}/.cache/pi-remote/feed/${bg.origin.replace(/\W/g, "")}.sock`;
     if (!existsSync(path)) return;   // 시킨 탭이 닫혔음(폰 알림은 감)
     const c = createConnection(path);

@@ -1,7 +1,7 @@
 // Claude Code 대화 기록 → 폰 메시지 변환 판정 시험: node claude-remote/test/convert-cases.mjs
 import { closeSync, openSync, readdirSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { answerDone, answerKeys, belowInput, cleanUserText, closeMention, CLOUDFLARE_BLOCK, CLOUDFLARE_NOTE, createConverter, delegatedOf, describeTool, dialogOpen, ESC_CANCEL, limitCard, limitStopped, modelLimit, pickerEffort, resetFromText, resetText, screenBusy, prettyModel, questionAnswer, queueIndex, readStart } from "../claude-feed.mjs";
+import { answerDone, answerKeys, belowInput, cleanUserText, closeMention, CLOUDFLARE_BLOCK, CLOUDFLARE_NOTE, createConverter, delegatedOf, stopAnswer, describeTool, dialogOpen, ESC_CANCEL, limitCard, limitStopped, modelLimit, pickerEffort, resetFromText, resetText, screenBusy, prettyModel, questionAnswer, queueIndex, readStart } from "../claude-feed.mjs";
 
 let fail = 0;
 const ok = (c, n) => { console.log(`${c ? "통과" : "실패"}: ${n}`); if (!c) fail++; };
@@ -319,6 +319,14 @@ ok(files.length > 0 && bad === 0 && total > 0, `최근 실제 기록 ${files.len
   ok(out[0]?.role === "user" && out[0].delegated?.window === 50 && out[0].text.startsWith("코드 2개") && !out[0].text.includes("한두 줄로만"), "대화 변환: 결과 카드 정보를 붙인 메시지");
   const plain = c.add({ type: "user", uuid: "dg2", message: { role: "user", content: "그냥 보낸 글" } });
   ok(plain[0]?.text === "그냥 보낸 글" && plain[0].delegated === undefined, "보통 글에는 붙지 않음");
+}
+
+// 끝 훅 때의 마지막 답(12-09: 대화 기록이 늦게 써져 맡긴 일 결과가 빈 글·앞 단계 진행 글로 감): 끝 훅의 last_assistant_message 를 먼저
+{
+  ok(stopAnswer({ last_assistant_message: "시안 30·31 영상 다섯 컷을 만들었습니다.\n" }, "") === "시안 30·31 영상 다섯 컷을 만들었습니다.", "끝 훅에 마지막 답이 있으면 기록이 비어도 그 글");
+  ok(stopAnswer({ last_assistant_message: "다 고쳤습니다." }, "기록을 커밋합니다.") === "다 고쳤습니다.", "기록이 앞 단계의 진행 글이어도 끝 훅의 글");
+  ok(stopAnswer({ hook_event_name: "Stop" }, "끝났어요") === "끝났어요" && stopAnswer({ last_assistant_message: "  " }, "끝났어요") === "끝났어요", "끝 훅에 글이 없으면(옛 버전·빈 글) 기록에서 읽은 글");
+  ok(stopAnswer(null, undefined) === "", "둘 다 없으면 빈 글");
 }
 
 console.log(fail ? `실패 ${fail}개` : "모두 통과");

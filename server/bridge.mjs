@@ -28,6 +28,7 @@ import { createDelegatedInbox } from "./delegated.mjs";
 import { readBattery } from "./battery.mjs";
 import { readItermColors } from "./iterm-colors.mjs";
 import { createPromptWatch, readRequests, readWindows, tabFinder } from "./mac-prompts.mjs";
+import { createCodeWatch, frontApp, readHelperCode, typeCode } from "./icloud-code.mjs";
 import { launchBackground } from "../claude-remote/bg-launch.mjs";
 import { createAssistantSayer, createTaskStarter } from "./tasks.mjs";
 import { createSession, loadSnapshot, saveSnapshot, snapshotTabs } from "./tabs-restore.mjs";
@@ -860,8 +861,20 @@ setBadgeProvider(badgeCount);
 
 // 12-09: 비밀번호 창(관리자 권한·키체인)도 보고, 지금 떠 있는 창을 창 목록 메시지(macPrompt)로 앱에 알려 카드로 보이게 한다
 let macPrompt = null;
+// 12-10: iCloud 암호 크롬 확장의 확인 코드 창이 뜨면 코드를 읽어 크롬 확장 창에 넣는다(같은 창 목록을 씀, icloud-code.mjs)
+const codeTick = process.env.PI_REMOTE_ICLOUD_CODE === "0" ? null : createCodeWatch({
+  readCode: () => readHelperCode(),
+  frontApp,
+  idleSec: macIdleSec,
+  type: typeCode,
+  log: (t) => console.log(`[pi-remote] ${t}`),
+});
 const promptTick = createPromptWatch({
-  listWindows: readWindows,
+  listWindows: async () => {
+    const wins = await readWindows();
+    if (wins && codeTick) codeTick(wins).catch(() => {});
+    return wins;
+  },
   requests: readRequests,
   tabOf: tabFinder(TMUX_BIN, SESSION),
   inUse: macInUse,

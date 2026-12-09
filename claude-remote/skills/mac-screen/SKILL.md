@@ -32,6 +32,7 @@ X and Y are pixel positions in the screenshot (its size is printed, e.g. 1600×1
 ## Stop and hand over
 
 - Never type passwords, passcodes or verification codes, never use Touch ID, never unlock the Mac. When the screen shows a password, Touch ID or unlock prompt: if a Touch ID prompt offers "Use Password…" (암호 사용), click it first so the password field is focused; then run `notify` with what is asking and why. Tapping that notification opens Mac Screen on the phone with a masked field ready, where the user fills the password with Face ID from iPhone Passwords; the value goes phone → Mac and you never see it. Re-shoot every few seconds (up to about 3 minutes) until the prompt is gone.
+- One exception: the 6-digit code the Mac shows to turn on the iCloud Passwords extension in Chrome ("Enable Password AutoFill in Chrome"). The bridge types it into the extension popup by itself within about 5 seconds while Chrome is in front. If the code window is still there after 15 seconds, type the code shown into the popup's first box yourself (`text 123456`). Do not press Return or Done. 크롬 iCloud 암호 확장의 확인 코드는 브리지가 저절로 넣고, 남아 있으면 직접 넣어도 된다.
 - Never click Allow on a Claude app permission prompt, never solve a CAPTCHA.
 - Changing system or security settings, sending or posting, purchasing, deleting and accepting terms still need the user's explicit OK in chat first, as with any other tool.
 

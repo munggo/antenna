@@ -3065,7 +3065,7 @@ final class PiRemoteUITests: XCTestCase {
         el("macScreenClose").tap()
         XCTAssertNotNil(waitLog { $0["t"] as? String == "end" }, "닫으면 맥 화면 도우미가 끝나야 함")
 
-        // ⑦ 🔐sudo 탭에서 맥 비밀번호를 저장해 두었으면 입력 줄에 Face ID 단추 → 누르면 그 비밀번호만 맥의 지금 칸에 넣음(Enter 없음, 12-09 사용자)
+        // ⑦ 🔐sudo 탭에서 맥 비밀번호를 저장해 두었으면 입력 줄에 Face ID 단추 → 누르면 그 비밀번호를 맥의 지금 칸에 넣고 Enter 한 번(12-10 사용자)
         //    (시험에서는 Face ID 를 건너뜀: PI_REMOTE_TEST_MACPW)
         try? "".write(toFile: log, atomically: true, encoding: .utf8)
         app.launchEnvironment["PI_REMOTE_TEST_MACPW"] = "saved-mac-pw"
@@ -3077,9 +3077,13 @@ final class PiRemoteUITests: XCTestCase {
         shot("aah-faceid")
         faceID.tap()
         XCTAssertNotNil(waitLog { $0["t"] as? String == "text" && $0["s"] as? String == "saved-mac-pw" }, "Face ID 단추를 누르면 저장한 비밀번호가 맥 쪽에 가야 함")
+        XCTAssertNotNil(waitLog { $0["t"] as? String == "key" && $0["key"] as? String == "return" }, "비밀번호를 넣은 뒤 Enter 를 한 번 눌러야 함")
         sleep(2)
-        let sent = (try? String(contentsOfFile: log, encoding: .utf8)) ?? ""
-        XCTAssertFalse(sent.contains("\"return\""), "Enter 는 누르지 않음")
+        let lines = ((try? String(contentsOfFile: log, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+        let textAt = lines.firstIndex { $0.contains("\"saved-mac-pw\"") } ?? Int.max
+        let enterAt = lines.indices.filter { lines[$0].contains("\"key\"") && lines[$0].contains("\"return\"") }
+        XCTAssertEqual(enterAt.count, 1, "Enter 는 한 번만")
+        XCTAssertTrue((enterAt.first ?? -1) > textAt, "Enter 는 비밀번호 다음에")
         el("macScreenClose").tap()
         XCTAssertNotNil(waitLog { $0["t"] as? String == "end" }, "닫으면 맥 화면 도우미가 끝나야 함")
     }

@@ -384,12 +384,14 @@ struct MacScreenView: View {
             .onSubmit(sendText)
             .accessibilityIdentifier("macScreenText")
             if macPwSaved {
-                // 맥이 로그인 비밀번호를 물을 때(잠금 풀기·관리자 권한 창): Face ID 한 번으로 저장한 비밀번호를 맥의 지금 칸에 넣는다.
-                // Enter 는 누르지 않음(맥 쪽 칸이 엉뚱한 곳이어도 메시지로 보내지지 않게. 확인은 ⏎ 키로). 비밀번호는 폰 입력칸·기록에 남지 않음
+                // 맥이 로그인 비밀번호를 물을 때(잠금 풀기·관리자 권한 창): Face ID 한 번으로 저장한 비밀번호를 맥의 지금 칸에 넣고 Enter 를 한 번 누른다
+                // (12-10 사용자 '암호가 입력되면 자동으로 엔터 한번'. 그 전에는 엉뚱한 칸일까 봐 Enter 를 뺐었다). 맥 도우미가 차례로 처리해
+                // Enter 는 마지막 글자 뒤에 들어간다. 비밀번호는 폰 입력칸·기록에 남지 않음
                 Button {
                     Task { @MainActor in
                         guard let pw = await MacPassword.read() else { return }
                         model.typeSecret(pw)
+                        model.key("return")
                         UINotificationFeedbackGenerator().notificationOccurred(.success)
                     }
                 } label: {
