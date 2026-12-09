@@ -359,7 +359,11 @@ struct InputBar: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 secretChip(String(localized: "취소"), id: "secretCancel") { session.sendSecret("q") }
-                secretChip(String(localized: "명령 보기"), id: "secretShow") { session.sendSecret("v") }
+                secretChip(String(localized: "명령 보기"), id: "secretShow") {
+                    // 채팅 모양(🔐 탭, 12-09)이면 말풍선의 명령을 펼치고, 맥 터미널에도 전처럼 찍는다
+                    if let t = session.activeTool { session.toolCmdKey = session.toolCmdKey == t.key ? nil : t.key }
+                    session.sendSecret("v")
+                }
                 Spacer(minLength: 0)
                 Button {
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()

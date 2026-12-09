@@ -31,6 +31,11 @@ struct TerminalScreen: View {
     @Environment(\.scenePhase) private var scenePhase
 
     private var showChat: Bool { session.chatAvailable && viewMode == "chat" }
+    /// 🔐sudo·🔐암호 탭을 터미널로 보기로 고른 탭(위 단추). 다른 🔐 탭이 열리면 다시 채팅 모양부터
+    @State private var toolTermKey: String?
+    private var showTool: Bool { session.activeTool.map { $0.key != toolTermKey } ?? false }
+    /// 터미널을 가리는지(채팅 또는 🔐 탭 채팅 모양)
+    private var hideTerminal: Bool { showChat || showTool }
 
     var body: some View {
         // 화면 폭을 고정: 대화 안에 화면보다 넓은 것이 생겨도 전체가 옆으로 밀리지 않게(보내기 버튼이 밖으로 나가던 버그 방지)
@@ -47,9 +52,11 @@ struct TerminalScreen: View {
             ZStack {
                 // 터미널은 항상 배치해 크기·내용을 유지하고, 채팅일 때는 가린다
                 terminalLayer
-                    .opacity(showChat ? 0 : 1)
-                    .allowsHitTesting(!showChat)
-                if showChat {
+                    .opacity(hideTerminal ? 0 : 1)
+                    .allowsHitTesting(!hideTerminal)
+                if showTool, let t = session.activeTool {
+                    ToolTabView(session: session, key: t.key, info: t.info, stage: t.stage)
+                } else if showChat {
                     // 글자 크기를 바꾸면 새로 그려야 바뀐 크기로 다시 잰다(대화 기록·입력 중인 글은 앱에 저장돼 있어 그대로)
                     ChatView(store: session.chat, session: session, thumbs: session.thumbs, meta: session.chat.meta)
                         .id(textScale)
@@ -148,12 +155,12 @@ struct TerminalScreen: View {
             // 다른 앱에 갔다 오면 연결부터 확인(끊겼으면 바로 다시 연결), 나갈 때는 대화를 저장
             if phase == .active { session.checkAlive() }
             if phase == .background { session.chat.saveCache() }
-            session.setTerminalVisible(phase == .active && !showChat)
+            session.setTerminalVisible(phase == .active && !hideTerminal)
         }
         // 터미널 보기를 앞에서 볼 때만 맥 tmux 창을 폰 크기로(채팅·백그라운드에선 맥 크기 그대로)
-        .onChange(of: showChat) { chat in session.setTerminalVisible(scenePhase == .active && !chat) }
+        .onChange(of: hideTerminal) { hide in session.setTerminalVisible(scenePhase == .active && !hide) }
         .onChange(of: session.status) { st in
-            if st == .connected { session.setTerminalVisible(scenePhase == .active && !showChat) }
+            if st == .connected { session.setTerminalVisible(scenePhase == .active && !hideTerminal) }
         }
         .onAppear {
             #if DEBUG
@@ -216,7 +223,7 @@ struct TerminalScreen: View {
 
     private var terminalLayer: some View {
             ZStack(alignment: .bottom) {
-                TerminalContainerView(session: session, hidden: showChat, connected: session.status == .connected)
+                TerminalContainerView(session: session, hidden: hideTerminal, connected: session.status == .connected)
                     .background(session.terminalBg)
                 if session.scrolledUp {
                     Button { session.scrollToBottom() } label: {
@@ -268,7 +275,20 @@ struct TerminalScreen: View {
                 if showChat { ContextTopButton(session: session, meta: session.chat.meta) }
                 // 작업 중 표시는 제목 아래 '● 작업 중'으로만(여기 돌던 표시는 겹쳐서 뺌. 사용자 결정 11-18)
                 if showChat { ArtifactsButton(chat: session.chat) }
-                if session.chatAvailable {
+                if let t = session.activeTool {
+                    // 🔐 탭: 채팅 모양 ↔ 터미널(12-09)
+                    Button {
+                        toolTermKey = showTool ? t.key : nil
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    } label: {
+                        Image(systemName: showTool ? "terminal" : "text.bubble")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundColor(Theme.text)
+                            .frame(width: 24, height: 40)
+                    }
+                    .accessibilityIdentifier("viewToggle")
+                    .accessibilityValue(showTool ? "chat" : "terminal")
+                } else if session.chatAvailable {
                     Button {
                         viewMode = showChat ? "terminal" : "chat"
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()

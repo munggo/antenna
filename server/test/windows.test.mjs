@@ -82,5 +82,18 @@ const s2 = new Map();
 staleFinishedIds(onlyDone, s2, 0, 30 * M);
 ok(JSON.stringify(staleFinishedIds(onlyDone, s2, 30 * M, 30 * M)) === JSON.stringify(["@5"]), "끝난 탭뿐이면 하나는 남김");
 
+// 🔐sudo·🔐암호 탭의 채팅 모양 화면(12-09): 작업 폴더를 적은 sudo 탭에만 읽은 정보(tool)를 얹고, 폴더 경로는 앱에 보내지 않음
+const toolRows = parseWindows(`${[
+  line({ window_id: "@20", window_index: 20, window_name: "🔐sudo", pane_id: "%20", "@sudo_stage": "confirm", "@sudo_dir": "/tmp/claude-sudo-a1" }),
+  line({ window_id: "@21", window_index: 21, window_name: "옛 sudo 탭", pane_id: "%21", "@sudo_stage": "running" }),
+  line({ window_id: "@22", window_index: 22, window_name: "끝난 뒤 남은 칸", pane_id: "%22", "@sudo_dir": "/tmp/claude-sudo-a2" }),
+].join("\n")}\n`);
+const asked = [];
+const app2 = forApp(toolRows, (d) => { asked.push(d); return { kind: "sudo", explain: "설명" }; });
+ok(toolRows[0].sudoDir === "/tmp/claude-sudo-a1" && app2.every((x) => !("sudoDir" in x) && !("id" in x)), "작업 폴더 경로는 맥 쪽에만(앱에는 안 감)");
+ok(app2[0].tool?.explain === "설명" && !app2[1].tool && !app2[2].tool && JSON.stringify(asked) === JSON.stringify(["/tmp/claude-sudo-a1"]),
+  "단계가 있고 폴더를 적은 탭만 읽어 얹음(옛 탭·단계 없는 탭은 안 읽음)");
+ok(!("tool" in forApp(toolRows, () => null)[0]), "읽을 것이 없으면 tool 없이 예전 모양");
+
 console.log(fail ? `실패 ${fail}개` : "모두 통과");
 process.exit(fail ? 1 : 0);

@@ -1808,6 +1808,12 @@ final class PiRemoteUITests: XCTestCase {
         openTab(n)
         // 1) 확인 단계: 버튼만 있고 글을 넣을 칸이 없다(여기에 비밀번호를 칠 수 없게)
         XCTAssertTrue(el("secretRun").waitForExistence(timeout: 10), "확인 단계에는 실행 버튼")
+        // 1') 채팅 모양(12-09): 까만 터미널 대신 맥이 보낸 말풍선에 설명, 명령은 접혀 있음, 단계 안내
+        let shows = { (s: String) in self.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", s, s)).firstMatch }
+        XCTAssertTrue(el("toolTab").waitForExistence(timeout: 10), "🔐sudo 탭은 채팅 모양으로 보여야 함")
+        XCTAssertTrue(shows("관리자 권한이 필요해요").exists && shows("시험 1: 가려진 입력란으로").exists, "말풍선에 제목과 설명")
+        XCTAssertFalse(shows("secret-got").exists, "명령은 처음엔 접혀 있음")
+        XCTAssertTrue(shows("아래에서 실행하거나 취소해 주세요").exists, "확인 단계 안내")
         XCTAssertTrue(el("secretShow").exists && el("secretCancel").exists, "명령 보기·취소 버튼")
         XCTAssertFalse(el("secretInput").exists || el("composerInput").exists, "확인 단계에는 입력란이 없어야 함")
         shot("qq-confirm")
@@ -1815,6 +1821,7 @@ final class PiRemoteUITests: XCTestCase {
         el("secretShow").tap()
         sleep(2)
         XCTAssertTrue(el("secretRun").exists && !el("secretInput").exists, "명령을 봐도 확인 단계 그대로")
+        XCTAssertTrue(shows("secret-got").waitForExistence(timeout: 5), "카드의 명령 보기가 말풍선의 명령을 펼쳐야 함")
         shot("qq-shown")
         // 3) 실행 → 가려진 칸이 나옴(비밀번호를 물을 때 넣는 곳). 비어 있으면 보낼 수 없다
         el("secretRun").tap()
@@ -1838,6 +1845,10 @@ final class PiRemoteUITests: XCTestCase {
             sleep(1)
         }
         XCTAssertEqual(got, pw, "가려서 보낸 글이 그 창에 그대로 전달돼야 함")
+        // 5') 채팅 모양에 실행 출력과 끝남이 보임(탭은 끝나고 3초 뒤 닫힘)
+        XCTAssertTrue(shows("받은 글자 수 \(pw.count)").waitForExistence(timeout: 10), "실행 출력이 채팅 모양에 보여야 함")
+        XCTAssertTrue(shows("끝났어요. 곧 이 탭이 닫혀요").waitForExistence(timeout: 8), "끝나면 끝났다고 보여야 함")
+        shot("qq-tool-done")
         // 6) 화면 어디에도, 쓰던 글 저장에도 남지 않음
         XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Tst-Pw'")).count, 0, "보낸 글이 화면에 보이면 안 됨")
         openTab(0)
@@ -1913,6 +1924,10 @@ final class PiRemoteUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 10), "확인 단계 없이 바로 가려진 입력란")
         XCTAssertFalse(el("secretRun").exists || el("composerInput").exists, "실행 버튼·보통 입력란이 없어야 함")
         XCTAssertEqual(field.placeholderValue, "눌러서 키보드 위 '암호'에서 고르기", "안내 글이 '암호'에서 고르라고 해야 함")
+        // 채팅 모양(12-09): 무엇의 비밀번호인지 말풍선에
+        let shows = { (s: String) in self.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", s)).firstMatch }
+        XCTAssertTrue(el("toolTab").waitForExistence(timeout: 10), "🔐암호 탭은 채팅 모양으로 보여야 함")
+        XCTAssertTrue(shows("로그인 비밀번호가 필요해요").exists && shows("시험 계정(example.com)").exists, "말풍선에 무엇의 비밀번호인지")
         shot("qq-password")
         field.tap()
         field.typeText(pw)
@@ -1925,7 +1940,14 @@ final class PiRemoteUITests: XCTestCase {
             sleep(1)
         }
         XCTAssertEqual(got, pw, "가려서 보낸 글이 그 창에 그대로 전달돼야 함")
+        XCTAssertTrue(shows("받았어요. 로그인 칸에 붙여 넣고").waitForExistence(timeout: 8), "받으면 받았다고 보여야 함")
+        shot("qq-password-done")
         XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Lg-Pw'")).count, 0, "보낸 글이 화면에 보이면 안 됨")
+        // 위 단추로 터미널 ↔ 채팅 모양
+        el("viewToggle").tap()
+        XCTAssertTrue(waitGone(el("toolTab"), 5), "터미널로 바꾸면 채팅 모양이 사라짐")
+        el("viewToggle").tap()
+        XCTAssertTrue(el("toolTab").waitForExistence(timeout: 5), "다시 누르면 채팅 모양")
     }
 
     /// OO. 보내기 버튼을 길게 누르면 '백그라운드로 보내기(새 탭)': 고르면 브리지가 같은 폴더의 새 탭을 열고 안내

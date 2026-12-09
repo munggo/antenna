@@ -1045,3 +1045,138 @@ struct PulsingDots: View {
         return 0.25 + 0.75 * up * up * (3 - 2 * up)
     }
 }
+
+/// 🔐sudo·🔐암호 탭을 까만 터미널 대신 채팅 모양으로(12-09 사용자: "터미널 시컴한 화면이 아니라 안테나 채팅 화면으로").
+/// 맥이 보낸 말풍선 하나에 무엇을 하는지, '명령 보기'로 펼치는 명령, 그 아래 단계(확인·비밀번호·실행 중·끝)와 출력.
+/// 실행·취소·비밀번호 넣기는 전처럼 아래 입력창 자리의 카드가 맡는다. 터미널은 위 단추로 언제든 볼 수 있다
+struct ToolTabView: View {
+    @ObservedObject var session: TerminalSession
+    /// 탭을 가리는 열쇠(TerminalSession.activeTool.key)
+    let key: String
+    let info: ToolTabInfo
+    /// 맥 탭 스크립트의 단계(@sudo_stage): confirm | password | badpassN | running | done
+    let stage: String
+    private var showCmd: Bool { session.toolCmdKey == key }
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    request
+                    // 읽는 순서: 요청 → 실행 출력 → 지금 단계(끝났어요 등)
+                    if info.kind == .sudo, !info.out.isEmpty { output }
+                    statusRow
+                    Color.clear.frame(height: 1).id("toolBottom")
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 18)
+            }
+            .onChange(of: info.out) { _ in withAnimation { proxy.scrollTo("toolBottom", anchor: .bottom) } }
+            .onChange(of: stage) { _ in withAnimation { proxy.scrollTo("toolBottom", anchor: .bottom) } }
+        }
+        .background(Theme.bg)
+        .accessibilityIdentifier("toolTab")
+    }
+
+    /// 맥이 보낸 요청 말풍선: 아이콘·제목·설명, 관리자 권한이면 '명령 보기'
+    private var request: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: info.kind == .sudo ? "lock.shield.fill" : "key.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(Theme.accent)
+                Text(info.kind == .sudo ? String(localized: "관리자 권한이 필요해요") : String(localized: "로그인 비밀번호가 필요해요"))
+                    .font(.system(size: Typo.row, weight: .semibold))
+                    .foregroundColor(Theme.text)
+            }
+            let body = info.kind == .sudo ? info.explain : info.label
+            if !body.isEmpty {
+                Text(body)
+                    .font(.system(size: Typo.row))
+                    .foregroundColor(Theme.text)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("toolExplain")
+            }
+            if info.kind == .sudo, !info.cmd.isEmpty {
+                Button {
+                    withAnimation(.easeOut(duration: 0.15)) { session.toolCmdKey = showCmd ? nil : key }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: showCmd ? "chevron.down" : "chevron.right").font(.system(size: 11, weight: .semibold))
+                        Text(showCmd ? String(localized: "명령 접기") : String(localized: "명령 보기"))
+                    }
+                    .font(.system(size: Typo.caption + 1, weight: .medium))
+                    .foregroundColor(Theme.muted)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("toolShowCmd")
+                if showCmd {
+                    CodeBlockView(lang: "sh", code: info.cmd)
+                        .accessibilityIdentifier("toolCmd")
+                }
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.surface))
+    }
+
+    /// 지금 단계 한 줄(그림 + 글)
+    private var statusRow: some View {
+        let s = status
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+            if s.spin {
+                ProgressView().controlSize(.small)
+            } else {
+                Image(systemName: s.icon).foregroundColor(s.color)
+            }
+            Text(s.text)
+                .font(.system(size: Typo.row - 1))
+                .foregroundColor(s.color == Theme.muted ? Theme.muted : Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 4)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("toolStatus")
+    }
+
+    private var status: (text: String, icon: String, color: Color, spin: Bool) {
+        if info.cancelled { return (String(localized: "취소했어요. 곧 이 탭이 닫혀요"), "xmark.circle.fill", Theme.muted, false) }
+        if info.kind == .password {
+            if info.done { return (String(localized: "받았어요. 로그인 칸에 붙여 넣고 곧 지워요"), "checkmark.circle.fill", Theme.green, false) }
+            if !info.error.isEmpty { return (String(localized: "맥 클립보드에 넣지 못했어요: \(info.error)"), "exclamationmark.triangle.fill", Theme.red, false) }
+            #if os(iOS)
+            return (String(localized: "아래 가려진 칸을 누르고 키보드 위 '암호'에서 골라 보내 주세요"), "key.fill", Theme.muted, false)
+            #else
+            return (String(localized: "아래 가려진 칸에 넣어 주세요"), "key.fill", Theme.muted, false)
+            #endif
+        }
+        if let code = info.code {
+            return code == 0
+                ? (String(localized: "끝났어요. 곧 이 탭이 닫혀요"), "checkmark.circle.fill", Theme.green, false)
+                : (String(localized: "실패했어요(종료 코드 \(code)). 곧 이 탭이 닫혀요"), "exclamationmark.triangle.fill", Theme.red, false)
+        }
+        if stage.hasPrefix("badpass") { return (String(localized: "비밀번호가 맞지 않아요. 다시 넣어 주세요"), "exclamationmark.triangle.fill", Theme.red, false) }
+        switch stage {
+        case "password": return (String(localized: "맥 로그인 비밀번호를 기다려요. 아래 칸에 넣어 주세요"), "lock.fill", Theme.muted, false)
+        case "running": return (String(localized: "실행 중이에요"), "", Theme.muted, true)
+        case "done": return (String(localized: "끝났어요. 곧 이 탭이 닫혀요"), "checkmark.circle.fill", Theme.green, false)
+        default: return (String(localized: "아래에서 실행하거나 취소해 주세요"), "hand.point.down.fill", Theme.muted, false)
+        }
+    }
+
+    /// 실행 출력(끝부분). 길면 앞이 잘렸다고 알림
+    private var output: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if info.outCut {
+                Text("앞부분은 줄였어요")
+                    .font(.system(size: Typo.caption))
+                    .foregroundColor(Theme.muted)
+            }
+            CodeBlockView(lang: "", code: info.out)
+                .accessibilityIdentifier("toolOutput")
+        }
+    }
+}

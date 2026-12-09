@@ -1,6 +1,6 @@
 #!/bin/sh
 # 앱 화면 시험(시뮬레이터): 모델이 필요 없는 것들을 환경 준비부터 정리까지 한 번에 돌린다(빌드 포함 10분쯤).
-#   LL 첫 화면에서 QR 링크로 연결 · PP 맥 주소와 확인 창 · QQ 관리자 권한 창(버튼 카드·가려진 입력란)·로그인 비밀번호 창(바로 가려진 칸, '암호' 안내) ·
+#   LL 첫 화면에서 QR 링크로 연결 · PP 맥 주소와 확인 창 · QQ 관리자 권한 창(채팅 모양·버튼 카드·가려진 입력란)·로그인 비밀번호 창(채팅 모양, 바로 가려진 칸, '암호' 안내) ·
 #   RR 한 번 쓰는 코드로 짝짓고 암호화 연결로 붙기 · SS 서랍의 백그라운드 칸(끝난 것 모두 닫기, 뒤에서 도는 작업 목록·종료) ·
 #   TT 사진 보관함에서 두 장 고르기(입력창 칸·그림·맥에 올리기, 걸린 시간은 기록에 '[TT]') · B 붙인 사진을 x 로 빼기 ·
 #   UU 맥북 배터리('연결됨' 옆 잔량, 충전기·낮음, 배터리 없는 맥) ·
@@ -138,7 +138,8 @@ nc -z 127.0.0.1 "$PORT" >/dev/null 2>&1 || { echo "시험 브리지가 뜨지 �
 # 1·2번 창의 명령은 'Password:' 를 찍고 터미널에서 가려 받은 글을 파일에 적는다. 창이 실행 전에 비밀번호를 확인할 때는 가짜 sudo
 # (test/fake-sudo.sh, 받은 것은 $W/fakesudo<n>/log)를 쓴다: 1·2번은 '이미 기억됨'(전처럼 바로 실행), 3·4번은 비밀번호가 필요함(맞는 것 right-pw)
 for n in 1 2 3 4; do
-  J="$D/sudo$n"
+  # 폴더 이름은 실제와 같은 꼴(claude-sudo-…): 브리지가 여기서 설명·명령·출력을 읽어 앱이 채팅 모양으로 그린다(12-09)
+  J="$D/claude-sudo-t$n"
   mkdir -p "$J" "$W/fakesudo$n"
   cp "$REPO/test/fake-sudo.sh" "$W/fakesudo$n/sudo"
   if [ $n -le 2 ]; then echo cached > "$W/fakesudo$n/mode"; else echo need > "$W/fakesudo$n/mode"; fi
@@ -160,8 +161,13 @@ for n in 1 2 3 4; do
 done
 # QQ: 로그인 비밀번호 받기 창(🔐암호). 진짜 탭(password-tab.sh)은 맥 클립보드에 넣으므로, 받은 글을 파일에 적는 창으로 흉내 낸다
 #     (단계는 그 탭처럼 running. 맥 쪽 동작은 claude-remote/test/password-run-e2e.mjs 가 따로 시험)
-N=$(tmux new-window -d -P -F '#{window_index}' -t "$S:" -n '🔐암호' "IFS= read -rs p; printf '%s' \"\$p\" > $W/password-got; sleep 60")
+#     채팅 모양으로 그릴 것(무엇의 비밀번호인지)은 진짜 탭처럼 작업 폴더의 label, 받으면 done
+PD="$D/claude-password-t1"
+mkdir -p "$PD"
+echo "시험 계정(example.com)" > "$PD/label"
+N=$(tmux new-window -d -P -F '#{window_index}' -t "$S:" -n '🔐암호' "IFS= read -rs p; printf '%s' \"\$p\" > $W/password-got; : > $PD/done; sleep 60")
 tmux set-option -w -t "$S:$N" @sudo_stage running
+tmux set-option -w -t "$S:$N" @sudo_dir "$PD"
 tmux set-option -w -t "$S:$N" cursor-style block
 echo "$N" > "$W/password-win"
 # SS: 서랍의 백그라운드 칸. 시킨 탭 하나와 백그라운드 탭 셋(일하는 중·끝남·끝났지만 뒤에서 셸이 돎), 뒤에서 셸이 도는 보통 탭.

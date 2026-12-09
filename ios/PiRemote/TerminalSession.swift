@@ -29,6 +29,8 @@ struct TmuxWindow: Identifiable, Equatable {
     var key: String = ""
     /// 비서 탭(맥 탭 옵션 @assistant, 12-08): 서랍 맨 위에 고정, 앱을 새로 켜면 이 탭부터, 단축어 '비서에게 말하기'가 이 탭으로 보냄
     var assistant: Bool = false
+    /// 🔐sudo·🔐암호 탭의 설명·명령·출력 등(맥 브리지 server/tool-tab.mjs, 12-09). 있으면 터미널 대신 채팅 모양으로 그림
+    var tool: ToolTabInfo? = nil
     var id: Int { index }
 
     /// '끝난 것 모두 닫기'로 닫을 탭: 결과를 보냈고, 다시 일하거나 묻지 않으며, 뒤에서 도는 일도 없음(맥 브리지 server/windows.mjs 와 같은 규칙)
@@ -339,6 +341,13 @@ final class TerminalSession: NSObject, ObservableObject {
         return w.sudo.isEmpty ? "unknown" : w.sudo
     }
     var isSecretTab: Bool { secretStage != nil }
+    /// 명령을 펼쳐 둔 🔐 탭(activeTool 의 key). 말풍선의 '명령 보기'와 아래 카드의 '명령 보기'가 같이 쓴다
+    @Published var toolCmdKey: String?
+    /// 지금 보는 🔐 탭의 설명·명령·출력(브리지가 읽어 줌, 12-09). 있으면 터미널 대신 채팅 모양(ToolTabView)으로 그린다
+    var activeTool: (key: String, info: ToolTabInfo, stage: String)? {
+        guard let w = windows.first(where: { $0.active }), w.name.hasPrefix("🔐"), let t = w.tool else { return nil }
+        return ("\(w.index)-\(w.key)-\(w.name)", t, w.sudo)
+    }
     /// 지금 보는 탭이 로그인 비밀번호 받기 창(🔐암호, 맥의 password-run.mjs 가 엶)인지. 가려진 칸에 아이폰 '암호' 자동 채우기를 띄운다
     var isPasswordTab: Bool { windows.first(where: { $0.active })?.name.hasPrefix("🔐암호") ?? false }
 
@@ -1017,7 +1026,8 @@ final class TerminalSession: NSObject, ObservableObject {
                                                         phase: a["phase"] as? String ?? "")
                                   },
                                   key: d["key"] as? String ?? "",
-                                  assistant: d["assistant"] as? Bool ?? false)
+                                  assistant: d["assistant"] as? Bool ?? false,
+                                  tool: (d["tool"] as? [String: Any]).flatMap(ToolTabInfo.init))
             }
             let battery = (obj["battery"] as? [String: Any]).flatMap { b -> MacBattery? in
                 guard let percent = b["percent"] as? Int else { return nil }
@@ -1490,4 +1500,34 @@ struct DelegatedItem: Decodable, Identifiable, Equatable {
         read = try c.decodeIfPresent(Bool.self, forKey: .read) ?? false
     }
     private enum CodingKeys: String, CodingKey { case id, at, name, window, ok, by, from, fromName, durationSec, text, read }
+}
+
+/// 🔐sudo·🔐암호 탭을 채팅 모양으로 그릴 것(server/tool-tab.mjs). 관리자 권한 탭: 설명·명령·출력(끝부분)·종료 코드·취소,
+/// 암호 탭: 무엇의 비밀번호인지·받음·오류·취소
+struct ToolTabInfo: Equatable {
+    enum Kind: String { case sudo, password }
+    let kind: Kind
+    var explain = ""
+    var cmd = ""
+    var out = ""
+    var outCut = false
+    var code: Int?
+    var cancelled = false
+    var label = ""
+    var done = false
+    var error = ""
+
+    init?(_ o: [String: Any]) {
+        guard let k = (o["kind"] as? String).flatMap(Kind.init(rawValue:)) else { return nil }
+        kind = k
+        explain = o["explain"] as? String ?? ""
+        cmd = o["cmd"] as? String ?? ""
+        out = o["out"] as? String ?? ""
+        outCut = o["outCut"] as? Bool ?? false
+        code = o["code"] as? Int
+        cancelled = o["cancelled"] as? Bool ?? false
+        label = o["label"] as? String ?? ""
+        done = o["done"] as? Bool ?? false
+        error = o["error"] as? String ?? ""
+    }
 }

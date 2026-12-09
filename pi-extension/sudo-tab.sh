@@ -11,6 +11,8 @@ stage() { [ -n "${TMUX_PANE:-}" ] && "$TMUX_BIN" set-option -w -t "$TMUX_PANE" @
 cancel() { stty echo 2>/dev/null; stage done; : > "$D/cancelled"; printf '\n  취소했어요. 탭을 닫아요.\n'; sleep 1; exit 0; }
 trap cancel INT
 
+# 작업 폴더를 창 옵션(@sudo_dir)에 적는다: 브리지가 여기서 설명·명령·출력·종료 코드를 읽어 폰 앱이 채팅 모양으로 그린다(12-09, server/tool-tab.mjs)
+[ -n "${TMUX_PANE:-}" ] && "$TMUX_BIN" set-option -w -t "$TMUX_PANE" @sudo_dir "$D" 2>/dev/null
 stage confirm
 printf '\n  \033[1;33m🔐 관리자 권한(sudo)이 필요해요\033[0m\n\n'
 sed 's/^/  /' "$D/explain" 2>/dev/null

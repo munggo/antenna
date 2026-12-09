@@ -1509,6 +1509,22 @@
         }
       }
     },
+    "관리자 권한이 필요해요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Admin rights needed"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "관리자 권한이 필요해요"
+          }
+        }
+      }
+    },
     "권한 모드" : {
       "localizations" : {
         "en" : {
@@ -1965,6 +1981,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "끝났어요"
+          }
+        }
+      }
+    },
+    "끝났어요. 곧 이 탭이 닫혀요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done. This tab will close soon"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "끝났어요. 곧 이 탭이 닫혀요"
           }
         }
       }
@@ -2813,6 +2845,22 @@
         }
       }
     },
+    "로그인 비밀번호가 필요해요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Login password needed"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "로그인 비밀번호가 필요해요"
+          }
+        }
+      }
+    },
     "로그인할 때 열기" : {
       "localizations" : {
         "en" : {
@@ -3069,6 +3117,22 @@
         }
       }
     },
+    "맥 로그인 비밀번호를 기다려요. 아래 칸에 넣어 주세요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for the Mac login password. Enter it below"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맥 로그인 비밀번호를 기다려요. 아래 칸에 넣어 주세요"
+          }
+        }
+      }
+    },
     "맥 배터리 %lld%%" : {
       "localizations" : {
         "en" : {
@@ -3145,6 +3209,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "맥 앞에서 해야 해요. 단추를 누르면 맥에 설정 창이 열려요."
+          }
+        }
+      }
+    },
+    "맥 클립보드에 넣지 못했어요: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't put it on the Mac clipboard: %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맥 클립보드에 넣지 못했어요: %@"
           }
         }
       }
@@ -4385,6 +4465,22 @@
         }
       }
     },
+    "받았어요. 로그인 칸에 붙여 넣고 곧 지워요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Got it. It will be pasted into the login field and cleared soon"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "받았어요. 로그인 칸에 붙여 넣고 곧 지워요"
+          }
+        }
+      }
+    },
     "발표 자료" : {
       "localizations" : {
         "en" : {
@@ -4825,6 +4921,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "브리지와 짝짓지 못했어요. 브리지가 켜져 있는지 확인해 주세요"
+          }
+        }
+      }
+    },
+    "비밀번호가 맞지 않아요. 다시 넣어 주세요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wrong password. Please try again"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "비밀번호가 맞지 않아요. 다시 넣어 주세요"
           }
         }
       }
@@ -5933,6 +6045,22 @@
         }
       }
     },
+    "실패했어요(종료 코드 %lld). 곧 이 탭이 닫혀요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed (exit code %lld). This tab will close soon"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "실패했어요(종료 코드 %lld). 곧 이 탭이 닫혀요"
+          }
+        }
+      }
+    },
     "실행" : {
       "localizations" : {
         "en" : {
@@ -5961,6 +6089,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "실행 중"
+          }
+        }
+      }
+    },
+    "실행 중이에요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Running"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "실행 중이에요"
           }
         }
       }
@@ -6013,6 +6157,38 @@
         }
       }
     },
+    "아래 가려진 칸에 넣어 주세요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter it in the hidden field below"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "아래 가려진 칸에 넣어 주세요"
+          }
+        }
+      }
+    },
+    "아래 가려진 칸을 누르고 키보드 위 '암호'에서 골라 보내 주세요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap the hidden field below and pick it from 'Passwords' above the keyboard"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "아래 가려진 칸을 누르고 키보드 위 '암호'에서 골라 보내 주세요"
+          }
+        }
+      }
+    },
     "아래 입력창에 써서 보내 주세요" : {
       "localizations" : {
         "en" : {
@@ -6025,6 +6201,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "아래 입력창에 써서 보내 주세요"
+          }
+        }
+      }
+    },
+    "아래에서 실행하거나 취소해 주세요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Run or cancel below"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "아래에서 실행하거나 취소해 주세요"
           }
         }
       }
@@ -6197,6 +6389,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "압축 직후라 다음 답변 뒤에 다시 계산돼요"
+          }
+        }
+      }
+    },
+    "앞부분은 줄였어요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Earlier output trimmed"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "앞부분은 줄였어요"
           }
         }
       }
@@ -8337,6 +8545,22 @@
         }
       }
     },
+    "채팅·터미널 바꾸기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch chat and terminal"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "채팅·터미널 바꾸기"
+          }
+        }
+      }
+    },
     "채팅·터미널 바꾸기 (⌘I)" : {
       "localizations" : {
         "en" : {
@@ -8557,6 +8781,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "취소"
+          }
+        }
+      }
+    },
+    "취소했어요. 곧 이 탭이 닫혀요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelled. This tab will close soon"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "취소했어요. 곧 이 탭이 닫혀요"
           }
         }
       }

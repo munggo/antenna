@@ -23,8 +23,12 @@ struct MacMainView: View {
     @State private var detailHeight: CGFloat = 0
 
     private var showChat: Bool { session.chatAvailable && viewMode == "chat" }
+    /// 🔐sudo·🔐암호 탭을 터미널로 보기로 고른 탭(위 줄 단추). 다른 🔐 탭이 열리면 다시 채팅 모양부터(12-09)
+    @State private var toolTermKey: String?
+    private var showTool: Bool { session.activeTool.map { $0.key != toolTermKey } ?? false }
+    private var hideTerminal: Bool { showChat || showTool }
     private var active: TmuxWindow? { session.windows.first(where: \.active) }
-    private var pageColor: SwiftUI.Color { showChat ? Theme.bg : session.terminalBg }
+    private var pageColor: SwiftUI.Color { hideTerminal ? Theme.bg : session.terminalBg }
 
     var body: some View {
         // 컴파일러가 한 식으로 형 검사를 끝내도록 덩어리로 나눔(창 틀 → 창들 → 확인 창)
@@ -41,7 +45,7 @@ struct MacMainView: View {
         .onDisappear { session.setTerminalVisible(false) }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in updateVisible() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in updateVisible() }
-        .onChange(of: showChat) { _ in
+        .onChange(of: hideTerminal) { _ in
             updateVisible()
             focusForMode()
         }
@@ -77,7 +81,16 @@ struct MacMainView: View {
                     ArtifactsButton(chat: session.chat)
                         .help(Text("이 대화의 아티팩트"))
                 }
-                if session.chatAvailable {
+                if let t = session.activeTool {
+                    Picker("보기", selection: Binding(get: { showTool ? "chat" : "terminal" },
+                                                     set: { toolTermKey = $0 == "chat" ? nil : t.key })) {
+                        Label("채팅", systemImage: "text.bubble").tag("chat")
+                        Label("터미널", systemImage: "terminal").tag("terminal")
+                    }
+                    .pickerStyle(.segmented)
+                    .labelStyle(.iconOnly)
+                    .help("채팅·터미널 바꾸기")
+                } else if session.chatAvailable {
                     Picker("보기", selection: $viewMode) {
                         Label("채팅", systemImage: "text.bubble").tag("chat")
                         Label("터미널", systemImage: "terminal").tag("terminal")
@@ -161,9 +174,21 @@ struct MacMainView: View {
             // 터미널은 늘 배치해 크기·내용을 유지하고, 채팅일 때는 가린다
             MacTerminalHost(view: session.terminalView)
                 .padding(6)
-                .opacity(showChat ? 0 : 1)
-                .allowsHitTesting(!showChat)
-            if showChat {
+                .opacity(hideTerminal ? 0 : 1)
+                .allowsHitTesting(!hideTerminal)
+            if showTool, let t = session.activeTool {
+                // 🔐 탭: 채팅 모양 + 아래 입력창 자리의 실행·취소·비밀번호 카드(폰과 같은 카드)
+                VStack(spacing: 0) {
+                    ToolTabView(session: session, key: t.key, info: t.info, stage: t.stage)
+                        .frame(maxWidth: 792)
+                        .frame(maxWidth: .infinity)
+                    InputBar(session: session, chat: session.chat, meta: session.chat.meta)
+                        .id(textScale)
+                        .frame(maxWidth: 792)
+                        .frame(maxWidth: .infinity)
+                        .layoutPriority(1)
+                }
+            } else if showChat {
                 VStack(spacing: 0) {
                     ChatView(store: session.chat, session: session, thumbs: session.thumbs, meta: session.chat.meta)
                         .id(textScale)
@@ -247,12 +272,12 @@ struct MacMainView: View {
     #endif
 
     private func updateVisible() {
-        session.setTerminalVisible(NSApp.isActive && !showChat)
+        session.setTerminalVisible(NSApp.isActive && !hideTerminal)
     }
 
     /// 보기에 맞춰 키 입력을 받을 곳: 채팅이면 입력창, 터미널이면 터미널(가려진 터미널이 키를 먹지 않게)
     private func focusForMode() {
-        if showChat {
+        if hideTerminal {
             session.inputFocused = true
         } else {
             session.inputFocused = false

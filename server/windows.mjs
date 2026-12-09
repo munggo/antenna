@@ -10,6 +10,7 @@
  * - 비서 탭은 @assistant = 1(세션에 하나. 앱 서랍 맨 위에 고정되고, 단축어 '비서에게 말하기'가 이 탭으로 보냄, 12-08)
  * 작성: 서문교
  */
+import { toolTabInfo } from "./tool-tab.mjs";
 const SEP = ":::";
 
 /**
@@ -22,7 +23,7 @@ export const SEEN_HOOK = "after-select-window[47]";
 export const SEEN_HOOK_CMD = `if-shell -F '#{==:#{@pi_status},yourturn}' 'set-option -w @pi_status ""'`;
 const FIELDS = ["window_id", "window_index", "window_name", "window_active", "@pi_status", "@sudo_stage", "pane_id",
   "@bg_by", "@bg_started", "@bg_done", "@bg_from", "@bg_origin", "@ai_jobs", "@ai_model", "@ai_thinking",
-  "@ai_account", "@ai_account_pin", "@ai_account_next", "@ai_account_phase", "@assistant"];
+  "@ai_account", "@ai_account_pin", "@ai_account_next", "@ai_account_phase", "@assistant", "@sudo_dir"];
 export const WINDOW_FORMAT = FIELDS.map((f) => `#{${f}}`).join(SEP);
 
 /**
@@ -33,10 +34,10 @@ export const WINDOW_FORMAT = FIELDS.map((f) => `#{${f}}`).join(SEP);
  */
 export function parseWindows(out) {
   const rows = String(out ?? "").split("\n").filter(Boolean).map((line) => {
-    const [id, index, name, active, status, sudo, pane, by, started, done, from, origin, jobs, model, thinking, acNow, acPin, acNext, acPhase, assistant] = line.split(SEP);
+    const [id, index, name, active, status, sudo, pane, by, started, done, from, origin, jobs, model, thinking, acNow, acPin, acNext, acPhase, assistant, sudoDir] = line.split(SEP);
     const account = acNow ? { now: acNow, pin: acPin || "", next: acNext || "", phase: acPhase || "" } : null;
     return { id, index: parseInt(index, 10), name: name || "", active: active === "1", status: status || "", sudo: sudo || "",
-      pane, by, started, done, from: from || origin || "", jobs: jobs || "", model: model || "", thinking: thinking || "", account, assistant: assistant === "1" };
+      pane, by, started, done, from: from || origin || "", jobs: jobs || "", model: model || "", thinking: thinking || "", account, assistant: assistant === "1", sudoDir: sudoDir || "" };
   });
   const byPane = new Map(rows.map((r) => [r.pane, r]));
   return rows.map((r) => {
@@ -45,12 +46,18 @@ export function parseWindows(out) {
       ? { by: r.by, started: Number(r.started) || 0, done: Number(r.done) || 0, from: src ? src.index : null, fromName: src ? src.name : "" }
       : null;
     return { id: r.id, index: r.index, name: r.name, active: r.active, status: r.status, sudo: r.sudo, bg, jobs: r.jobs, model: r.model, thinking: r.thinking, account: r.account, key: r.pane || "",
-      ...(r.assistant ? { assistant: true } : {}) };
+      ...(r.assistant ? { assistant: true } : {}), ...(r.sudoDir ? { sudoDir: r.sudoDir } : {}) };
   });
 }
 
-/** 앱에 보낼 모양(창 고유 번호는 뺌) */
-export const forApp = (windows) => windows.map(({ id, ...w }) => w);
+/**
+ * 앱에 보낼 모양(창 고유 번호·작업 폴더 경로는 뺌). 🔐sudo·🔐암호 탭(단계가 있고 작업 폴더를 적은 탭)은
+ * 그 폴더에서 읽은 설명·명령·출력 등을 tool 로 얹어 앱이 채팅 모양으로 그린다(12-09, tool-tab.mjs)
+ */
+export const forApp = (windows, readTool = toolTabInfo) => windows.map(({ id, sudoDir, ...w }) => {
+  const tool = sudoDir && w.sudo ? readTool(sudoDir) : null;
+  return tool ? { ...w, tool } : w;
+});
 
 /** '끝난 것 모두 닫기'로 닫을 탭인지: 결과를 보낸 백그라운드 탭 가운데 다시 일하거나 묻지 않고, 뒤에서 도는 일도 없는 것(앱도 같은 규칙) */
 export const isFinishedBackground = (w) => Boolean(w.bg && w.bg.done > 0 && w.status !== "working" && w.status !== "asking" && !w.jobs);
