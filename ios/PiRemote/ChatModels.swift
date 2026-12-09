@@ -61,6 +61,15 @@ struct ChatMessage: Codable, Identifiable, Equatable {
     // bash (! 명령)
     let command: String?
     let exitCode: Int?
+    /// user 인데 연결부가 넣은 맡긴 일 결과: 내 말풍선 대신 결과 카드(글은 결과만)
+    var delegated: DelegatedRef? = nil
+}
+
+/// 채팅의 맡긴 일 결과 카드: 무슨 일(이름)·몇 번 탭·끝났는지 멈췄는지
+struct DelegatedRef: Codable, Equatable {
+    let name: String
+    let window: Int?
+    let ok: Bool?
 }
 
 /// 작업 중에 받아 둔(끼워넣기 대기) 메시지. pi 가 대화에 넣으면 목록에서 빠진다.

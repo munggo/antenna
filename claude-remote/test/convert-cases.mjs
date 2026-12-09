@@ -1,7 +1,7 @@
 // Claude Code 대화 기록 → 폰 메시지 변환 판정 시험: node claude-remote/test/convert-cases.mjs
 import { closeSync, openSync, readdirSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { answerDone, answerKeys, belowInput, cleanUserText, closeMention, CLOUDFLARE_BLOCK, CLOUDFLARE_NOTE, createConverter, describeTool, dialogOpen, ESC_CANCEL, limitCard, limitStopped, modelLimit, pickerEffort, resetFromText, resetText, screenBusy, prettyModel, questionAnswer, queueIndex, readStart } from "../claude-feed.mjs";
+import { answerDone, answerKeys, belowInput, cleanUserText, closeMention, CLOUDFLARE_BLOCK, CLOUDFLARE_NOTE, createConverter, delegatedOf, describeTool, dialogOpen, ESC_CANCEL, limitCard, limitStopped, modelLimit, pickerEffort, resetFromText, resetText, screenBusy, prettyModel, questionAnswer, queueIndex, readStart } from "../claude-feed.mjs";
 
 let fail = 0;
 const ok = (c, n) => { console.log(`${c ? "통과" : "실패"}: ${n}`); if (!c) fail++; };
@@ -300,6 +300,25 @@ ok(files.length > 0 && bad === 0 && total > 0, `최근 실제 기록 ${files.len
   ok(c.lastAnswerText() === "", "멈춘 뒤 마지막 답의 글은 비어 있음(전과 같음)");
   const [u] = c.add(said("x5", "왜 [Request interrupted by user] 가 보이지?"));
   ok(u?.role === "user", "멈춤 표시를 말한 사람 글은 그대로 말풍선");
+}
+
+// 맡긴 일 결과(12-09 사용자: 내가 보낸 글처럼 보여 눈에 안 띔): 연결부가 넣은 머리줄·끝줄을 알아보고 결과 카드 정보로
+{
+  const ko = "[맡긴 일 끝] '⚙️ 국어 비문학 복습'(탭 50)\n코드 2개를 만들었습니다.\n\n남은 작업 없음\n\n(맡긴 일의 결과예요. 확인하고 한두 줄로만 답해 주세요)";
+  const d = delegatedOf(ko);
+  ok(d?.name === "⚙️ 국어 비문학 복습" && d.window === 50 && d.ok === true, `이름·탭·끝남 → ${JSON.stringify(d)}`);
+  ok(d?.text === "코드 2개를 만들었습니다.\n\n남은 작업 없음", `결과 글만(AI 에게 하는 끝줄은 뺌) → ${JSON.stringify(d?.text)}`);
+  const st = delegatedOf("[맡긴 일 멈춤] '빌드 고치기'(탭 52)\n서명 키가 없어요\n\n(맡긴 일의 결과예요. 확인하고 한두 줄로만 답해 주세요)");
+  ok(st?.ok === false && st.text === "서명 키가 없어요", "멈춘 결과");
+  const en = delegatedOf("[Delegated task done] 'Fix build' (tab 7)\nAll green\n\n(This is the result of a delegated task. Check it and reply in a line or two)");
+  ok(en?.name === "Fix build" && en.window === 7 && en.ok && en.text === "All green", "영어 머리줄");
+  ok(delegatedOf("[맡긴 일 끝] '빈 결과'(탭 3)\n\n\n(맡긴 일의 결과예요. 확인하고 한두 줄로만 답해 주세요)")?.text === "", "결과 글이 비어도 카드");
+  ok(delegatedOf("맡긴 일 끝났어? '국어'(탭 50)") === null && delegatedOf("앞말 [맡긴 일 끝] '가'(탭 1)") === null, "내가 친 비슷한 글은 그대로");
+  const c = createConverter();
+  const out = c.add({ type: "user", uuid: "dg1", message: { role: "user", content: ko } });
+  ok(out[0]?.role === "user" && out[0].delegated?.window === 50 && out[0].text.startsWith("코드 2개") && !out[0].text.includes("한두 줄로만"), "대화 변환: 결과 카드 정보를 붙인 메시지");
+  const plain = c.add({ type: "user", uuid: "dg2", message: { role: "user", content: "그냥 보낸 글" } });
+  ok(plain[0]?.text === "그냥 보낸 글" && plain[0].delegated === undefined, "보통 글에는 붙지 않음");
 }
 
 console.log(fail ? `실패 ${fail}개` : "모두 통과");

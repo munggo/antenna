@@ -87,6 +87,9 @@ agentCall("ta5", "aag5", { description: "깊이 지정", subagent_type: "Explore
 agentCall("ta6", "aag6", { description: "갈래", subagent_type: "fork" }, "claude-opus-5-5", -38_000);
 call("ta7", "Agent", { description: "끝까지 기다림", prompt: "x", subagent_type: "general-purpose" }, -37_500);
 result("ta7", "다 했어요", { status: "completed", agentId: "aag7", resolvedModel: "claude-opus-5-5" }, -37_500);
+// 뒤에서 돌리기로 불렀어도 결과에 완료가 오면 끝까지 기다린 것: 끝 알림이 오지 않으니 넣지 않음(12-09 사용자 보고: 끝난 에이전트가 '2시간째'로 남음)
+call("ta9", "Agent", { description: "뒤로 불렀지만 바로 끝남", prompt: "x", subagent_type: "web-fetch", run_in_background: true }, -37_200);
+result("ta9", "보고는 따로 보냄", { status: "completed", agentId: "agdone", resolvedModel: "claude-haiku-5-5" }, -37_200);
 agentCall("ta8", "aag8", { description: "정의에 깊이", subagent_type: "reviewer" }, "claude-haiku-5-5", -37_000);
 call("tm1", "Monitor", { command: "tail -f x", description: "빌드 지켜보기" }, -30_000);
 result("tm1", "Monitor started (task bmo1)", { taskId: "bmo1" }, -30_000);
@@ -112,6 +115,18 @@ call("ta2", "Agent", { description: "멈춘 에이전트", prompt: "x", run_in_b
 result("ta2", "Async agent launched successfully.\nagentId: aag2", { isAsync: true, agentId: "aag2" });
 call("ts2", "TaskStop", { task_id: "aag2" });
 result("ts2", "{\"message\":\"Successfully stopped task: aag2\"}", { message: "Successfully stopped task: aag2", task_id: "aag2", task_type: "local_agent" });
+// 없는 작업에 멈춤 도구를 쓰면 '없음' 오류가 옴: 이미 끝난 것이니 목록에서 뺌(12-09 사용자 보고: 앱의 '종료'를 눌러도 남음)
+call("ta10", "Agent", { description: "알림 없이 사라진 에이전트", prompt: "x" });
+result("ta10", "Async agent launched successfully.\nagentId: agstale", launched("agstale", "claude-opus-5-5"));
+call("ts10", "TaskStop", { task_id: "agstale" });
+put({ type: "user", toolUseResult: "Error: No task found with ID: agstale",
+  message: { role: "user", content: [{ type: "tool_result", tool_use_id: "ts10", is_error: true, content: "<tool_use_error>No task found with ID: agstale</tool_use_error>" }] } });
+// 다른 까닭으로 멈춤 도구가 실패하면 그대로 둠
+call("ta11", "Agent", { description: "멈춤 실패", prompt: "x" });
+result("ta11", "Async agent launched successfully.\nagentId: agkeep", launched("agkeep", "claude-opus-5-5"));
+call("ts11", "TaskStop", { task_id: "agkeep" });
+put({ type: "user", toolUseResult: "Error: permission denied",
+  message: { role: "user", content: [{ type: "tool_result", tool_use_id: "ts11", is_error: true, content: "<tool_use_error>permission denied</tool_use_error>" }] } });
 note("bmo1", "event");   // 감시의 이벤트 알림: 끝이 아님
 call("tb3", "Bash", { command: "ls", description: "알림 없이 끝난 셸", run_in_background: true });
 result("tb3", bgText("bsh3", `${ROOT}/bsh3.output`), { backgroundTaskId: "bsh3" });
@@ -141,7 +156,7 @@ try {
   await sleep(1200);
   const list = (await ask()) ?? [];
   const ids = list.map((j) => j.id).join(",");
-  ok(ids === "bsh1,aag1,aag3,aag4,aag5,aag6,aag8,bmo1,bmo5,bmo6", `1) 목록은 도는 셸·에이전트·감시만, 시작 순(${ids})`);
+  ok(ids === "agkeep,bsh1,aag1,aag3,aag4,aag5,aag6,aag8,bmo1,bmo5,bmo6", `1) 목록은 도는 셸·에이전트·감시만, 시작 순(${ids})`);
   const s1 = list.find((j) => j.id === "bsh1");
   ok(s1?.kind === "shell" && s1.title === "긴 시험 돌리기" && /진행 2/.test(s1.tail ?? ""), `1) 셸: 이름은 설명, 최근 출력(${JSON.stringify(s1?.tail)})`);
   const a1 = list.find((j) => j.id === "aag1");
@@ -165,6 +180,8 @@ try {
   ok(info("aag8") === "reviewer|Haiku 5.5|max", `6) 사용자 정의 에이전트의 깊이(${info("aag8")})`);
   ok(info("aag1") === "general-purpose||", `6) 예전 판 기록(결과에 모델 없음)은 모델·깊이를 비움(${info("aag1")})`);
   ok(!/aag7/.test(ids), "6) 끝까지 기다린 하위 에이전트는 뒤에서 도는 일이 아님");
+  ok(!/agdone/.test(ids), "6) 뒤에서 돌리기로 불렀어도 결과에 완료가 왔으면 넣지 않음(끝 알림이 오지 않음)");
+  ok(!/agstale/.test(ids) && /agkeep/.test(ids), "1) 멈춤 도구가 '그런 작업이 없다'고 하면 뺌(다른 오류면 그대로)");
   ok(!("model" in (list.find((j) => j.id === "bsh1") ?? {})), "6) 셸에는 모델이 없음");
 
   // 6) 맥 화면 한 줄: 이 칸이 맡긴 백그라운드 탭(아직 일하거나 다시 일하는 것만)과 에이전트
@@ -188,11 +205,11 @@ try {
   ok(["에이전트 general-purpose Opus 5.5 매우 높음", "에이전트 Explore Haiku 5.5 · ", "에이전트 Explore Haiku 5.5 낮음", "에이전트 fork Opus 5.5 매우 높음", "에이전트 reviewer Haiku 5.5 최대"].every((s) => bgl.includes(s)),
     `6) 에이전트마다 종류·모델·깊이(${bgl})`);
 
-  // 7) 서랍의 수(@ai_jobs): 화면 모드 줄에서 센 것(셸 1·에이전트 2)에 대화 기록으로 아는 수(에이전트 6·감시 3)를 합침.
+  // 7) 서랍의 수(@ai_jobs): 화면 모드 줄에서 센 것(셸 1·에이전트 2)에 대화 기록으로 아는 수(에이전트 7·감시 3)를 합침.
   //    11-17 사용자 보고: 요즘 Claude Code 는 에이전트 수를 모드 줄에 쓰지 않아 서랍에 '백그라운드 작업'이 안 보였다(목록에는 있는데 수는 없음)
   const jobsOpt = await waitFor(() => { const v = tm("show-options", "-w", "-v", "-t", pane, "@ai_jobs") ?? ""; return /감시/.test(v) ? v : ""; }, 5000)
     || (tm("show-options", "-w", "-v", "-t", pane, "@ai_jobs") ?? "");
-  ok(jobsOpt === "셸 1개 · 에이전트 6개 · 감시 3개", `7) 서랍의 수는 종류마다 화면과 대화 기록 가운데 큰 쪽, 끝난 감시는 세지 않음(${jobsOpt})`);
+  ok(jobsOpt === "셸 1개 · 에이전트 7개 · 감시 3개", `7) 서랍의 수는 종류마다 화면과 대화 기록 가운데 큰 쪽, 끝난 감시는 세지 않음(${jobsOpt})`);
   const shownSum = [...jobsOpt.matchAll(/(\d+)개/g)].reduce((s, m) => s + Number(m[1]), 0);
   ok(shownSum === list.length, `7) 서랍의 수(${shownSum})가 눌러서 보는 목록의 수(${list.length})와 같음`);
   const lineEnd = (await waitFor(() => (/ · 셸 1 · 감시 3$/.test(lineNow()) ? lineNow() : ""), 5000)) || lineNow();

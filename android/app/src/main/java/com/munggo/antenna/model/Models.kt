@@ -78,6 +78,16 @@ data class ChatMessage(
     val artifact: ArtifactRef? = null,
     val command: String? = null,    // bash(! 명령)
     val exitCode: Int? = null,
+    /** user 인데 연결부가 넣은 맡긴 일 결과: 내 말풍선 대신 결과 카드(글은 결과만) */
+    val delegated: DelegatedRef? = null,
+)
+
+/** 채팅의 맡긴 일 결과 카드: 무슨 일(이름)·몇 번 탭·끝났는지 멈췄는지 */
+@Serializable
+data class DelegatedRef(
+    val name: String = "",
+    val window: Int? = null,
+    val ok: Boolean? = null,
 )
 
 /** 작업 중에 받아 둔(끼워넣기 대기) 메시지 */

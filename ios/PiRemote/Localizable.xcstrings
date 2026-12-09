@@ -45,6 +45,22 @@
         }
       }
     },
+    " · 탭 %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " · tab %lld"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " · 탭 %lld"
+          }
+        }
+      }
+    },
     " 초기화" : {
       "localizations" : {
         "en" : {
@@ -1377,6 +1393,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "결과함, 새 결과 %lld"
+          }
+        }
+      }
+    },
+    "결과함에서 보기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View in results"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "결과함에서 보기"
           }
         }
       }
@@ -2985,6 +3017,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "맡긴 일 결과가 없어요"
+          }
+        }
+      }
+    },
+    "맡긴 일 끝" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delegated task done"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맡긴 일 끝"
+          }
+        }
+      }
+    },
+    "맡긴 일 멈춤" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delegated task stopped"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맡긴 일 멈춤"
           }
         }
       }

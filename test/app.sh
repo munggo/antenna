@@ -33,6 +33,7 @@
 #       말소리가 없거나 오류면 알림, ✕ 는 맥에 보내지 않음. 녹음은 앱의 가짜 마이크(PI_REMOTE_FAKE_MIC), 받아쓰기는 test/fake-stt.mjs) ·
 #   AAJ 비서 탭(길게 눌러 '비서로 정하기' → 서랍 맨 위 고정, 새로 켜면 그 탭부터, 단축어 '비서에게 말하기'의 말이 그 탭에 들어감, '비서에서 빼기') ·
 #   AAK 영상 첨부(사진 보관함에서 영상 → 칸에 ▶·길이·진행률, 줄여 올리고 소리 받아쓰기, 말풍선 영상 칸, 맥에 가는 영상 묶음 글·줄인 영상 크기) ·
+#   AAP 맡긴 일 결과 카드(연결부가 넣은 결과가 내 말풍선 대신 화면 폭 카드로, 끝남·멈춤, 접힌 글은 꾸밈 기호 없이, 눌러 펼침, '결과함에서 보기'로 그 결과가 펼쳐짐. 가짜 피드 --delegated) ·
 #   AAO 대기 글 취소(작업 중인 Claude Code 탭의 대기 말풍선 옆 작은 '취소', 누르면 그 말풍선만 사라지고 맥에 unqueue. 가짜 피드 --queue) ·
 #   AAN 맡긴 일 결과함(서랍 칸의 '결과함 · 새 결과 1', 누르면 결과만 모인 창, 펼치면 본 것으로, 알림을 누른 것처럼 열면 그 결과가 펼쳐짐) ·
 #   AAM 맥에 비밀번호 창·권한 창이 뜨면 입력창 위 카드(가짜 창 목록 파일, '맥 화면에서 넣기'로 가려진 입력칸과 함께 맥 화면, 닫히면 카드도 내려감) ·
@@ -74,6 +75,9 @@ cleanup() {
   [ -f "$D/fold.sock" ] && rm -f "$(cat "$D/fold.sock")"
   [ -f "$D/acct.pid" ] && kill "$(cat "$D/acct.pid")" 2>/dev/null                    # AAC 의 계정 시험 가짜 피드
   [ -f "$D/acct.sock" ] && rm -f "$(cat "$D/acct.sock")"
+  [ -f "$D/dcard.pid" ] && kill "$(cat "$D/dcard.pid")" 2>/dev/null                  # AAP 의 결과 카드 시험 가짜 피드
+  [ -f "$D/dcard.sock" ] && rm -f "$(cat "$D/dcard.sock")"
+  rm -f "$W/dcard-win"
   [ -f "$D/queue.pid" ] && kill "$(cat "$D/queue.pid")" 2>/dev/null                  # AAO 의 대기 글 취소 시험 가짜 피드
   [ -f "$D/queue.sock" ] && rm -f "$(cat "$D/queue.sock")"
   rm -f "$W/queue-win" "$W/unqueue-cmds"
@@ -231,6 +235,13 @@ rm -f "$W/unqueue-cmds"
 "$NODE" "$REPO/test/fake-feed.mjs" "$QWIN_PANE" "$W" --queue > "$D/queue.log" 2>&1 &
 echo $! > "$D/queue.pid"
 echo "$QWIN" > "$W/queue-win"
+# AAP: 맡긴 일 결과 카드. 가짜 피드가 연결부가 넣은 결과 둘을 줌(이름·탭은 AAN 의 결과함 자료와 같음). 창 번호는 /tmp/ptest/dcard-win 에
+DWIN=$(bgwin '결과카드시험')
+DWIN_PANE=$(tmux display -p -t "$S:$DWIN" '#{pane_id}')
+echo "$HOME/.cache/pi-remote/feed/$(printf '%s' "$DWIN_PANE" | tr -d '%').sock" > "$D/dcard.sock"
+"$NODE" "$REPO/test/fake-feed.mjs" "$DWIN_PANE" "$W" --delegated > "$D/dcard.log" 2>&1 &
+echo $! > "$D/dcard.pid"
+echo "$DWIN" > "$W/dcard-win"
 # AAI: 음성 입력. 셸 탭 하나(바로 보낸 글이 셸에서 돌아 /tmp/ptest/voice-sent 를 만듦). 창 번호는 /tmp/ptest/voice-win 에
 bgwin '음성시험' > "$W/voice-win"
 # 둘째 셸 탭: 받아쓰는 사이 이 탭으로 옮겨도 바로 보내기가 녹음한 탭(voice-pane)에 가는지, 탭마다 입력창 글이 따로인지
@@ -292,7 +303,7 @@ xcrun simctl keychain "$SIM" reset
 echo $! > "$D/pb.pid"
 
 ONLY=""
-for t in testLL_TokenScreenQR testPP_PairLinkHosts testQQ_SecretInput testQQ_SecretFaceID testQQ_PasswordTab testRR_PairCode testSS_BackgroundDrawer testTT_PhotoPicker testUU_MacBattery testVV_UpdatesAndTildes testWW_ShortcutTask testXX_ClaudeContext testYY_FoldLongMessages testZZ_NewTabTool testAAA_UsageRings testAAB_WorkingDotsStay testAAC_AccountChip testAAD_MacImagePath testAAE_TabCache testAAF_SelectAcrossParagraphs testAAG_TextSize testAAH_MacScreen testAAI_VoiceInput testAAJ_AssistantTab testAAK_VideoAttach testAAL_ShellPrompt testAAM_MacPrompt testAAN_DelegatedInbox testAAO_CancelQueued testB_RemoveAttachment; do
+for t in testLL_TokenScreenQR testPP_PairLinkHosts testQQ_SecretInput testQQ_SecretFaceID testQQ_PasswordTab testRR_PairCode testSS_BackgroundDrawer testTT_PhotoPicker testUU_MacBattery testVV_UpdatesAndTildes testWW_ShortcutTask testXX_ClaudeContext testYY_FoldLongMessages testZZ_NewTabTool testAAA_UsageRings testAAB_WorkingDotsStay testAAC_AccountChip testAAD_MacImagePath testAAE_TabCache testAAF_SelectAcrossParagraphs testAAG_TextSize testAAH_MacScreen testAAI_VoiceInput testAAJ_AssistantTab testAAK_VideoAttach testAAL_ShellPrompt testAAM_MacPrompt testAAN_DelegatedInbox testAAO_CancelQueued testAAP_DelegatedCard testB_RemoveAttachment; do
   if [ $# -eq 0 ]; then ONLY="$ONLY -only-testing:PiRemoteUITests/PiRemoteUITests/$t"; continue; fi
   for want in "$@"; do case "$t" in *"$want"*) ONLY="$ONLY -only-testing:PiRemoteUITests/PiRemoteUITests/$t" ;; esac; done
 done

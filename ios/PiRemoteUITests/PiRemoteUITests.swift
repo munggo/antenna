@@ -3347,6 +3347,39 @@ final class PiRemoteUITests: XCTestCase {
         shot("aan-notif")
     }
 
+    /// AAP. 맡긴 일 결과 카드(12-09 사용자: 비서에게 온 결과가 내가 보낸 글 같고 눈에 안 띔). 연결부가 넣은 결과는 내 말풍선 대신
+    ///      화면 폭 카드로: 끝남·멈춤 제목, '· 이름 · 탭 N', 접힌 글은 꾸밈 기호 없이, 눌러 펼침, '결과함에서 보기'로 그 결과가 펼쳐진 결과함.
+    ///      결과 둘은 test/fake-feed.mjs --delegated 가 주고, 이름·탭은 결과함 시험 자료(test/app.sh 의 delegated.json)와 같다
+    func testAAP_DelegatedCard() throws {
+        guard let text = try? String(contentsOfFile: "/tmp/ptest/dcard-win", encoding: .utf8),
+              let win = Int(text.trimmingCharacters(in: .whitespacesAndNewlines)) else { throw XCTSkip("결과 카드 시험 탭 준비 안 됨") }
+        let hasText = { (s: String) in self.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", s, s)).count > 0 }
+        relaunch(test: "")
+        openTab(win)
+        let cards = app.descendants(matching: .any).matching(identifier: "delegatedCard")
+        XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 20), "결과 카드가 보여야 함")
+        XCTAssertEqual(cards.count, 2, "결과 둘 다 카드")
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "userBubble").matching(NSPredicate(format: "label CONTAINS '정리 결과' OR label CONTAINS '서명 키'")).count, 0, "결과는 내 말풍선으로 보이지 않음")
+        let heads = app.buttons.matching(identifier: "delegatedCardHead")
+        XCTAssertEqual(heads.count, 2)
+        let done = heads.element(boundBy: 0), stopped = heads.element(boundBy: 1)
+        XCTAssertTrue(done.label.contains("맡긴 일 끝") && done.label.contains("단어 정리") && done.label.contains("탭 58"), "끝난 카드 제목(지금: \(done.label))")
+        XCTAssertTrue(done.label.contains("정리 결과") && !done.label.contains("##") && !done.label.contains("**"), "접힌 글은 꾸밈 기호 없이")
+        XCTAssertTrue(stopped.label.contains("맡긴 일 멈춤") && stopped.label.contains("서명 키가 없어요"), "멈춘 카드(지금: \(stopped.label))")
+        XCTAssertFalse(hasText("한두 줄로만"), "AI 에게 하는 끝줄은 보이지 않음")
+        shot("aap-cards")
+        // 눌러 펼침: 접혀 안 보이던 넷째 줄이 보임
+        done.tap()
+        XCTAssertTrue(el("delegatedCardFull").waitForExistence(timeout: 5), "누르면 결과가 펼쳐짐")
+        XCTAssertTrue(hasText("카드 펼침 확인"), "펼친 글의 마지막 줄")
+        shot("aap-open")
+        // 결과함에서 보기: 결과함 창이 그 결과('단어 정리')를 펼친 채 열림
+        app.buttons.matching(identifier: "delegatedCardOpen").element(boundBy: 0).tap()
+        XCTAssertTrue(el("delegatedText").waitForExistence(timeout: 15), "결과함에서 그 결과가 펼쳐져야 함")
+        XCTAssertTrue(app.buttons["delegatedRowOpen"].firstMatch.label.contains("단어 정리"), "펼친 결과는 카드와 같은 일")
+        shot("aap-inbox")
+    }
+
     /// AAO. 대기 글 취소(12-09 사용자: '곧 전달돼요' 메시지에 아주 작은 취소 단추). 작업 중인 Claude Code 탭의 대기 말풍선마다
     ///      안내 옆에 작은 '취소'(안내 글과 같은 크기). 누르면 그 말풍선만 바로 사라지고, 맥 연결부에 그 글(번호와 글)이 간다.
     ///      맥 쪽은 test/fake-feed.mjs --queue 가 흉내(받은 것을 /tmp/ptest/unqueue-cmds 에 적고 대기열에서 뺌)

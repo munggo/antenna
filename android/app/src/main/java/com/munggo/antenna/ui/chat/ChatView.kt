@@ -35,12 +35,14 @@ import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.Article
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.NoteAdd
 import androidx.compose.material.icons.outlined.QuestionAnswer
@@ -252,6 +254,7 @@ private fun ChatItemView(item: ChatItem, onSteps: (StepsRequest) -> Unit, onRewi
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
         is ChatItem.User -> UserBubble(item.m, onRewind)
+        is ChatItem.Delegated -> DelegatedCard(item.m)
         // 아주 긴 답은 앞부분만 보이고 '더 보기'
         is ChatItem.Text -> Foldable { MarkdownView(item.text, foldLongCode = true) }
         // 마지막 답과 구분되게 조금 흐리게
@@ -475,6 +478,53 @@ private fun BashRow(m: ChatMessage) {
 }
 
 /** 대화 압축(요약) 지점 */
+/** 맡긴 일 결과 카드(12-09: 내 말풍선과 똑같아 내가 보낸 글 같고 눈에 안 띔). 화면 폭 전체, 끝나면 초록·멈추면 클레이 테두리.
+ *  결과는 꾸밈 기호를 뗀 3줄까지 보이고 누르면 펼쳐 마크다운으로(안드로이드에는 결과함이 없어 '결과함에서 보기'는 없음) */
+@Composable
+private fun DelegatedCard(m: ChatMessage) {
+    val d = m.delegated
+    val ok = d?.ok != false
+    val tint = if (ok) colors.green else colors.accent
+    val result = (m.text ?: "").trim()
+    val preview = remember(result) { plainLines(result) }
+    val foldable = preview.lines().size > 3 || preview.length > 140 || preview != result
+    var expanded by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(shape).background(colors.surface)
+            .border(1.dp, tint.copy(alpha = 0.55f), shape)
+            .clickable(enabled = foldable) { expanded = !expanded }
+            .padding(14.dp).testTag("delegatedCard"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(if (ok) Icons.Outlined.CheckCircle else Icons.Outlined.Warning, null, tint = tint, modifier = Modifier.size(15.dp))
+            Text(if (ok) tr("맡긴 일 끝", "Delegated task done") else tr("맡긴 일 멈춤", "Delegated task stopped"),
+                color = tint, fontSize = Typo.caption + 1.sp, fontWeight = FontWeight.SemiBold)
+            val name = d?.name?.trim().orEmpty()
+            val w = d?.window ?: -1
+            Text((if (name.isEmpty()) "" else "· $name") + (if (w >= 0) tr(" · 탭 $w", " · tab $w") else ""),
+                color = colors.muted, fontSize = Typo.caption + 1.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f))
+            if (foldable) Icon(Icons.Outlined.KeyboardArrowDown, null, tint = colors.muted,
+                modifier = Modifier.size(16.dp).rotate(if (expanded) 180f else 0f))
+        }
+        when {
+            result.isEmpty() -> Text(tr("결과 글이 없어요", "No result text"), color = colors.muted, fontSize = Typo.caption + 1.sp)
+            expanded -> MarkdownView(result, foldLongCode = true)
+            else -> Text(preview, color = colors.text, fontSize = Typo.body - 1.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("delegatedCardText"))
+        }
+    }
+}
+
+/** 접힌 결과: 빈 줄·코드 울타리·가로줄을 건너뛰고 줄마다 꾸밈 기호(제목 #·인용 >·굵게 **·코드 `)를 뗀 글 */
+private fun plainLines(text: String): String = text.lines().mapNotNull { raw ->
+    val t = raw.trim()
+    if (t.isEmpty() || t.startsWith("```") || t.all { it in "-=*_|" }) return@mapNotNull null
+    t.replace(Regex("^(#{1,6}|>)\\s+"), "").replace(Regex("^[-*+]\\s+"), "• ").replace("**", "").replace("`", "").ifEmpty { null }
+}.joinToString("\n")
+
 @Composable
 private fun SummaryRow(m: ChatMessage) {
     var expanded by remember { mutableStateOf(false) }

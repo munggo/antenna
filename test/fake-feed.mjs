@@ -14,6 +14,7 @@
 //   <신호 폴더>/<이름>-add  가 생기면 새 답을 하나 더하고 탭 상태를 '끝남'으로 바꾼 뒤 신호를 지운다(앱이 이 탭을 미리 받아야 함)
 // --queue 를 붙이면 대기 글 취소 시험(AAO)용 Claude Code 탭 흉내: 작업 중이고 맥이 받아 둔 글 둘이 대기열에 있으며 취소를 받는다고 알림.
 //   앱이 보낸 {cmd:"unqueue"} 를 <신호 폴더>/unqueue-cmds 에 한 줄씩 적고 맥 연결부처럼 그 글을 대기열에서 뺀다
+// --delegated 를 붙이면 맡긴 일 결과 카드 시험(AAP)용: 연결부가 넣은 결과 둘(끝남·멈춤, 이름·탭은 결과함 시험 자료와 같음)
 // 소켓 자리는 진짜 피드와 같은 ~/.cache/pi-remote/feed/<칸 번호>.sock (시험 세션의 칸이라 쓰는 탭과 겹치지 않음). 끝날 때 지운다.
 // 작성: 서문교
 import { execFileSync } from "node:child_process";
@@ -28,6 +29,8 @@ const ACCOUNT = process.argv.includes("--account");
 //   그 경로를 코드 글자로 쓴 답과 없는 그림 경로를 쓴 답을 준다(앱이 경로를 누르면 브리지가 그 파일을 줌)
 const IMAGE = process.argv.includes("--image");
 const QUEUE = process.argv.includes("--queue");
+const DELEGATED = process.argv.includes("--delegated");
+const dcard = (id, name, window, ok, text) => ({ id, role: "user", text, images: 0, delegated: { name, window, ok } });
 let queued = QUEUE ? [{ id: "q1", text: "전달 취소 시험 하나", kind: "steer" }, { id: "q2", text: "전달 취소 시험 둘", kind: "steer" }] : [];
 const CACHE = process.argv.includes("--tabcache") ? process.argv[process.argv.indexOf("--tabcache") + 1] ?? "" : "";
 const PIC = `${signals}/맥 그림 01.png`, NO_PIC = `${signals}/없는 그림.png`;
@@ -72,7 +75,12 @@ const messages = CACHE ? cacheTalk(CACHE, CACHE === "cache1" ? 70 : 4) : IMAGE ?
   user("u2", "고르기 시험 질문입니다"),
   answer("a2", "## 고르기 시험 제목\n\n고르기 시험의 첫 문단입니다. 꾹 눌러 고른 뒤 아래로 넓힙니다.\n\n- 고르기 목록의 첫 줄입니다.\n- 고르기 목록의 둘째 줄입니다.\n\n고르기 시험의 끝 문단입니다.")]
   : ACCOUNT ? [user("u1", "계정 시험 질문입니다"), answer("a1", "계정 시험 답입니다.")]
-  : QUEUE ? [user("u1", "대기 시험 질문입니다"), answer("a1", "대기 시험 답을 쓰는 중입니다.", "pending")] : [
+  : QUEUE ? [user("u1", "대기 시험 질문입니다"), answer("a1", "대기 시험 답을 쓰는 중입니다.", "pending")]
+  : DELEGATED ? [user("u1", "결과 카드 시험 질문입니다"), answer("a1", "맡겨 둘게요."),
+    dcard("dg1", "단어 정리", 58, true, "## 정리 결과\n- 첫째 줄: 3,144개 확인\n- 둘째 줄: 59개 어긋남\n- 셋째 줄: 남은 것 없음\n- 넷째 줄: 카드 펼침 확인"),
+    answer("a2", "단어 정리가 끝났어요."),
+    dcard("dg2", "빌드 고치기", 59, false, "오류로 멈췄어요: 서명 키가 없어요"),
+    answer("a3", "빌드 고치기는 멈췄어요.")] : [
   user("u1", "짧은 질문입니다"),
   answer("a1", "짧은 답입니다."),
   user("u2", Array.from({ length: 80 }, (_, i) => `붙여 넣은 글 ${i + 1}번째 줄`).join("\n")),

@@ -101,6 +101,17 @@ class PairAndChatTest {
         Locale.setDefault(Locale.KOREAN)
     }
 
+    @Test fun 맡긴_일_결과는_내_말풍선이_아니라_결과_카드() {
+        // 연결부가 넣은 결과는 delegated 칸이 붙어 옴(12-09: 내 말풍선과 똑같아 눈에 안 띔)
+        val raw = """{"type":"chat","d":{"t":"snapshot","v":3,"messages":[{"id":"u1","role":"user","text":"코드 2개","images":0,"delegated":{"name":"국어 복습","window":50,"ok":true}},{"id":"u2","role":"user","text":"그냥 글"}]}}"""
+        val ms = json.decodeFromString(ChatEnvelope.serializer(), raw).d.messages!!
+        val items = ChatItemBuilder.build(ms, 0, emptyMap(), false)
+        val card = items[0] as ChatItem.Delegated
+        assertEquals("국어 복습", card.m.delegated!!.name)
+        assertEquals(50, card.m.delegated!!.window)
+        assertTrue(items[1] is ChatItem.User)
+    }
+
     @Test fun 글_속_사진_경로() {
         val (paths, rest) = ImageTokens.split("@/Users/me/.cache/pi-remote/img-123.jpg 이거 봐 [Image: original 3000x2000, displayed at 2048x1365. x]")
         assertEquals(listOf("/Users/me/.cache/pi-remote/img-123.jpg"), paths)

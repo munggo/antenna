@@ -27,6 +27,8 @@ sealed class ChatItem {
 
     data class Truncated(val n: Int) : ChatItem() { override val id get() = "truncated" }
     data class User(val m: ChatMessage) : ChatItem() { override val id get() = m.id }
+    /** 연결부가 넣은 맡긴 일 결과(내 말풍선 대신 결과 카드) */
+    data class Delegated(val m: ChatMessage) : ChatItem() { override val id get() = m.id }
     data class Text(override val id: String, val text: String) : ChatItem()
     /** 도구 사이의 짧은 진행 설명(Claude Code 가 줄여서 준 글) */
     data class Progress(override val id: String, val text: String) : ChatItem()
@@ -70,7 +72,7 @@ object ChatItemBuilder {
 
         for (m in messages) {
             when (m.role) {
-                "user" -> { flush(); flushThinking(); flushTurn(); items += ChatItem.User(m) }
+                "user" -> { flush(); flushThinking(); flushTurn(); items += if (m.delegated != null) ChatItem.Delegated(m) else ChatItem.User(m) }
                 "assistant" -> {
                     val blocks = m.blocks ?: emptyList()
                     blocks.forEachIndexed { i, b ->

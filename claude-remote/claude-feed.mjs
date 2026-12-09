@@ -132,6 +132,15 @@ export function cleanUserText(t) {
   return s.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "").replace(/<\/?pasted_content(?:\s+id="[^"]*")?>/g, "").trim();
 }
 
+/** 연결부가 대화에 넣은 맡긴 일 결과('[맡긴 일 끝] '이름'(탭 N)' 머리줄 + 결과 + AI 에게 하는 끝줄)면 { name, window, ok, text }.
+ *  앱이 내 말풍선 대신 결과 카드로 그린다(12-09 사용자: 내가 보낸 글처럼 보여 눈에 안 띔). 끝줄은 AI 에게 하는 말이라 뺀다 */
+export function delegatedOf(t) {
+  const m = String(t ?? "").match(/^\[(?:맡긴 일 (끝|멈춤)|Delegated task (done|stopped))\] '([\s\S]*?)' ?\((?:탭|tab) (\d+)\)[ \t]*(?:\n|$)([\s\S]*)$/);
+  if (!m) return null;
+  const text = m[5].replace(/\n*\((?:맡긴 일의 결과예요\. 확인하고 한두 줄로만 답해 주세요|This is the result of a delegated task\. Check it and reply in a line or two)\)\s*$/, "").trim();
+  return { name: m[3], window: Number(m[4]), ok: !(m[1] === "멈춤" || m[2] === "stopped"), text };
+}
+
 /** 'claude-opus-5-5' → 'Opus 5.5' (폰 칩·맥 하단 줄과 같은 이름) */
 // ── 계정 전환 때 다시 켜는 명령의 옵션 ──
 // Claude Code 2.1 옵션: 값이 꼭 있음(1개·여러 개), 값이 있어도 됨, 값 없음. 모르는 옵션이 있으면 다시 켜지 않음(원래 모양을 모름)
@@ -1012,6 +1021,11 @@ export function createConverter({ fillQueued } = {}) {
     byId.set(m.id, m);
     return m;
   };
+  /** 내 글. 연결부가 넣은 맡긴 일 결과면 결과 카드로(글은 결과만, 이름·탭·끝남/멈춤은 delegated 에) */
+  const putUser = (id, text, images) => {
+    const d = images ? null : delegatedOf(text);
+    return put(d ? { id, role: "user", text: d.text, images: 0, delegated: { name: d.name, window: d.window, ok: d.ok } } : { id, role: "user", text, images });
+  };
   const add = (o) => {
     if (!o || o.isSidechain) return [];
     // 압축이 끝남: 앞부분이 요약으로 바뀌어 사용량이 달라졌다. 다음 응답이 올 때까지는 모름
@@ -1043,7 +1057,7 @@ export function createConverter({ fillQueued } = {}) {
       const p = a.prompt;
       const t = cleanUserText(typeof p === "string" ? p : textOf(p));
       const imgs = Array.isArray(p) ? p.filter((b) => b?.type === "image").length : 0;
-      return t || imgs ? [put({ id: o.uuid, role: "user", text: t, images: imgs })] : [];
+      return t || imgs ? [putUser(o.uuid, t, imgs)] : [];
     }
     if (o.type === "user") {
       const c = o.message?.content;
@@ -1058,13 +1072,13 @@ export function createConverter({ fillQueued } = {}) {
       const out = [];
       if (typeof c === "string") {
         const t = cleanUserText(c);
-        if (t) out.push(put({ id: o.uuid, role: "user", text: t, images: 0 }));
+        if (t) out.push(putUser(o.uuid, t, 0));
         return out;
       }
       if (!Array.isArray(c)) return out;
       const t = cleanUserText(c.filter((b) => b?.type === "text").map((b) => b.text ?? "").join("\n"));
       const imgs = c.filter((b) => b?.type === "image").length;
-      if (t || imgs) out.push(put({ id: o.uuid, role: "user", text: t, images: imgs }));
+      if (t || imgs) out.push(putUser(o.uuid, t, imgs));
       c.filter((b) => b?.type === "tool_result").forEach((b, i) => {
         const img = Array.isArray(b.content) ? b.content.find((x) => x?.type === "image" && x.source?.data) : null;
         if (img) images.set(b.tool_use_id, img.source.data);
@@ -1582,8 +1596,9 @@ export function runFeed(pane) {
           const text = textOf(b.content);
           const id = String(r.backgroundTaskId ?? r.agentId ?? r.taskId ?? text.match(/(?:with ID:|\(ID:) (\w+)/)?.[1] ?? "");
           const output = String(r.outputFile ?? text.match(/Output is being written to: (\S+?\.output)/)?.[1] ?? "");
-          // 끝까지 기다린 하위 에이전트(뒤에서 돌지 않은 호출)는 넣지 않음. 모델은 결과의 resolvedModel(실제로 답한 모델과 같음, 11-16 확인)
-          const inBackground = s.kind !== "agent" || s.bg || r.isAsync === true;
+          // 끝까지 기다린 하위 에이전트(뒤에서 돌지 않은 호출)는 넣지 않음. 모델은 결과의 resolvedModel(실제로 답한 모델과 같음, 11-16 확인).
+          // 뒤에서 돌리기로 불렀어도 결과에 완료(completed)가 오면 끝까지 기다린 것이고 끝 알림이 오지 않는다(12-09 사용자 보고: 끝난 에이전트가 '2시간째'로 남음)
+          const inBackground = s.kind !== "agent" || (r.status !== "completed" && (s.bg || r.isAsync === true));
           if (id && !b.is_error && inBackground) {
             const startedAt = Date.parse(o.timestamp ?? "") || Date.now();
             // 감시의 시간 제한(결과의 timeoutMs. 계속 도는 감시는 0): 그때가 지나면 Claude Code 가 감시를 끝낸다
@@ -1595,7 +1610,8 @@ export function runFeed(pane) {
         const stop = bgStopping.get(b.tool_use_id);
         if (stop !== undefined) {
           bgStopping.delete(b.tool_use_id);
-          if (!b.is_error) bgJobs.delete(String(r.task_id ?? stop));
+          // '그런 작업이 없다'는 오류도 이미 끝났다는 뜻이라 뺀다(12-09 사용자 보고: 앱의 '종료'를 눌러도 남음)
+          if (!b.is_error || /No task found/.test(textOf(b.content))) bgJobs.delete(String(r.task_id ?? stop));
         }
       }
     }

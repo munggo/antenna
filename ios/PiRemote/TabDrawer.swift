@@ -696,11 +696,22 @@ struct DelegatedInbox: View {
 
     /// 알림으로 열었으면 그 결과를 펼치고 그리로 내림(한 번만)
     private func focus(_ items: [DelegatedItem], _ proxy: ScrollViewProxy) {
-        guard let id = session.delegatedFocus, let it = items.first(where: { $0.id == id }) else { return }
+        guard let want = session.delegatedFocus, let it = Self.focused(want, in: items) else { return }
+        let id = it.id
         session.delegatedFocus = nil
         open.insert(id)
         if !it.read { session.markDelegatedRead(id) }
         DispatchQueue.main.async { withAnimation { proxy.scrollTo(id, anchor: .top) } }
+    }
+
+    /// 펼칠 결과: 결과 번호, 또는 채팅의 결과 카드가 준 'match:<탭>|<이름>'(목록은 새것부터라 처음 맞는 것이 가장 최근)
+    static func focused(_ want: String, in items: [DelegatedItem]) -> DelegatedItem? {
+        guard want.hasPrefix("match:") else { return items.first { $0.id == want } }
+        let rest = want.dropFirst("match:".count)
+        guard let bar = rest.firstIndex(of: "|") else { return nil }
+        let window = Int(rest[..<bar]) ?? -1
+        let name = String(rest[rest.index(after: bar)...])
+        return items.first { $0.name == name && (window < 0 || $0.window == window) } ?? items.first { $0.name == name }
     }
 
     /// 접힌 결과의 미리보기: 빈 줄·코드 울타리를 건너뛴 첫 줄에서 꾸밈 기호(제목 #·목록 -·인용 >·굵게 **·코드 `)를 뗀 글

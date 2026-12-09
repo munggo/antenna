@@ -153,7 +153,7 @@ function askTitle(a: any): string {
 }
 
 /** pi 메시지 → 폰용 메시지. 그리지 않을 종류는 null */
-function normalize(m: any, id: string): Json | null {
+export function normalize(m: any, id: string): Json | null {
   switch (m?.role) {
     case "user":
       return {
@@ -218,6 +218,15 @@ function normalize(m: any, id: string): Json | null {
     case "compactionSummary":
     case "branchSummary":
       return { id, role: "summary", text: clip(m.summary ?? "", 3000) };
+    case "custom": {
+      // 맡긴 일 결과(bg-result 로 넣은 것): 앱이 결과 카드로 그림. 글은 결과 요약만(머리줄은 카드 제목이 됨)
+      if (m.customType !== "bgtab-result") return null;
+      const d = m.details ?? {};
+      const all = textOf(m.content);
+      const at = all.search(/\n\n(?:결과 요약|Result summary):\n/);
+      const text = at < 0 ? "" : all.slice(all.indexOf(":\n", at) + 2).trim();
+      return { id, role: "user", text, images: 0, delegated: { name: String(d.name ?? ""), window: Number(d.window ?? -1), ok: d.ok !== false } };
+    }
     default:
       return null;
   }

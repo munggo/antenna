@@ -33,3 +33,5 @@ PLAN_PATH="$TMP/plan-mode.ts" node --experimental-strip-types --no-warnings "$HE
 PI_REMOTE_LANG=en GUARD_PATH="$TMP/send-guard.ts" PLAN_PATH="$TMP/plan-mode.ts" node --experimental-strip-types --no-warnings "$HERE/lang-en-cases.mjs"
 cp "$HERE/../web.ts" "$TMP/web.ts"
 WEB_PATH="$TMP/web.ts" node --experimental-strip-types --no-warnings "$HERE/web-cases.mjs"
+cp "$HERE/../pi-remote-feed.ts" "$TMP/pi-remote-feed.ts"
+FEED_PATH="$TMP/pi-remote-feed.ts" node --experimental-strip-types --no-warnings "$HERE/feed-normalize-cases.mjs"

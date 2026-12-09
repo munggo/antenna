@@ -136,6 +136,7 @@ struct ChatView: View {
             .environment(\.macChatSelection, macSelection)
             #endif
             .environment(\.rewindAction) { [weak session] id, text in session?.rewind(id: id, text: text) }
+            .environment(\.openDelegated) { [weak session] name, window in session?.openDelegated(name: name, window: window) }
             .sheet(item: $stepsPresenter.request) { r in
                 StepsSheet(request: r, store: store, session: session)
                     .environmentObject(thumbs)
@@ -375,6 +376,7 @@ struct ToolCallInfo: Equatable {
 enum ChatItem: Identifiable, Equatable {
     case truncated(Int)
     case user(ChatMessage)
+    case delegated(ChatMessage)              // 연결부가 넣은 맡긴 일 결과(내 말풍선 대신 결과 카드)
     case text(id: String, text: String)
     case progress(id: String, text: String)   // 도구 사이의 짧은 진행 설명(Claude Code 가 줄여서 준 글)
     case tools(id: String, calls: [ToolCallInfo])
@@ -386,7 +388,7 @@ enum ChatItem: Identifiable, Equatable {
     var id: String {
         switch self {
         case .truncated: return "truncated"
-        case .user(let m), .bash(let m), .summary(let m): return m.id
+        case .user(let m), .delegated(let m), .bash(let m), .summary(let m): return m.id
         case .text(let id, _), .progress(let id, _), .tools(let id, _), .notice(let id, _, _), .copy(let id, _): return id
         }
     }
@@ -431,7 +433,7 @@ enum ChatItemBuilder {
                 flush()
                 flushThinking()
                 flushTurn()
-                items.append(.user(m))
+                items.append(m.delegated != nil ? .delegated(m) : .user(m))
             case "assistant":
                 let blocks = m.blocks ?? []
                 for (i, b) in blocks.enumerated() {
@@ -522,6 +524,8 @@ struct ChatItemView: View, Equatable {
                 .padding(.vertical, 4)
         case .user(let m):
             UserBubble(message: m)
+        case .delegated(let m):
+            DelegatedCard(message: m)
         case .text(_, let text):
             // 아주 긴 답은 앞부분만 보이고 '더 보기'(사용자 결정 11-18)
             Foldable(guess: Fold.guessAnswer(text)) { MarkdownView(text: text, foldLongCode: true) }
@@ -560,6 +564,116 @@ extension EnvironmentValues {
     var rewindAction: ((String, String) -> Void)? {
         get { self[RewindActionKey.self] }
         set { self[RewindActionKey.self] = newValue }
+    }
+}
+
+/// 결과 카드의 '결과함에서 보기': 결과함 창을 열고 이름·탭이 같은 가장 최근 결과를 펼친다
+private struct OpenDelegatedKey: EnvironmentKey { static let defaultValue: ((String, Int?) -> Void)? = nil }
+extension EnvironmentValues {
+    var openDelegated: ((String, Int?) -> Void)? {
+        get { self[OpenDelegatedKey.self] }
+        set { self[OpenDelegatedKey.self] = newValue }
+    }
+}
+
+/// 맡긴 일 결과 카드(12-09 사용자: 내 말풍선과 똑같아 내가 보낸 글 같고 눈에 안 띔). 화면 폭 전체, 끝나면 초록·멈추면 클레이 테두리.
+/// 결과는 꾸밈 기호를 뗀 3줄까지 보이고, 누르면 펼쳐 마크다운으로. AI 에게 하는 끝줄은 연결부가 이미 뺐다
+struct DelegatedCard: View {
+    let message: ChatMessage
+    @Environment(\.openDelegated) private var openDelegated
+    @State private var expanded = false
+
+    private var ref: DelegatedRef? { message.delegated }
+    private var ok: Bool { ref?.ok != false }
+    private var tint: Color { ok ? Theme.green : Theme.accent }
+    private var result: String { (message.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var preview: String { Self.plainLines(result) }
+    /// 접어도 다 보이는 짧은 결과면 펼치기 표시를 두지 않음
+    private var foldable: Bool { preview.split(separator: "\n").count > 3 || preview.count > 140 || preview != result }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                if foldable { withAnimation(.easeOut(duration: 0.18)) { expanded.toggle() } }
+            } label: {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                            .foregroundColor(tint)
+                        Text(ok ? "맡긴 일 끝" : "맡긴 일 멈춤")
+                            .fontWeight(.semibold)
+                            .foregroundColor(tint)
+                        Text(title)
+                            .foregroundColor(Theme.muted)
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
+                        if foldable {
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(Theme.muted)
+                                .rotationEffect(.degrees(expanded ? 180 : 0))
+                        }
+                    }
+                    .font(.system(size: Typo.caption + 1))
+                    if result.isEmpty {
+                        Text("결과 글이 없어요")
+                            .font(.system(size: Typo.caption + 1))
+                            .foregroundColor(Theme.muted)
+                    } else if !expanded {
+                        Text(preview)
+                            .font(.system(size: Typo.body - 1))
+                            .foregroundColor(Theme.text)
+                            .lineLimit(3)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityIdentifier("delegatedCardText")
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier(expanded ? "delegatedCardHeadOpen" : "delegatedCardHead")
+            if expanded {
+                MarkdownView(text: result, foldLongCode: true)
+                    .accessibilityIdentifier("delegatedCardFull")
+            }
+            if let openDelegated, let ref {
+                Button { openDelegated(ref.name, ref.window) } label: {
+                    Label("결과함에서 보기", systemImage: "tray.full")
+                        .font(.system(size: Typo.caption))
+                        .foregroundColor(Theme.muted)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("delegatedCardOpen")
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 14).fill(Theme.surface))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(tint.opacity(0.55), lineWidth: 1))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("delegatedCard")
+        .padding(.vertical, 4)
+    }
+
+    /// '· 국어 비문학 복습 · 탭 50'
+    private var title: String {
+        let name = (ref?.name ?? "").trimmingCharacters(in: .whitespaces)
+        var t = name.isEmpty ? "" : "· \(name)"
+        if let w = ref?.window, w >= 0 { t += String(localized: " · 탭 \(w)") }
+        return t
+    }
+
+    /// 접힌 결과: 빈 줄·코드 울타리·가로줄을 건너뛰고 줄마다 꾸밈 기호(제목 #·목록 -·인용 >·굵게 **·코드 `)를 뗀 글
+    static func plainLines(_ text: String) -> String {
+        text.split(separator: "\n").compactMap { raw -> String? in
+            var s = raw.trimmingCharacters(in: .whitespaces)
+            if s.isEmpty || s.hasPrefix("```") || s.allSatisfy({ "-=*_|".contains($0) }) { return nil }
+            s = s.replacingOccurrences(of: #"^(#{1,6}|>)\s+"#, with: "", options: .regularExpression)
+            s = s.replacingOccurrences(of: #"^[-*+]\s+"#, with: "• ", options: .regularExpression)
+            s = s.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: "")
+            return s.isEmpty ? nil : s
+        }.joined(separator: "\n")
     }
 }
 

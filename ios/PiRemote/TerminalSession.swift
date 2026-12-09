@@ -932,6 +932,11 @@ final class TerminalSession: NSObject, ObservableObject {
     /// 맡긴 일 결과함 목록(답은 "delegated"), 읽음 표시(id 또는 "all", 답으로 새 목록)
     func requestDelegated() { sendControl(["type": "delegated"]) }
     func markDelegatedRead(_ id: String) { sendControl(["type": "delegated-read", "id": id]) }
+    /// 채팅의 결과 카드 '결과함에서 보기': 결과함을 열고 이름·탭이 같은 가장 최근 결과를 펼친다(카드는 결과 번호를 모름)
+    func openDelegated(name: String, window: Int?) {
+        delegatedFocus = "match:\(window ?? -1)|\(name)"
+        showDelegated = true
+    }
     func killBgJob(_ id: String) {
         sendControl(["type": "bg-job-kill", "id": id])
         #if os(iOS)
