@@ -4193,18 +4193,18 @@
         }
       }
     },
-    "백그라운드 %lld" : {
+    "맡긴 일 %lld" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Background %lld"
+            "value" : "Delegated %lld"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "백그라운드 %lld"
+            "value" : "맡긴 일 %lld"
           }
         }
       }

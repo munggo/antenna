@@ -151,7 +151,7 @@ try {
   const wrong = await ask({ type: "task-start", id: id(105), text: "일" }, "0".repeat(64));
   ok(wrong.closed === 4001 && winCount() === before + 1, "틀린 토큰도 닫음");
 
-  // 앱이 받는 탭 목록: 서랍의 '백그라운드' 칸에 '단축어로 시킴'으로 보이게 시킨 쪽이 실림(시킨 탭은 없음)
+  // 앱이 받는 탭 목록: 서랍의 '맡긴 일' 칸에 '단축어로 시킴'으로 보이게 시킨 쪽이 실림(시킨 탭은 없음)
   const ws = new WebSocket(`ws://127.0.0.1:${PORT}/?cols=100&rows=30`, { headers: { Authorization: `Bearer ${TOKEN}` } });
   let wins = [];
   ws.on("message", (data, isBinary) => {

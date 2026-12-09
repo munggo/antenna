@@ -1658,7 +1658,7 @@ final class PiRemoteUITests: XCTestCase {
         shot("rr-reopened")
     }
 
-    /// SS. 서랍의 백그라운드 칸: 백그라운드 탭은 보통 탭 아래 '백그라운드 N' 칸에 따로(앞의 bg 를 뗀 할 일·상태·걸린 시간·시킨 탭),
+    /// SS. 서랍의 백그라운드 칸: 백그라운드 탭은 보통 탭 아래 '맡긴 일 N' 칸에 따로(앞의 bg 를 뗀 할 일·상태·걸린 시간·시킨 탭),
     ///     ☰ 점에는 넣지 않고(답을 기다릴 때만), 보통 탭 안에서 뒤에서 도는 일은 그 줄에 보인다.
     ///     '끝난 것 모두 닫기'는 확인 창 뒤 끝나고 쉬는 백그라운드 탭만 닫는다(일하는 탭·뒤에서 셸이 도는 탭은 남김).
     ///     맥 쪽: 시험 세션에 시킨 탭과 백그라운드 탭 셋·뒤에서 셸이 도는 보통 탭을 만들고 창 번호를 /tmp/ptest/bg-wins 에 적는다(test/app.sh)
@@ -1670,10 +1670,10 @@ final class PiRemoteUITests: XCTestCase {
         let has = { (e: XCUIElement, pattern: String) in e.label.range(of: pattern, options: .regularExpression) != nil }
         relaunch(test: "")
         openDrawer()
-        // 1) 보통 탭 아래 '백그라운드 3' 칸, 그 아래 백그라운드 탭들
+        // 1) 보통 탭 아래 '맡긴 일 3' 칸, 그 아래 백그라운드 탭들
         let title = el("drawerBgTitle")
         XCTAssertTrue(title.waitForExistence(timeout: 20), "백그라운드 칸이 보여야 함")
-        XCTAssertEqual(title.label, "백그라운드 3")
+        XCTAssertEqual(title.label, "맡긴 일 3")
         let w = el("tab-\(working)"), d = el("tab-\(done)"), dj = el("tab-\(doneJobs)"), j = el("tab-\(jobsTab)")
         XCTAssertTrue(w.exists && d.exists && dj.exists && j.exists, "탭 넷이 다 보여야 함")
         XCTAssertLessThan(j.frame.minY, title.frame.minY, "보통 탭은 백그라운드 칸 위에")
@@ -1712,7 +1712,7 @@ final class PiRemoteUITests: XCTestCase {
         confirm.tap()
         XCTAssertTrue(waitGone(el("tab-\(done)"), 10), "끝나고 쉬는 백그라운드 탭이 닫혀야 함")
         XCTAssertTrue(el("tab-\(working)").exists && el("tab-\(doneJobs)").exists && el("tab-\(jobsTab)").exists, "일하는 탭·뒤에서 셸이 도는 탭은 남아야 함")
-        XCTAssertEqual(el("drawerBgTitle").label, "백그라운드 2")
+        XCTAssertEqual(el("drawerBgTitle").label, "맡긴 일 2")
         XCTAssertFalse(el("bgCloseFinished").exists, "더 닫을 것이 없으면 단추가 사라져야 함")
         shot("ss-closed")
         // 5) '백그라운드 작업 3 ›'을 누르면 그 탭으로 가서 작업 목록(맥: 그 탭에 가짜 Claude Code·연결부, 진짜 셸 하나와 대화 기록의 에이전트 하나)
@@ -3192,7 +3192,7 @@ final class PiRemoteUITests: XCTestCase {
     }
 
     /// WW. 단축어 동작 '맥의 AI 에게 일 시키기'(사용자 요청 11-17: 폰의 사건으로 AI 에게 일 시키기).
-    ///     동작을 실행하면 맥이 그 폴더에서 새 백그라운드 탭을 열고, 서랍의 '백그라운드' 칸에 '단축어로 시킴'으로 보인다.
+    ///     동작을 실행하면 맥이 그 폴더에서 새 백그라운드 탭을 열고, 서랍의 '맡긴 일' 칸에 '단축어로 시킴'으로 보인다.
     ///     단축어 앱을 거치지 않고, 앱이 뜨면서 그 동작을 그대로 한 번 실행한다(PI_REMOTE_TEST_TASK. 매개변수·맥에 보내기·답 받기).
     ///     맥 쪽: 시험 브리지는 새 탭에서 진짜 도구 대신 바로 끝나는 명령을 켠다. 탭이 그 폴더에서 하나만 열렸는지는 test/app.sh 가 확인
     func testWW_ShortcutTask() throws {

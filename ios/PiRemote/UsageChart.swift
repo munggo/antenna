@@ -261,8 +261,9 @@ struct UsageBars: View {
                         .font(.system(size: Typo.caption + 1, weight: .semibold))
                         .foregroundColor(Theme.muted)
                     Spacer(minLength: 4)
-                    legend(String(localized: "전체"), Self.allColor, line: false)
+                    // 모델 먼저, 전체는 오른쪽 끝(12-09 사용자: 줄 끝 % 가 전체라 그 위에 '전체'가 오게)
                     if let m = modelName { legend(m.isEmpty ? String(localized: "모델") : m, Self.modelColor, line: true) }
+                    legend(String(localized: "전체"), Self.allColor, line: false)
                 }
                 ForEach(Array(items.enumerated()), id: \.offset) { _, it in row(it) }
             }

@@ -78,7 +78,7 @@ object TabStatus {
     }
 }
 
-/** 서랍 '백그라운드' 칸의 글: 이름은 앞의 '⚙️ '(옛 탭은 'bg ')를 뗀 할 일, 그 아래 "작업 중 · 12분 · 메인 작업에서 시킴" 처럼 */
+/** 서랍 '맡긴 일' 칸의 글: 이름은 앞의 '⚙️ '(옛 탭은 'bg ')를 뗀 할 일, 그 아래 "작업 중 · 12분 · 메인 작업에서 시킴" 처럼 */
 object BackgroundText {
     /** 걸린 시간: "40초", "12분", "1시간 5분", "2일" */
     fun duration(sec: Long): String {
@@ -172,7 +172,7 @@ fun NewTabChoices(session: BridgeSession, close: () -> Unit) {
 /**
  * 왼쪽 서랍(Claude 앱 방식): 탭을 세로로 이름·상태와 함께. 맨 위 새 탭, 아래 사용량·연결 설정.
  * - 탭을 누르면 그 탭으로, 길게 누르면 이름 바꾸기·닫기
- * - 백그라운드 탭은 아래 '백그라운드' 칸에 따로, 끝난 것 모두 닫기
+ * - 백그라운드 탭은 아래 '맡긴 일' 칸에 따로, 끝난 것 모두 닫기
  * - 탭 안에서 뒤에서 도는 일이 있으면 그 줄 아래 "백그라운드 작업 3 ›"(누르면 작업 목록)
  */
 @Composable
@@ -224,7 +224,7 @@ fun TabDrawer(
             if (bg.isNotEmpty()) {
                 val finished = bg.count { it.finishedBackground }
                 Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(tr("백그라운드 ${bg.size}", "Background ${bg.size}"), color = colors.muted, fontSize = Typo.caption + 1.sp, fontWeight = FontWeight.SemiBold,
+                    Text(tr("맡긴 일 ${bg.size}", "Delegated ${bg.size}"), color = colors.muted, fontSize = Typo.caption + 1.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.testTag("drawerBgTitle"))
                     Spacer(Modifier.weight(1f))
                     if (finished > 0) Text(tr("끝난 것 모두 닫기", "Close all finished"), color = colors.text, fontSize = Typo.caption + 1.sp, fontWeight = FontWeight.Medium,

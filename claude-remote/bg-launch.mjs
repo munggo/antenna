@@ -5,7 +5,7 @@
  * - 탭 옵션 @bg_origin(시킨 칸)·@bg_by(user | ai | phone | shortcut)·@bg_name: 그 탭의 연결부가 끝났을 때 읽어
  *   폰 알림(시간과 상관없이)과 시킨 탭에 결과 요약을 보냄. 보낸 뒤 @bg_origin 은 지우고 @bg_done(끝난 때)을 적음.
  *   단축어로 시킨 탭(shortcut: 폰의 단축어 동작이 브리지에 보낸 일, server/tasks.mjs)은 시킨 칸이 없어 폰 알림만 보냄
- * - @bg_from(시킨 칸, 지우지 않음)·@bg_started(시작): 앱 서랍의 '백그라운드' 칸이 시킨 탭·걸린 시간을 보임(server/windows.mjs)
+ * - @bg_from(시킨 칸, 지우지 않음)·@bg_started(시작): 앱 서랍의 '맡긴 일' 칸이 시킨 탭·걸린 시간을 보임(server/windows.mjs)
  * - 맥 화면의 '백그라운드: …' 한 줄(bgLine): 시킨 탭에서, 맡긴 백그라운드 탭과 뒤에서 도는 하위 에이전트를 모델·생각 깊이와 함께 보임.
  *   Claude Code 는 연결부가 칸 옵션 @ai_bg_line 에 적고 상태 줄 스크립트가 붙이며, pi 는 확장이 입력창 아래 위젯으로 보임(사용자 결정 11-16)
  * 쓰는 곳: pi 확장 bgtab.ts(/bgtab·background_task 도구)·pi-remote-feed.ts(위젯), Claude Code 훅(/bgtab)·연결부,

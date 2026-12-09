@@ -24,7 +24,7 @@ enum TabStatus {
     }
 }
 
-/// 서랍 '백그라운드' 칸의 글: 이름은 앞의 '⚙️ '(옛 탭은 'bg ')를 뗀 할 일, 그 아래 "작업 중 · 12분 · 메인 작업에서 시킴" 처럼
+/// 서랍 '맡긴 일' 칸의 글: 이름은 앞의 '⚙️ '(옛 탭은 'bg ')를 뗀 할 일, 그 아래 "작업 중 · 12분 · 메인 작업에서 시킴" 처럼
 enum BackgroundText {
     /// 걸린 시간: "40초", "12분", "1시간 5분", "2일"
     static func duration(_ sec: Int) -> String {
@@ -168,7 +168,7 @@ struct NewTabChoices: View {
 
 /// 왼쪽 서랍(Claude 앱 방식): 탭을 세로로 이름·상태와 함께. 맨 위 새 탭, 아래 지난 대화·연결 설정.
 /// - 탭을 누르면 그 탭으로, 길게 누르면 이름 바꾸기·닫기
-/// - 백그라운드 탭(/bgtab·AI·폰이 맡긴 일)은 아래 '백그라운드' 칸에 따로: 할 일·상태·걸린 시간·시킨 탭, 끝난 탭은 30분 뒤 저절로 닫힘(지금 닫기 단추)
+/// - 백그라운드 탭(/bgtab·AI·폰이 맡긴 일)은 아래 '맡긴 일' 칸에 따로(12-09 '백그라운드'에서 바꿈: 탭 아래 '백그라운드 작업 N'과 헷갈려서): 할 일·상태·걸린 시간·시킨 탭, 끝난 탭은 30분 뒤 저절로 닫힘(지금 닫기 단추)
 /// - 탭 안에서 뒤에서 도는 일(Claude Code 의 셸·에이전트 등)이 있으면 그 줄 아래 합한 수로 "백그라운드 작업 3 ›".
 ///   누르면 그 탭으로 가서 작업 목록(이름·걸린 시간·셸의 최근 출력, 종료)을 연다
 struct TabDrawer: View {
@@ -302,12 +302,12 @@ struct TabDrawer: View {
             .background(Circle().fill(Theme.surfaceHigh))
     }
 
-    /// 아래 '백그라운드' 칸: 머리(개수·끝난 탭 지금 닫기)와 줄들. 걸린 시간은 서랍이 열려 있는 동안 30초마다 다시 셈
+    /// 아래 '맡긴 일' 칸: 머리(개수·끝난 탭 지금 닫기)와 줄들. 걸린 시간은 서랍이 열려 있는 동안 30초마다 다시 셈
     private var backgroundSection: some View {
         let finished = bgTabs.filter(\.finishedBackground).count
         return VStack(spacing: 2) {
             HStack(spacing: 8) {
-                Text("백그라운드 \(bgTabs.count)")
+                Text("맡긴 일 \(bgTabs.count)")
                     .font(.system(size: Typo.caption + 1, weight: .semibold))
                     .foregroundColor(Theme.muted)
                     .accessibilityIdentifier("drawerBgTitle")

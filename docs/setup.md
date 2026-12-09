@@ -308,7 +308,7 @@ Installing the app adds one action to the Shortcuts app: **맥의 AI 에게 일 
 
 To use it, create a shortcut in the Shortcuts app, tap Add Action, and pick the action under Antenna. To run it on an event, open the Automation tab of the Shortcuts app, choose a trigger (a time of day, arriving somewhere, connecting the charger, an NFC tag and so on) and add this action. You can also say "Antenna에 일 시키기" to Siri, or find the action in Spotlight.
 
-The task shows up in the background section of the app's drawer, marked '단축어로 시킴' (started by a shortcut). If [notifications](#notifications) are set up, you are notified when it finishes, however long it ran. If notifications aren't set up, check that section to see whether it has finished.
+The task shows up in the Delegated section of the app's drawer, marked '단축어로 시킴' (started by a shortcut). If [notifications](#notifications) are set up, you are notified when it finishes, however long it ran. If notifications aren't set up, check that section to see whether it has finished.
 
 Things to know:
 
@@ -328,7 +328,7 @@ To set it: in the app's drawer (phone or Mac), long-press a tab and choose **Mak
 
 - The assistant tab is pinned at the top of the drawer with a sparkle mark. When it waits for an answer or an approval it shows purple text like any other tab.
 - When the app starts fresh it opens the assistant tab. If you opened it from a notification you land on that tab instead, and coming back from another app keeps the tab you were on.
-- The assistant tab's Claude Code gets the assistant role and how to hand work off (the connector hook adds it; if the tab was already running, it applies from the next message). Handed-off work appears in the drawer's background section as "Started by the AI in (assistant tab name)", and when it finishes the summary comes back to the assistant tab and your phone gets a notification. The assistant names each job in 2–4 words when it hands it off (`--name` on the command), so the tab reads like '⚙️ vocab app design', and the tab takes the first free number from 50 so it stays clear of the 0–9 tabs you open yourself.
+- The assistant tab's Claude Code gets the assistant role and how to hand work off (the connector hook adds it; if the tab was already running, it applies from the next message). Handed-off work appears in the drawer's Delegated section as "Started by the AI in (assistant tab name)", and when it finishes the summary comes back to the assistant tab and your phone gets a notification. The assistant names each job in 2–4 words when it hands it off (`--name` on the command), so the tab reads like '⚙️ vocab app design', and the tab takes the first free number from 50 so it stays clear of the 0–9 tabs you open yourself.
 - Put anything the assistant should always know (your usual project folders, what to check in the morning) in `~/.config/pi-remote/assistant.md`. If the file exists it is appended to the built-in notes (up to 20,000 characters).
 - The Shortcuts app also gets a **Tell the assistant** action. It puts your words into the assistant tab without opening a new tab. You can also say "Tell the Antenna assistant" to Siri. If there is no assistant tab, the shortcut says so. Everything else (the phone has to reach the Mac, and so on) is the same as in [Shortcuts](#shortcuts).
 
