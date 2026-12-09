@@ -102,6 +102,7 @@ struct MacMainView: View {
         .sheet(isPresented: $ui.showUsage) { UsageSheet(session: session).macSheetFrame() }
         .sheet(isPresented: $ui.showMemory) { MemorySheet(session: session, meta: session.chat.meta).macSheetFrame() }
         .sheet(isPresented: $session.showSessions) { SessionsSheet(session: session).macSheetFrame() }
+        .sheet(isPresented: $session.showDelegated) { DelegatedInbox(session: session).macSheetFrame() }
         .sheet(item: $jobsTab) { w in
             JobsSheet(session: session, meta: session.chat.meta, store: session.chat, tab: w).macSheetFrame(height: 520)
         }
@@ -303,6 +304,10 @@ private struct MacSidebar: View {
                       onNewTab: {
                           // ⌘T 와 같이: 고를 것이 있으면 고르기 창, 없으면(예전 브리지) 바로 새 탭
                           if session.newTabTools.isEmpty { session.newWindow() } else { ui.choosingTool = true }
+                      },
+                      onDelegated: {
+                          session.delegatedFocus = nil
+                          session.showDelegated = true
                       })
             Divider()
             HStack(spacing: 6) {

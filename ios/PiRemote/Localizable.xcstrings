@@ -110,6 +110,22 @@
         }
       }
     },
+    "%@ 걸림" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "took %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 걸림"
+          }
+        }
+      }
+    },
     "%@ 계정으로 바꿀까요?" : {
       "localizations" : {
         "en" : {
@@ -190,6 +206,22 @@
         }
       }
     },
+    "%@ 전" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ago"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 전"
+          }
+        }
+      }
+    },
     "%@ 초기화" : {
       "localizations" : {
         "en" : {
@@ -202,6 +234,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ 초기화"
+          }
+        }
+      }
+    },
+    "%@ 탭으로" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go to %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 탭으로"
           }
         }
       }
@@ -301,6 +349,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld%%(%@)에서 시작"
+          }
+        }
+      }
+    },
+    "%lld개" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld개"
           }
         }
       }
@@ -1205,6 +1269,54 @@
         }
       }
     },
+    "결과 글이 없어요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No result text"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "결과 글이 없어요"
+          }
+        }
+      }
+    },
+    "결과 복사" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy result"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "결과 복사"
+          }
+        }
+      }
+    },
+    "결과는 맥에 7일 남아요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Results stay on the Mac for 7 days"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "결과는 맥에 7일 남아요"
+          }
+        }
+      }
+    },
     "결과는 시킨 탭에 이미 보냈어요. 그 탭들에서 켜 둔 pi·Claude Code 도 함께 꺼져요." : {
       "localizations" : {
         "en" : {
@@ -1233,6 +1345,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "결과는 시킨 탭에 이미 보냈어요. 그냥 두어도 30분 쉬면 저절로 닫혀요. 그 탭들에서 켜 둔 pi·Claude Code 도 함께 꺼져요."
+          }
+        }
+      }
+    },
+    "결과함" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Results"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "결과함"
+          }
+        }
+      }
+    },
+    "결과함, 새 결과 %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Results, %lld new"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "결과함, 새 결과 %lld"
           }
         }
       }
@@ -1377,6 +1521,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "권한 모드"
+          }
+        }
+      }
+    },
+    "그 탭 열기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open that tab"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "그 탭 열기"
           }
         }
       }
@@ -2733,6 +2893,54 @@
         }
       }
     },
+    "맡긴 일" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delegated"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맡긴 일"
+          }
+        }
+      }
+    },
+    "맡긴 일 결과" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delegated results"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맡긴 일 결과"
+          }
+        }
+      }
+    },
+    "맡긴 일 결과가 없어요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No delegated results yet"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맡긴 일 결과가 없어요"
+          }
+        }
+      }
+    },
     "맡긴 일 진행 중" : {
       "localizations" : {
         "en" : {
@@ -3693,6 +3901,22 @@
         }
       }
     },
+    "멈춤" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopped"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "멈춤"
+          }
+        }
+      }
+    },
     "메모리" : {
       "localizations" : {
         "en" : {
@@ -3857,6 +4081,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "모두 닫기"
+          }
+        }
+      }
+    },
+    "모두 읽음" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark all read"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "모두 읽음"
           }
         }
       }
@@ -5081,6 +5321,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "상"
+          }
+        }
+      }
+    },
+    "새 결과 %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld new"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 결과 %lld"
           }
         }
       }

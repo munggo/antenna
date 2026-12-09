@@ -1947,7 +1947,7 @@ final class PiRemoteUITests: XCTestCase {
         item.tap()
         let banner = el("noticeBanner")
         XCTAssertTrue(banner.waitForExistence(timeout: 10), "시작 안내가 떠야 함")
-        XCTAssertTrue((banner.label + ((banner.value as? String) ?? "")).contains("백그라운드 탭") || app.staticTexts.containing(NSPredicate(format: "label CONTAINS '백그라운드 탭'")).count > 0, "안내 글: 백그라운드 탭 …에서 시작했어요")
+        XCTAssertTrue((banner.label + ((banner.value as? String) ?? "")).contains("맡긴 일을 탭") || app.staticTexts.containing(NSPredicate(format: "label CONTAINS '맡긴 일을 탭'")).count > 0, "안내 글: 맡긴 일을 탭 …에서 시작했어요")
         shot("oo-notice")
         XCTAssertEqual((input.value as? String)?.contains("6161"), false, "보낸 글은 입력창에서 지워져야 함")
     }
@@ -3277,6 +3277,52 @@ final class PiRemoteUITests: XCTestCase {
         unmake.tap()
         let back = expectation(for: NSPredicate { _, _ in !self.app.buttons["비서에서 빼기"].exists && isTest("tab-\(win)") && self.el("tab-\(win)").frame.minY > self.el("tab-0").frame.minY }, evaluatedWith: nil)
         XCTAssertEqual(XCTWaiter().wait(for: [back], timeout: 8), .completed, "빼면 번호 차례로 돌아가야 함")
+    }
+
+    /// AAN. 맡긴 일 결과함(12-09 사용자: 맡긴 일 결과를 놓치지 않게, 알림을 누르면 그것만 따로).
+    ///      서랍 '맡긴 일' 칸에 '결과함 · 새 결과 1', 누르면 결과만 모인 창(새것부터, 안 본 것은 점), 펼치면 전문과 본 것으로,
+    ///      다시 서랍을 열면 새 결과 표시가 사라짐. 알림을 누른 것처럼 열면(notif:delegated:<id>) 그 결과가 펼쳐져 있음.
+    ///      결과 둘은 test/app.sh 가 시험 브리지에 준 결과함 파일에서 옴
+    func testAAN_DelegatedInbox() throws {
+        guard FileManager.default.fileExists(atPath: "/tmp/ptest/delegated.json") else { throw XCTSkip("결과함 시험 준비 안 됨") }
+        // 결과 글은 글 고르기 칸(textView)에도 그려지므로 모든 요소에서 찾음
+        let hasText = { (s: String) in self.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", s, s)).count > 0 }
+        relaunch(test: "")
+        openDrawer()
+        let entry = el("delegatedOpen")
+        XCTAssertTrue(entry.waitForExistence(timeout: 15), "서랍 '맡긴 일' 칸에 결과함 줄이 있어야 함")
+        XCTAssertTrue(entry.label.contains("새 결과 1"), "안 본 결과 수(지금: \(entry.label))")
+        shot("aan-drawer")
+        entry.tap()
+        let rows = app.buttons.matching(identifier: "delegatedRow")
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10), "결과함 창이 떠야 함")
+        XCTAssertEqual(rows.count, 2, "결과 둘")
+        XCTAssertTrue(rows.element(boundBy: 0).label.contains("단어 정리"), "새것부터(첫 줄: \(rows.element(boundBy: 0).label))")
+        XCTAssertTrue(hasText("비서의 AI가 시킴"), "시킨 쪽")
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH '멈춤'")).count > 0, "멈춘 결과 표시")
+        XCTAssertTrue(app.buttons["delegatedReadAll"].exists, "안 본 것이 있으면 '모두 읽음'")
+        shot("aan-inbox")
+        rows.element(boundBy: 0).tap()
+        XCTAssertTrue(el("delegatedText").waitForExistence(timeout: 5), "누르면 결과 전문이 펼쳐짐")
+        XCTAssertTrue(hasText("3,144개 확인"), "결과 글")
+        // '시킨 탭으로'는 그 탭 이름이 맞을 때만 보임(시험 세션 0번은 '비서'가 아니라 확인하지 않음)
+        var gone = false
+        for _ in 0..<20 where !gone { gone = !app.buttons["delegatedReadAll"].exists; if !gone { usleep(300_000) } }
+        XCTAssertTrue(gone, "펼친 결과는 본 것으로(남은 안 본 것이 없어 '모두 읽음'이 사라짐)")
+        shot("aan-open")
+        app.buttons["delegatedClose"].firstMatch.tap()
+        openDrawer()
+        XCTAssertTrue(el("delegatedOpen").waitForExistence(timeout: 10))
+        var cleared = false
+        for _ in 0..<20 where !cleared { cleared = !el("delegatedOpen").label.contains("새 결과"); if !cleared { usleep(300_000) } }
+        XCTAssertTrue(cleared, "다 보면 서랍의 새 결과 표시가 사라짐(지금: \(el("delegatedOpen").label))")
+        // 알림을 누른 것처럼: 그 결과가 펼쳐진 채로 결과함이 열림
+        relaunch(test: "notif:delegated:d0read")
+        XCTAssertTrue(el("delegatedText").waitForExistence(timeout: 20), "알림으로 열면 그 결과가 펼쳐져 있어야 함")
+        XCTAssertTrue(hasText("서명 키가 없어요"), "알림의 결과(멈춘 일)")
+        let folded = app.buttons.matching(identifier: "delegatedRow").firstMatch
+        XCTAssertTrue(folded.exists && folded.label.contains("정리 결과") && !folded.label.contains("##"), "접힌 결과의 미리보기는 꾸밈 기호를 뗀 첫 줄(지금: \(folded.label))")
+        shot("aan-notif")
     }
 
     /// AAM. 맥에 비밀번호 창·권한 창이 뜰 때(12-09 사용자: 그때마다 앱으로 받고 싶음): 어느 탭에서든 입력창 위 카드.

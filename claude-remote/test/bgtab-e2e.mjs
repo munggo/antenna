@@ -89,8 +89,8 @@ await typeEnter(`${S}:1`, "/bgtab Reply with exactly one word: 4242");
 const b1 = await newBg(known);
 ok(Boolean(b1), `1) /bgtab → 새 탭 ${b1?.i}('${b1?.n}')`);
 ok(b1 && opt(b1.p, "@bg_origin") === piWin.p && opt(b1.p, "@bg_by") === "user", "1) 새 탭에 시킨 칸·시킨 쪽(user) 기록");
-ok(/백그라운드 탭 \d+\(bg .*\)에서 시작했어요/.test(scr(`${S}:1`)), "1) 시킨 탭에 시작 안내");
-const r1 = await waitFor(() => /백그라운드 작업 '⚙️ [^']*'\(탭 \d+\)이 끝났어요/.test(scr(`${S}:1`)) && /4242/.test(scr(`${S}:1`)), 90000);
+ok(/맡긴 일을 탭 \d+\(bg .*\)에서 시작했어요/.test(scr(`${S}:1`)), "1) 시킨 탭에 시작 안내");
+const r1 = await waitFor(() => /맡긴 일 '⚙️ [^']*'\(탭 \d+\)이 끝났어요/.test(scr(`${S}:1`)) && /4242/.test(scr(`${S}:1`)), 90000);
 if (!r1) { dump(`${S}:1`); if (b1) dump(b1.p); }
 ok(Boolean(r1), "1) 끝나면 시킨 pi 탭 대화에 결과(4242)");
 ok(b1 && pushedDone(b1.i), "1) 폰 알림(작업 끝, 1시간 안 됐어도)");
@@ -121,7 +121,7 @@ ok(Boolean(r2), "2) 결과(7373)가 시킨 pi 탭에 옴");
 const cont = await waitFor(() => { ws.send(JSON.stringify({ type: "select-window", index: 1 })); return null; }, 1) ?? true;
 await sleep(20000);
 const tail2 = scr(`${S}:1`).split("\n").filter((l) => l.trim());
-const idxRes = tail2.findLastIndex((l) => /백그라운드 작업 '⚙️ .*이 끝났어요/.test(l));
+const idxRes = tail2.findLastIndex((l) => /맡긴 일 '⚙️ .*이 끝났어요/.test(l));
 ok(idxRes >= 0 && tail2.slice(idxRes + 1).some((l) => /7373|백그라운드|결과|STARTED|완료|done/i.test(l)), "2) AI 가 시킨 것이면 시킨 pi 가 결과를 받아 이어서 답함");
 if (!(idxRes >= 0)) dump(`${S}:1`, 20);
 
@@ -160,8 +160,8 @@ const b6 = await newBg(known);
 const o6 = b6 ? opt(b6.p, "@bg_origin") : "";
 // (Claude 는 금방 끝나 보고하면서 시킨 칸 표시를 지울 수 있음 → 시킨 칸은 아래 '결과가 그 탭에 옴'으로 확인)
 ok(Boolean(b6) && opt(b6.p, "@bg_by") === "user" && (o6 === "" || o6 === ccWin.p), `6) Claude /bgtab → 새 탭 ${b6?.i}(시킨 쪽 user)`);
-ok(/백그라운드 탭 \d+\(bg .*\)에서 시작했어요/.test(scr(ccWin.p)) && !/HOOK-MISSING/.test(scr(ccWin.p)), "6) 훅이 막고 안내(AI 에 안 감)");
-const r6 = await waitFor(() => /\[백그라운드 작업 끝\] '⚙️ [^']*'\(탭 \d+\)/.test(scr(ccWin.p)), 120000);
+ok(/맡긴 일을 탭 \d+\(bg .*\)에서 시작했어요/.test(scr(ccWin.p)) && !/HOOK-MISSING/.test(scr(ccWin.p)), "6) 훅이 막고 안내(AI 에 안 감)");
+const r6 = await waitFor(() => /\[맡긴 일 끝\] '⚙️ [^']*'\(탭 \d+\)/.test(scr(ccWin.p)), 120000);
 if (!r6) { dump(ccWin.p); if (b6) dump(b6.p); }
 ok(Boolean(r6) && /9090/i.test(scr(ccWin.p)), "6) 끝나면 시킨 Claude 탭에 결과(9090)를 넣음");
 ok(b6 && pushedDone(b6.i), "6) 폰 알림(작업 끝)");

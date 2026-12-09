@@ -526,7 +526,7 @@ export default function (pi: ExtensionAPI) {
     if (last.stopReason === "error") {
       const why = lines(last.errorMessage ?? "")[0] ?? tr("오류로 멈췄어요", "Stopped with an error");
       liveEnd("error", why);
-      notifyPhone("error", bg ? tr(`백그라운드 작업이 멈췄어요: ${bg.name}`, `Background task stopped: ${bg.name}`) : tr("작업이 멈췄어요", "Task stopped"), why);
+      notifyPhone("error", bg ? tr(`맡긴 일이 멈췄어요: ${bg.name}`, `Delegated task stopped: ${bg.name}`) : tr("작업이 멈췄어요", "Task stopped"), why, bg ? { background: true, name: bg.name, result: why } : {});
       if (bg) bgReport(bg, false, why);
       return;
     }
@@ -535,7 +535,7 @@ export default function (pi: ExtensionAPI) {
     const tail = ls[ls.length - 1] ?? "";
     if (bg && !QUESTION_END.test(tail)) {
       liveEnd("done", ls[0] ?? tr("끝났어요", "Done"));
-      notifyPhone("done", tr(`백그라운드 작업이 끝났어요: ${bg.name}`, `Background task finished: ${bg.name}`), ls[0] ?? tr("결과를 확인해 주세요", "Check the result"), { durationSec, background: true });
+      notifyPhone("done", tr(`맡긴 일이 끝났어요: ${bg.name}`, `Delegated task finished: ${bg.name}`), ls[0] ?? tr("결과를 확인해 주세요", "Check the result"), { durationSec, background: true, name: bg.name, result: clip(text, 4000) });
       bgReport(bg, true, text);
       return;
     }
@@ -1091,7 +1091,7 @@ export default function (pi: ExtensionAPI) {
     }
     if (o?.cmd === "bg-result") {
       // 이 탭이 시킨 백그라운드 일이 끝남: 대화에 결과 요약(AI 가 시킨 것이면 AI 가 이어서 처리)
-      const head = tr(`백그라운드 작업 '${String(o.name ?? "")}'(탭 ${o.window})이 ${o.ok === false ? "멈췄어요" : "끝났어요"}.`, `Background task '${String(o.name ?? "")}' (tab ${o.window}) ${o.ok === false ? "stopped" : "finished"}.`);
+      const head = tr(`맡긴 일 '${String(o.name ?? "")}'(탭 ${o.window})이 ${o.ok === false ? "멈췄어요" : "끝났어요"}.`, `Delegated task '${String(o.name ?? "")}' (tab ${o.window}) ${o.ok === false ? "stopped" : "finished"}.`);
       const body = String(o.text ?? "").trim();
       try {
         pi.sendMessage(

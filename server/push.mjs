@@ -256,7 +256,7 @@ export function setFcmSenderForTest(fn) {
  * open: 누르면 앱이 열 화면. "screen-secret" = 맥 화면을 가려진 입력창과 함께(맥이 비밀번호를 물을 때, Claude 의 맥 화면 도구).
  *       Apple 푸시로 바로 보낼 때만 담는다(알림 중계·안드로이드는 그 탭만 엶)
  */
-export const OPEN_SCREENS = new Set(["screen-secret"]);
+export const OPEN_SCREENS = new Set(["screen-secret", "delegated"]);
 // --- 앱 아이콘 숫자(12-09 사용자: 확인 안 한 것만큼 숫자) ---
 /** 확인 안 한 탭 수를 주는 곳(브리지가 정함). 없거나 못 세면 숫자를 싣지 않는다 */
 let badgeOf = null;
@@ -295,7 +295,7 @@ export async function pushBadge(count) {
   return results;
 }
 
-export async function notify({ title, subtitle, body, kind = "done", window, durationSec, background = false, open }) {
+export async function notify({ title, subtitle, body, kind = "done", window, durationSec, background = false, open, delegated }) {
   if (!shouldNotify(kind, durationSec, store.prefs, background === true)) return [];
   // 시험: Apple 로 보내지 않고 기록만(PI_REMOTE_PUSH_DRYRUN=1)
   if (process.env.PI_REMOTE_PUSH_DRYRUN === "1") {
@@ -310,7 +310,8 @@ export async function notify({ title, subtitle, body, kind = "done", window, dur
     aps: {
       alert: { title: String(title ?? "pi"), ...(subtitle ? { subtitle: String(subtitle) } : {}), body: String(body ?? "") },
       sound: "default",
-      "thread-id": `pi-${window ?? ""}`,
+      // 맡긴 일 결과는 알림 센터에서 따로 한 묶음으로(12-09 사용자: 질문·승인 알림과 섞여 놓침)
+      "thread-id": typeof delegated === "string" ? "antenna-delegated" : `pi-${window ?? ""}`,
       // 승인·확인 창은 집중 모드에서도 보이게(앱에 시간 민감 알림 권한이 있을 때)
       "interruption-level": urgent ? "time-sensitive" : "active",
       ...(badge !== null ? { badge } : {}),   // 앱 아이콘 숫자: 확인 안 한 탭 수
@@ -318,6 +319,7 @@ export async function notify({ title, subtitle, body, kind = "done", window, dur
     kind,
     window: Number.isInteger(window) ? window : null,
     ...(OPEN_SCREENS.has(open) ? { open } : {}),
+    ...(typeof delegated === "string" ? { delegated } : {}),   // 결과함에서 펼칠 결과
   };
   const results = [];
   for (const t of [...store.tokens]) {
@@ -343,6 +345,11 @@ export async function notify({ title, subtitle, body, kind = "done", window, dur
 // 피드 확장이 30초 넘게 일하면 start, 하는 일이 바뀌면 update(20초 간격), 끝나면 end 를 알림 소켓으로 보낸다.
 const LIVE_TOPIC = `${TOPIC}.push-type.liveactivity`;
 let liveSend = (t, payload, opts) => sendOne(t, payload, opts);
+/** 맡긴 일 알림을 받을 곳(브리지의 결과함: 넣은 결과 { id } 를 돌려줌) */
+let delegatedSink = null;
+export function setDelegatedSink(fn) {
+  delegatedSink = fn;
+}
 /** 알림을 보내기 전에 물어볼 곳(브리지: 맥이 안 잠겼고 10분 안에 썼으면 false 로 보류) */
 let notifyGate = null;
 export function setNotifyGate(fn) {
@@ -459,7 +466,12 @@ export function startNotifySocket(sockPath) {
         try {
           const m = JSON.parse(line);
           if (m.kind === "activity") void liveActivity(m);
-          else if (!notifyGate || notifyGate(m) !== false) void notify(m);
+          else {
+            // 맡긴 일이 끝남·멈춤: 결과함에 먼저 넣고(알림을 보류·생략해도 남게), 알림을 누르면 결과함의 그 결과가 펼쳐지게
+            const d = m.background === true && delegatedSink ? delegatedSink(m) : null;
+            const msg = d?.id ? { ...m, open: "delegated", delegated: d.id } : m;
+            if (!notifyGate || notifyGate(msg) !== false) void notify(msg);
+          }
         } catch {
           /* 잘못된 줄은 무시 */
         }

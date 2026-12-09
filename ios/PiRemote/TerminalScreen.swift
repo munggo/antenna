@@ -125,6 +125,14 @@ struct TerminalScreen: View {
         }
         // 맥이 비밀번호를 물어 온 알림을 누름: 연결되어 맥 화면이 켜진 것을 안 뒤 띄운다(앱을 새로 켠 때는 연결을 기다림)
         .onReceive(PushManager.shared.$pendingMacScreen) { _ in openPendingMacScreen() }
+        // 맡긴 일 결과 알림을 누름: 결과함을 열고 그 결과를 펼침(탭 이동은 PushManager 가 거름)
+        .onReceive(PushManager.shared.$pendingDelegated) { id in
+            guard let id else { return }
+            PushManager.shared.pendingDelegated = nil
+            session.delegatedFocus = id.isEmpty ? nil : id
+            session.showDelegated = true
+        }
+        .sheet(isPresented: $session.showDelegated) { DelegatedInbox(session: session) }
         .onChange(of: session.macScreenRequest) { req in
             // 맥 창 카드의 '맥 화면에서 넣기·누르기'
             guard let req else { return }
@@ -153,6 +161,10 @@ struct TerminalScreen: View {
             if let action = ProcessInfo.processInfo.environment["PI_REMOTE_TEST"], action.hasPrefix("notif:"),
                let n = Int(action.dropFirst(6)) {
                 PushManager.shared.pendingWindow = n
+            }
+            // 맡긴 일 결과 알림을 누른 것처럼(PI_REMOTE_TEST=notif:delegated:<결과 id>)
+            if let action = ProcessInfo.processInfo.environment["PI_REMOTE_TEST"], action.hasPrefix("notif:delegated:") {
+                PushManager.shared.pendingDelegated = String(action.dropFirst("notif:delegated:".count))
             }
             // 맥이 비밀번호를 물어 온 알림을 누른 것처럼(PI_REMOTE_TEST=notif:screen)
             if ProcessInfo.processInfo.environment["PI_REMOTE_TEST"] == "notif:screen" {
@@ -404,6 +416,11 @@ struct TerminalScreen: View {
                           onUsage: {
                               setDrawer(false)
                               showUsage = true
+                          },
+                          onDelegated: {
+                              setDrawer(false)
+                              session.delegatedFocus = nil
+                              session.showDelegated = true
                           })
                     .frame(width: min(320, width * 0.82))
                     .gesture(DragGesture(minimumDistance: 15).onEnded { v in

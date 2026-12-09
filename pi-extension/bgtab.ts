@@ -48,7 +48,7 @@ export default function (pi: ExtensionAPI) {
     handler: async (args: string, ctx: any) => {
       try {
         const r = await launch(String(args ?? ""), ctx.cwd ?? process.cwd(), "user");
-        ctx.ui.notify(tr(`백그라운드 탭 ${r.window}(${r.name})에서 시작했어요. 끝나면 결과를 여기로 알려 드려요`, `Started in background tab ${r.window} (${r.name}). The result comes back here when it's done`), "info");
+        ctx.ui.notify(tr(`맡긴 일을 탭 ${r.window}(${r.name})에서 시작했어요. 끝나면 결과를 여기로 알려 드려요`, `Started the delegated task in tab ${r.window} (${r.name}). The result comes back here when it's done`), "info");
       } catch (e: any) {
         ctx.ui.notify(String(e?.message ?? e), "error");
       }

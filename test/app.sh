@@ -33,6 +33,7 @@
 #       말소리가 없거나 오류면 알림, ✕ 는 맥에 보내지 않음. 녹음은 앱의 가짜 마이크(PI_REMOTE_FAKE_MIC), 받아쓰기는 test/fake-stt.mjs) ·
 #   AAJ 비서 탭(길게 눌러 '비서로 정하기' → 서랍 맨 위 고정, 새로 켜면 그 탭부터, 단축어 '비서에게 말하기'의 말이 그 탭에 들어감, '비서에서 빼기') ·
 #   AAK 영상 첨부(사진 보관함에서 영상 → 칸에 ▶·길이·진행률, 줄여 올리고 소리 받아쓰기, 말풍선 영상 칸, 맥에 가는 영상 묶음 글·줄인 영상 크기) ·
+#   AAN 맡긴 일 결과함(서랍 칸의 '결과함 · 새 결과 1', 누르면 결과만 모인 창, 펼치면 본 것으로, 알림을 누른 것처럼 열면 그 결과가 펼쳐짐) ·
 #   AAM 맥에 비밀번호 창·권한 창이 뜨면 입력창 위 카드(가짜 창 목록 파일, '맥 화면에서 넣기'로 가려진 입력칸과 함께 맥 화면, 닫히면 카드도 내려감) ·
 #   AAL 셸 탭이 비밀번호·예/아니오를 물으면 입력창 위 카드(가려진 칸으로 보낸 글·'예'가 맥 쪽 셸에 그대로 닿는지, 끝나면 카드가 사라지는지)
 # 쓰기: sh test/app.sh [시험 이름 일부…]   예) sh test/app.sh QQ     (sh test.sh --app 으로도 부름)
@@ -116,6 +117,10 @@ printf "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1234567)\t94%%
 "$NODE" -e 'const fs = require("fs"); const now = Date.now(); const lim = (percent, model) => ({ kind: model ? "weekly_scoped" : "weekly_all", group: "weekly", percent, severity: "normal", resets_at: new Date(now + 5 * 86400e3).toISOString(), scope: model ? { model: { display_name: model } } : null });
 fs.writeFileSync(process.argv[1], JSON.stringify({ limits: [lim(43), lim(74, "Fable")] }));
 fs.writeFileSync(process.argv[2], JSON.stringify({ "anthropic-work": { "7d": { util: 0.06, reset: Math.floor(now / 1000) + 3 * 86400, at: now } } }));' "$W/usage.json" "$W/accounts.json"
+# AAN: 맡긴 일 결과함. 브리지가 켤 때 읽는 결과 둘(안 본 '단어 정리', 본 것·멈춘 '빌드 고치기')
+"$NODE" -e 'const now = Date.now(); require("fs").writeFileSync(process.argv[1], JSON.stringify({ items: [
+  { id: "d0read", at: now - 7200e3, name: "빌드 고치기", window: 59, ok: false, by: "phone", from: null, fromName: "", durationSec: 95, text: "오류로 멈췄어요: 서명 키가 없어요", read: true },
+  { id: "d1new", at: now - 600e3, name: "단어 정리", window: 58, ok: true, by: "ai", from: 0, fromName: "비서", durationSec: 754, text: "## 정리 결과\n- 첫째 줄: 3,144개 확인\n- 둘째 줄: 59개 어긋남", read: false }] }));' "$W/delegated.json"
 # AAH: 맥 화면은 진짜 도우미 대신 가짜 도우미(test/fake-screen-helper.mjs)를 띄운다: 정해 둔 그림을 보내고 받은 명령을 $W/screen.log 에 적음
 sips -s format jpeg -z 520 800 "$REPO/ios/PiRemote/Assets.xcassets/AppIcon.appiconset/icon.png" --out "$W/screen.jpg" >/dev/null 2>&1
 : > "$W/screen.log"
@@ -124,7 +129,7 @@ chmod +x "$D/fake-screen.sh"
 # AAI: 받아쓰기는 진짜 Whisper 대신 가짜(test/fake-stt.mjs)가 정해 둔 답을 순서대로 준다(모델을 띄우지 않음)
 printf '#!/bin/sh\nexec "%s" "%s" "$@"\n' "$NODE" "$REPO/test/fake-stt.mjs" > "$D/fake-stt.sh"
 chmod +x "$D/fake-stt.sh"
-tmux new-session -d -s "$B" -c "$REPO/server" "env PI_REMOTE_SCREEN=1 PI_REMOTE_SCREEN_HELPER=$D/fake-screen.sh FAKE_SCREEN_JPEG=$W/screen.jpg FAKE_SCREEN_LOG=$W/screen.log PI_REMOTE_STT_CMD=$D/fake-stt.sh PI_REMOTE_ENV=$D/conf/env PI_REMOTE_TOKEN=$TOKEN HOST=127.0.0.1 PORT=$PORT PI_TMUX_SESSION=$S PI_REMOTE_SESSION_DIR=$D/sessions PI_REMOTE_PUSH_FILE=$D/push.json PI_REMOTE_PUSH_DRYRUN=1 PI_REMOTE_FAKE_LOCKED_FILE=$D/locked PI_REMOTE_FAKE_BATTERY_FILE=$W/battery PI_REMOTE_BATTERY_SEC=1 PI_REMOTE_FAKE_WINDOWS_FILE=$W/mac-windows.json PI_REMOTE_FAKE_TCC_LOG_FILE=$W/tcc.log PI_REMOTE_PROMPT_CHECK_SEC=1 PI_REMOTE_TABS_FILE=$D/tabs.json PI_REMOTE_USAGE_DIR=$D/usage PI_REMOTE_FAKE_USAGE_FILE=$W/usage.json PI_ACCOUNTS_CACHE=$W/accounts.json PI_REMOTE_CRASH_LOG=$D/crash.log PI_BG_CLAUDE_CMD=true PI_BG_PI_CMD=true PI_NEW_TAB_PREFIX='echo started:' $NODE bridge.mjs > $D/bridge.log 2>&1"
+tmux new-session -d -s "$B" -c "$REPO/server" "env PI_REMOTE_SCREEN=1 PI_REMOTE_SCREEN_HELPER=$D/fake-screen.sh FAKE_SCREEN_JPEG=$W/screen.jpg FAKE_SCREEN_LOG=$W/screen.log PI_REMOTE_STT_CMD=$D/fake-stt.sh PI_REMOTE_ENV=$D/conf/env PI_REMOTE_TOKEN=$TOKEN HOST=127.0.0.1 PORT=$PORT PI_TMUX_SESSION=$S PI_REMOTE_SESSION_DIR=$D/sessions PI_REMOTE_PUSH_FILE=$D/push.json PI_REMOTE_PUSH_DRYRUN=1 PI_REMOTE_FAKE_LOCKED_FILE=$D/locked PI_REMOTE_FAKE_BATTERY_FILE=$W/battery PI_REMOTE_BATTERY_SEC=1 PI_REMOTE_FAKE_WINDOWS_FILE=$W/mac-windows.json PI_REMOTE_FAKE_TCC_LOG_FILE=$W/tcc.log PI_REMOTE_PROMPT_CHECK_SEC=1 PI_REMOTE_DELEGATED_FILE=$W/delegated.json PI_REMOTE_TABS_FILE=$D/tabs.json PI_REMOTE_USAGE_DIR=$D/usage PI_REMOTE_FAKE_USAGE_FILE=$W/usage.json PI_ACCOUNTS_CACHE=$W/accounts.json PI_REMOTE_CRASH_LOG=$D/crash.log PI_BG_CLAUDE_CMD=true PI_BG_PI_CMD=true PI_NEW_TAB_PREFIX='echo started:' $NODE bridge.mjs > $D/bridge.log 2>&1"
 i=0
 while [ $i -lt 40 ] && ! nc -z 127.0.0.1 "$PORT" >/dev/null 2>&1; do sleep 0.5; i=$((i + 1)); done
 nc -z 127.0.0.1 "$PORT" >/dev/null 2>&1 || { echo "시험 브리지가 뜨지 않았어요:"; tail -5 "$D/bridge.log"; exit 1; }
@@ -269,7 +274,7 @@ xcrun simctl keychain "$SIM" reset
 echo $! > "$D/pb.pid"
 
 ONLY=""
-for t in testLL_TokenScreenQR testPP_PairLinkHosts testQQ_SecretInput testQQ_SecretFaceID testQQ_PasswordTab testRR_PairCode testSS_BackgroundDrawer testTT_PhotoPicker testUU_MacBattery testVV_UpdatesAndTildes testWW_ShortcutTask testXX_ClaudeContext testYY_FoldLongMessages testZZ_NewTabTool testAAA_UsageRings testAAB_WorkingDotsStay testAAC_AccountChip testAAD_MacImagePath testAAE_TabCache testAAF_SelectAcrossParagraphs testAAG_TextSize testAAH_MacScreen testAAI_VoiceInput testAAJ_AssistantTab testAAK_VideoAttach testAAL_ShellPrompt testAAM_MacPrompt testB_RemoveAttachment; do
+for t in testLL_TokenScreenQR testPP_PairLinkHosts testQQ_SecretInput testQQ_SecretFaceID testQQ_PasswordTab testRR_PairCode testSS_BackgroundDrawer testTT_PhotoPicker testUU_MacBattery testVV_UpdatesAndTildes testWW_ShortcutTask testXX_ClaudeContext testYY_FoldLongMessages testZZ_NewTabTool testAAA_UsageRings testAAB_WorkingDotsStay testAAC_AccountChip testAAD_MacImagePath testAAE_TabCache testAAF_SelectAcrossParagraphs testAAG_TextSize testAAH_MacScreen testAAI_VoiceInput testAAJ_AssistantTab testAAK_VideoAttach testAAL_ShellPrompt testAAM_MacPrompt testAAN_DelegatedInbox testB_RemoveAttachment; do
   if [ $# -eq 0 ]; then ONLY="$ONLY -only-testing:PiRemoteUITests/PiRemoteUITests/$t"; continue; fi
   for want in "$@"; do case "$t" in *"$want"*) ONLY="$ONLY -only-testing:PiRemoteUITests/PiRemoteUITests/$t" ;; esac; done
 done

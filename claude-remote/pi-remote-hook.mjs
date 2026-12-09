@@ -142,9 +142,9 @@ process.stdin.on("end", async () => {
       try {
         const { launchBackground } = await import("./bg-launch.mjs");
         const r = launchBackground({ agent: "claude", cwd: ev.cwd || process.cwd(), task: bg[1] ?? "", originPane: pane, by: "user" });
-        reason = tr(`백그라운드 탭 ${r.window}(${r.name})에서 시작했어요. 끝나면 결과를 여기로 알려 드려요`, `Started in background tab ${r.window} (${r.name}). The result comes back here when it's done`);
+        reason = tr(`맡긴 일을 탭 ${r.window}(${r.name})에서 시작했어요. 끝나면 결과를 여기로 알려 드려요`, `Started the delegated task in tab ${r.window} (${r.name}). The result comes back here when it's done`);
       } catch (e) {
-        reason = tr(`백그라운드 탭을 열지 못했어요: ${e?.message ?? e}`, `Couldn't open a background tab: ${e?.message ?? e}`);
+        reason = tr(`맡긴 일을 할 탭을 열지 못했어요: ${e?.message ?? e}`, `Couldn't open a tab for the delegated task: ${e?.message ?? e}`);
       }
       process.stdout.write(JSON.stringify({ decision: "block", reason }));
       return process.exit(0);

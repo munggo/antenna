@@ -16,6 +16,8 @@ final class PushManager: NSObject, ObservableObject, UNUserNotificationCenterDel
     @Published var pendingWindow: Int?
     /// 알림을 눌러 맥 화면을 가려진 입력창과 함께 열어야 함(맥이 비밀번호를 물을 때 Claude 의 맥 화면 도구가 보냄)
     @Published var pendingMacScreen = false
+    /// 맡긴 일 결과 알림을 누름: 결과함을 열고 이 결과를 펼침(12-09)
+    @Published var pendingDelegated: String?
     /// 지금 화면에 보이는 tmux 창 번호(세션이 갱신)
     var currentWindow: Int?
     /// 아이폰 설정에서 이 앱 알림의 배너가 꺼져 있음(잠금 화면에만 뜸, 12-09 사용자 보고). 앱 위쪽 카드로 알린다
@@ -98,11 +100,16 @@ final class PushManager: NSObject, ObservableObject, UNUserNotificationCenterDel
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
         let info = response.notification.request.content.userInfo
-        if let window = info["window"] as? Int {
+        // 맡긴 일 결과 알림은 그 탭이 아니라 결과함으로(아래)
+        if let window = info["window"] as? Int, info["open"] as? String != "delegated" {
             DispatchQueue.main.async { self.pendingWindow = window }
         }
         if info["open"] as? String == "screen-secret" {
             DispatchQueue.main.async { self.pendingMacScreen = true }
+        }
+        if info["open"] as? String == "delegated" {
+            let id = info["delegated"] as? String ?? ""
+            DispatchQueue.main.async { self.pendingDelegated = id }
         }
         completionHandler()
     }

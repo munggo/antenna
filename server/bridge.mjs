@@ -23,7 +23,8 @@ import { installCrashLog } from "./crash-log.mjs";
 import { createDeviceStore, sameHex } from "./devices.mjs";
 import { createDualServer, ensureCert } from "./tls.mjs";
 import { outsideReach, parseHosts, reachText } from "./reach.mjs";
-import { fcmEnabled, getPrefs, notify, pushBadge, pushEnabled, pushEnabledFor, pushMode, registerActivity, registerLiveStart, registerToken, setBadgeProvider, setNotifyGate, setPrefs, startNotifySocket } from "./push.mjs";
+import { fcmEnabled, getPrefs, notify, pushBadge, pushEnabled, pushEnabledFor, pushMode, registerActivity, registerLiveStart, registerToken, setBadgeProvider, setDelegatedSink, setNotifyGate, setPrefs, startNotifySocket } from "./push.mjs";
+import { createDelegatedInbox } from "./delegated.mjs";
 import { readBattery } from "./battery.mjs";
 import { readItermColors } from "./iterm-colors.mjs";
 import { createPromptWatch, readRequests, readWindows, tabFinder } from "./mac-prompts.mjs";
@@ -798,12 +799,21 @@ setInterval(batteryTick, Number(process.env.PI_REMOTE_BATTERY_SEC ?? 60) * 1000)
 // macOS 가 이 창을 프로그램이 누르지 못하게 막아 둬서 폰에서 허용할 수는 없다. 자세한 것은 mac-prompts.mjs
 // --- 앱 아이콘 숫자(12-09 사용자: 확인 안 한 것만큼): 답을 기다리는 탭 + 끝났는데 아직 안 본 탭(백그라운드 탭은 물을 때만, 서랍의 점과 같다) ---
 // 알림마다 싣고, 맥에서 답하거나 탭을 봐서 숫자가 바뀌면 3초 넘게 그대로일 때 숫자만 바꾸는 알림을 보낸다
-setBadgeProvider(() => unreadTabs(listWindows()));
+// --- 맡긴 일 결과함(12-09 사용자): 맡긴 일 탭이 끝날 때 보내는 알림의 결과 전문을 7일 모아 둔다(delegated.mjs). 안 본 결과는 아이콘 숫자에도 더함 ---
+const delegatedInbox = createDelegatedInbox({ file: process.env.PI_REMOTE_DELEGATED_FILE || `${process.env.HOME}/.config/pi-remote/delegated.json` });
+setDelegatedSink((m) => delegatedInbox.add(m, listWindows().find((w) => w.index === m.window) ?? null));
+const badgeCount = () => unreadTabs(listWindows()) + delegatedInbox.unread();
+/** 탭 목록 메시지에 얹는 결과함 요약(결과가 하나도 없으면 빼서 예전과 같은 글) */
+const delegatedField = () => {
+  const d = delegatedInbox.summary();
+  return d.count ? { delegated: d } : {};
+};
+setBadgeProvider(badgeCount);
 {
   let seen = null;
   let since = 0;
   setInterval(() => {
-    const n = unreadTabs(listWindows());
+    const n = badgeCount();
     if (n !== seen) {
       seen = n;
       since = Date.now();
@@ -1239,7 +1249,7 @@ wss.on("connection", (ws, req) => {
     if (ws.readyState !== ws.OPEN) return;
     // 맥북 배터리는 이 메시지에 얹는다(새 종류의 메시지를 만들면 예전 앱이 그 글자를 터미널 화면에 그림). 값이 바뀌어도 다시 보냄
     // 새 탭에서 고를 수 있는 도구(newTabTools)도 같은 까닭으로 여기에 얹는다
-    const json = JSON.stringify({ type: "windows", windows: forApp(listWindows()), newTabTools: Object.keys(NEW_TAB_TOOLS), sendToTab: true, ...(battery ? { battery } : {}), ...(SCREEN_ON ? { screen: true } : {}), ...(termColors ? { termColors } : {}), ...(macPrompt ? { macPrompt } : {}) });
+    const json = JSON.stringify({ type: "windows", windows: forApp(listWindows()), newTabTools: Object.keys(NEW_TAB_TOOLS), sendToTab: true, ...(battery ? { battery } : {}), ...(SCREEN_ON ? { screen: true } : {}), ...(termColors ? { termColors } : {}), ...(macPrompt ? { macPrompt } : {}), ...delegatedField() });
     if (json !== lastWindowsJson) {
       lastWindowsJson = json;
       ws.send(json);
@@ -1729,10 +1739,10 @@ wss.on("connection", (ws, req) => {
             const cwd = execFileSync(TMUX_BIN, ["display", "-p", "-t", feedPane, "#{pane_current_path}"], { encoding: "utf8", timeout: 3000 }).trim();
             const r = launchBackground({ agent: feedAgent === "claude" ? "claude" : "pi", cwd, task: msg.text.slice(0, 100_000), originPane: feedPane, by: "phone", session: SESSION });
             console.log(`[pi-remote] 백그라운드 탭 시작: ${r.window} (${feedAgent})`);
-            notice(tr(`백그라운드 탭 ${r.window}(${r.name})에서 시작했어요. 끝나면 결과를 이 탭으로 알려 드려요`, `Started in background tab ${r.window} (${r.name}). The result comes back to this tab when it's done`));
+            notice(tr(`맡긴 일을 탭 ${r.window}(${r.name})에서 시작했어요. 끝나면 결과를 이 탭으로 알려 드려요`, `Started the delegated task in tab ${r.window} (${r.name}). The result comes back to this tab when it's done`));
             setTimeout(pushWindows, 500);
           } catch (e) {
-            notice(tr(`백그라운드 탭을 열지 못했어요: ${e.message}`, `Couldn't open a background tab: ${e.message}`));
+            notice(tr(`맡긴 일을 할 탭을 열지 못했어요: ${e.message}`, `Couldn't open a tab for the delegated task: ${e.message}`));
           }
           return;
         }
@@ -1831,6 +1841,13 @@ wss.on("connection", (ws, req) => {
           } else if (ws.readyState === ws.OPEN) {
             ws.send(JSON.stringify({ type: "chat", d: { t: "files", query: String(msg.query ?? ""), files: [], error: tr("pi 확장이 연결되지 않았어요", "The pi extension isn't connected") } }));
           }
+          return;
+        }
+        if (msg.type === "delegated" || msg.type === "delegated-read") {
+          // 맡긴 일 결과함 목록(요청한 앱에만 답, 예전 앱은 요청하지 않음). 읽음 표시는 한 건(id) 또는 모두("all")
+          if (msg.type === "delegated-read") delegatedInbox.markRead(msg.id === "all" ? "all" : String(msg.id ?? "").slice(0, 40));
+          if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: "delegated", items: delegatedInbox.list() }));
+          pushWindows();
           return;
         }
         if (msg.type === "bg-jobs" || msg.type === "bg-job-kill") {

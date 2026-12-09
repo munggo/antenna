@@ -315,8 +315,8 @@ try {
   reply([{ type: "text", text: "빌드를 고쳤습니다.\n시험도 모두 통과했습니다." }], "end_turn");
   await waitFor(() => working === true, 3000);
   hook({ hook_event_name: "Stop" });
-  const p13 = await waitFor(() => pushes.slice(n13).find((p) => /^백그라운드 작업이 끝났어요/.test(p.title ?? "")), 4000);
-  ok(p13?.kind === "done" && p13.title === "백그라운드 작업이 끝났어요: ⚙️ 단축어 일" && p13.background === true && p13.body === "빌드를 고쳤습니다.",
+  const p13 = await waitFor(() => pushes.slice(n13).find((p) => /^맡긴 일이 끝났어요/.test(p.title ?? "")), 4000);
+  ok(p13?.kind === "done" && p13.title === "맡긴 일이 끝났어요: ⚙️ 단축어 일" && p13.background === true && p13.body === "빌드를 고쳤습니다.",
     `13) 단축어로 시킨 일이 끝나면 걸린 시간과 상관없이 알림(${JSON.stringify(p13 ?? pushes.slice(n13))})`);
   ok(Boolean(await waitFor(() => Number(tm("show-options", "-w", "-v", "-t", pane, "@bg_done")) > 0, 3000)), "13) 끝난 때를 적음");
   await sleep(GAP);

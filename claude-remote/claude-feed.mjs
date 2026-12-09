@@ -2123,7 +2123,7 @@ export function runFeed(pane) {
       } else if (bg) {
         // 다른 탭이 시킨 백그라운드 일(/bgtab)·단축어로 시킨 일: 시간과 상관없이 알림 + (시킨 탭이 있으면) 그 탭에 결과 요약
         setStatus(viewing() ? "" : "yourturn");
-        notifyPhone("done", tr(`백그라운드 작업이 끝났어요: ${bg.name}`, `Background task finished: ${bg.name}`), ls[0] ?? tr("결과를 확인해 주세요", "Check the result"), { durationSec, background: true });
+        notifyPhone("done", tr(`맡긴 일이 끝났어요: ${bg.name}`, `Delegated task finished: ${bg.name}`), ls[0] ?? tr("결과를 확인해 주세요", "Check the result"), { durationSec, background: true, name: bg.name, result: clip(String(text ?? ""), 4000) });
         bgReport(bg, text);
       } else if (QUESTION_END.test(tail)) {
         setStatus("asking");
@@ -2218,8 +2218,8 @@ export function runFeed(pane) {
     const scr = screenNow();
     if (ESC_CANCEL.test(scr) || !readMode() || !inputEmpty(scr)) return;
     const r = bgResults.shift();
-    const head = tr(`[백그라운드 작업 ${r.ok === false ? "멈춤" : "끝"}] '${r.name}'(탭 ${r.window})`, `[Background task ${r.ok === false ? "stopped" : "done"}] '${r.name}' (tab ${r.window})`);
-    paste(tr(`${head}\n${String(r.text ?? "").trim()}\n\n(백그라운드 탭에서 끝난 일의 결과예요. 확인하고 한두 줄로만 답해 주세요)`, `${head}\n${String(r.text ?? "").trim()}\n\n(This is the result of work that finished in a background tab. Check it and reply in a line or two)`));
+    const head = tr(`[맡긴 일 ${r.ok === false ? "멈춤" : "끝"}] '${r.name}'(탭 ${r.window})`, `[Delegated task ${r.ok === false ? "stopped" : "done"}] '${r.name}' (tab ${r.window})`);
+    paste(tr(`${head}\n${String(r.text ?? "").trim()}\n\n(맡긴 일의 결과예요. 확인하고 한두 줄로만 답해 주세요)`, `${head}\n${String(r.text ?? "").trim()}\n\n(This is the result of a delegated task. Check it and reply in a line or two)`));
   }, Number(process.env.PI_REMOTE_BG_TICK_MS ?? 3000));
 
   // ── 뒤에서 도는 작업 목록·종료(앱 서랍의 '백그라운드 작업 N') ──
@@ -2481,7 +2481,7 @@ export function runFeed(pane) {
       case "bg-job-kill": return void killJob(o.id, sock);
       case "bg-result": {
         bgResults.push(o);
-        broadcast({ t: "notice", text: tr(`백그라운드 작업 '${String(o.name ?? "")}'(탭 ${o.window})이 끝났어요. 쉴 때 결과를 대화에 넣을게요`, `Background task '${String(o.name ?? "")}' (tab ${o.window}) finished. The result goes into the conversation when it's idle`) });
+        broadcast({ t: "notice", text: tr(`맡긴 일 '${String(o.name ?? "")}'(탭 ${o.window})이 끝났어요. 쉴 때 결과를 대화에 넣을게요`, `Delegated task '${String(o.name ?? "")}' (tab ${o.window}) finished. The result goes into the conversation when it's idle`) });
         return;
       }
       case "send": {

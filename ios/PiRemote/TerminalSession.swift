@@ -168,6 +168,13 @@ final class TerminalSession: NSObject, ObservableObject {
     @Published var pastSessions: [PastSession]?
     @Published var pastSessionsError: String?
     @Published var showSessions = false
+    /// 맡긴 일 결과함(12-09): 안 본 수·전체 수·마지막 결과(탭 목록 메시지에 얹혀 옴), 받은 목록, 창 열림, 알림으로 열 때 펼칠 결과
+    @Published private(set) var delegatedUnread = 0
+    @Published private(set) var delegatedCount = 0
+    @Published private(set) var delegatedLast = ""
+    @Published var delegatedItems: [DelegatedItem]?
+    @Published var showDelegated = false
+    @Published var delegatedFocus: String?
     /// 폰 알림: 맥에 알림 설정이 있는지, '작업이 끝났을 때도 알림' 켜짐 여부
     @Published var pushOnMac = false
     /// 이 맥이 맥 화면(폰에서 맥 화면 보기·조작)을 켰는지(맥 설정 PI_REMOTE_SCREEN=1). 켠 맥에서만 메뉴에 보인다
@@ -447,7 +454,8 @@ final class TerminalSession: NSObject, ObservableObject {
     private func tabsUpdated(_ wins: [TmuxWindow]) {
         #if os(iOS)
         // 앱 아이콘 숫자: 답을 기다리는 탭 + 끝났는데 아직 안 본 탭(백그라운드 탭은 물을 때만). 맥의 계산(windows.mjs unreadTabs)과 같다
-        PushManager.shared.setBadge(wins.filter { $0.status == "asking" || ($0.status == "yourturn" && $0.bg == nil) }.count)
+        // 안 본 맡긴 일 결과도 더한다(12-09, server/bridge.mjs badgeCount 와 같음)
+        PushManager.shared.setBadge(wins.filter { $0.status == "asking" || ($0.status == "yourturn" && $0.bg == nil) }.count + delegatedUnread)
         #endif
         bridgeKnowsTabs = wins.contains { !$0.key.isEmpty }
         guard bridgeKnowsTabs else { return }
@@ -906,6 +914,9 @@ final class TerminalSession: NSObject, ObservableObject {
 
     /// 뒤에서 도는 작업 목록 요청·종료(서랍의 '백그라운드 작업 N'). 셸은 맥이 바로 종료하고, 에이전트·감시는 Claude 에게 종료해 달라고 보냄
     func requestBgJobs() { sendControl(["type": "bg-jobs"]) }
+    /// 맡긴 일 결과함 목록(답은 "delegated"), 읽음 표시(id 또는 "all", 답으로 새 목록)
+    func requestDelegated() { sendControl(["type": "delegated"]) }
+    func markDelegatedRead(_ id: String) { sendControl(["type": "delegated-read", "id": id]) }
     func killBgJob(_ id: String) {
         sendControl(["type": "bg-job-kill", "id": id])
         #if os(iOS)
@@ -1021,8 +1032,17 @@ final class TerminalSession: NSObject, ObservableObject {
                 .flatMap { try? JSONSerialization.data(withJSONObject: $0) }
                 .flatMap { try? JSONDecoder().decode(TermPalette.self, from: $0) }
             let prompt = (obj["macPrompt"] as? [String: Any]).flatMap(MacPrompt.init)
+            // 맡긴 일 결과함 요약(결과가 없으면 빠져 옴): 안 본 수·전체 수·마지막 결과(바뀌면 열린 결과함이 목록을 다시 받음)
+            let dg = obj["delegated"] as? [String: Any]
+            let dUnread = dg?["unread"] as? Int ?? 0, dCount = dg?["count"] as? Int ?? 0, dLast = dg?["last"] as? String ?? ""
             DispatchQueue.main.async {
                 if self.macPrompt != prompt { self.macPrompt = prompt }
+                if self.delegatedUnread != dUnread { self.delegatedUnread = dUnread }
+                if self.delegatedCount != dCount { self.delegatedCount = dCount }
+                if self.delegatedLast != dLast {
+                    self.delegatedLast = dLast
+                    if self.showDelegated { self.requestDelegated() }
+                }
                 self.applyTermPalette(palette)
                 self.canSendToTab = toTab
                 self.windows = wins
@@ -1133,6 +1153,12 @@ final class TerminalSession: NSObject, ObservableObject {
                 else if ThumbStore.isMacFile(path) { self.thumbs.fail(path, size, why ?? String(localized: "맥에서 그림을 받지 못했어요")) }
                 else { self.thumbs.forget(path, size) }
             }
+            return true
+        }
+        if type == "delegated" {
+            let items = (try? JSONSerialization.data(withJSONObject: obj["items"] ?? []))
+                .flatMap { try? JSONDecoder().decode([DelegatedItem].self, from: $0) } ?? []
+            DispatchQueue.main.async { self.delegatedItems = items }
             return true
         }
         if type == "sessions" {
@@ -1434,3 +1460,34 @@ struct MacPrompt: Equatable {
 /// 맥 화면을 어떻게 열지: 그냥(권한 창 누르기), 가려진 입력칸과 함께(비밀번호 넣기)
 enum MacScreenOpen: Equatable { case plain, secret }
 
+
+/// 맡긴 일 결과함의 한 건(server/delegated.mjs). at 은 1970년부터 밀리초
+struct DelegatedItem: Decodable, Identifiable, Equatable {
+    let id: String
+    let at: Double
+    let name: String
+    let window: Int?
+    let ok: Bool
+    let by: String
+    let from: Int?
+    let fromName: String
+    let durationSec: Int
+    let text: String
+    let read: Bool
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        at = try c.decodeIfPresent(Double.self, forKey: .at) ?? 0
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        window = try c.decodeIfPresent(Int.self, forKey: .window)
+        ok = try c.decodeIfPresent(Bool.self, forKey: .ok) ?? true
+        by = try c.decodeIfPresent(String.self, forKey: .by) ?? ""
+        from = try c.decodeIfPresent(Int.self, forKey: .from)
+        fromName = try c.decodeIfPresent(String.self, forKey: .fromName) ?? ""
+        durationSec = try c.decodeIfPresent(Int.self, forKey: .durationSec) ?? 0
+        text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
+        read = try c.decodeIfPresent(Bool.self, forKey: .read) ?? false
+    }
+    private enum CodingKeys: String, CodingKey { case id, at, name, window, ok, by, from, fromName, durationSec, text, read }
+}

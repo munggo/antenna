@@ -108,6 +108,7 @@ run usage-login "회사·추가 개인 계정 조회용 로그인 명령: 그 �
 run status-line "맥 화면 상태 줄에서 모델·생각 깊이 읽기, 입력창이 비었는지" "$NODE" server/test/status-line.test.mjs
 run live-activity "작업 표시(잠금 화면)" "$NODE" server/test/live-activity.test.mjs
 run badge "앱 아이콘 숫자: 확인 안 한 탭 수를 알림에 싣고, 바뀌면 숫자만 보냄(같으면 안 보냄·안드로이드 빼고)" "$NODE" server/test/badge.test.mjs
+run delegated "맡긴 일 결과함: 결과 모으기·안 본 수·읽음·7일 지나면 지움, 맡긴 일 알림은 결과함을 열고 따로 묶임" "$NODE" server/test/delegated.test.mjs
 run screen "맥 화면: 켜는 설정·앱 명령 거르기·장면 흐름·도우미 컴파일, 진짜 도우미와 끝까지(맥에 넣지 않음)" "$NODE" server/test/screen.test.mjs
 run voice "음성 입력: uv 찾기·힌트 문장·받아쓰기 프로그램 관리(한 번만 띄우기·죽으면 다시·시간 초과·안 쓰면 끄기·묶음째 끄기)·녹음 파일 지우기" "$NODE" server/test/voice.test.mjs
 run video-upload "영상 첨부: 조각으로 받아 크기가 맞을 때만 저장, 크기 한도·넘치거나 모자란 조각·끊긴 연결(받던 것 지움)·영상 경로 확인" "$NODE" server/test/video-upload.test.mjs

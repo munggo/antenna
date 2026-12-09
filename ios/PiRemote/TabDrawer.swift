@@ -87,14 +87,20 @@ enum BackgroundText {
             else if w.status == "yourturn" { parts.append(String(localized: "끝났어요")) }
             else { parts.append(String(localized: "쉬는 중")) }
         }
-        let from = b.fromName.isEmpty ? (b.from.map { String(localized: "창 \($0)") } ?? "") : b.fromName
-        switch b.by {
-        case "ai": parts.append(from.isEmpty ? String(localized: "AI가 시킴") : String(localized: "\(from)의 AI가 시킴"))
-        case "phone": parts.append(String(localized: "폰에서 시킴"))
-        case "shortcut": parts.append(String(localized: "단축어로 시킴"))   // 단축어 동작 '맥의 AI 에게 일 시키기'(시킨 탭이 없음)
-        default: if !from.isEmpty { parts.append(String(localized: "\(from)에서 시킴")) }
-        }
+        let who = origin(by: b.by, from: b.from, fromName: b.fromName)
+        if !who.isEmpty { parts.append(who) }
         return parts.joined(separator: " · ")
+    }
+
+    /// 시킨 쪽: "비서의 AI가 시킴"·"폰에서 시킴"·"단축어로 시킴"·"메인에서 시킴". 모르면 ""(서랍 줄과 맡긴 일 결과함이 같이 씀)
+    static func origin(by: String, from: Int?, fromName: String) -> String {
+        let src = fromName.isEmpty ? (from.map { String(localized: "창 \($0)") } ?? "") : fromName
+        switch by {
+        case "ai": return src.isEmpty ? String(localized: "AI가 시킴") : String(localized: "\(src)의 AI가 시킴")
+        case "phone": return String(localized: "폰에서 시킴")
+        case "shortcut": return String(localized: "단축어로 시킴")   // 단축어 동작 '맥의 AI 에게 일 시키기'(시킨 탭이 없음)
+        default: return src.isEmpty ? "" : String(localized: "\(src)에서 시킴")
+        }
     }
 }
 
@@ -184,6 +190,8 @@ struct TabDrawer: View {
     let onUsage: () -> Void
     /// 새 탭(+). 맥 앱은 자기 고르기 창(⌘T 와 같은 창)을 연다. nil 이면 폰처럼 + 에서 바로 메뉴
     var onNewTab: (() -> Void)? = nil
+    /// 맡긴 일 결과함 열기(12-09). nil 이면 결과함 줄을 뺀다
+    var onDelegated: (() -> Void)? = nil
 
     /// 비서 탭은 맨 위에 따로 고정하므로 보통 탭 목록에서는 뺀다(12-08)
     private var assistantTab: TmuxWindow? { session.windows.first { $0.assistant && $0.bg == nil } }
@@ -239,7 +247,8 @@ struct TabDrawer: View {
                             ForEach(others) { w in row(w) }
                         }
                     }
-                    if !bgTabs.isEmpty { backgroundSection }
+                    // 맡긴 일 탭이 모두 닫혀도 모아 둔 결과가 있으면 칸을 남겨 결과함으로 가게
+                    if !bgTabs.isEmpty || (onDelegated != nil && session.delegatedCount > 0) { backgroundSection }
                 }
                 .padding(.horizontal, 8)
             }
@@ -307,7 +316,7 @@ struct TabDrawer: View {
         let finished = bgTabs.filter(\.finishedBackground).count
         return VStack(spacing: 2) {
             HStack(spacing: 8) {
-                Text("맡긴 일 \(bgTabs.count)")
+                Text(bgTabs.isEmpty ? String(localized: "맡긴 일") : String(localized: "맡긴 일 \(bgTabs.count)"))
                     .font(.system(size: Typo.caption + 1, weight: .semibold))
                     .foregroundColor(Theme.muted)
                     .accessibilityIdentifier("drawerBgTitle")
@@ -332,6 +341,7 @@ struct TabDrawer: View {
             .padding(.horizontal, 12)
             .padding(.top, 14)
             .padding(.bottom, 4)
+            if let onDelegated, session.delegatedCount > 0 { inboxRow(onDelegated) }
             TimelineView(.periodic(from: .now, by: 30)) { ctx in
                 let now = Int(ctx.date.timeIntervalSince1970)
                 VStack(spacing: 2) {
@@ -339,6 +349,45 @@ struct TabDrawer: View {
                 }
             }
         }
+    }
+
+    /// '맡긴 일' 칸 머리 아래 결과함 줄: 안 본 결과가 있으면 주황 '새 결과 N', 없으면 모아 둔 수
+    private func inboxRow(_ action: @escaping () -> Void) -> some View {
+        let unread = session.delegatedUnread
+        return Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: unread > 0 ? "tray.full.fill" : "tray.full")
+                    .font(.system(size: 15))
+                    .foregroundColor(unread > 0 ? Theme.accent : Theme.muted)
+                    .frame(width: 22)
+                Text("결과함")
+                    .font(.system(size: Typo.row))
+                    .foregroundColor(Theme.text)
+                Spacer(minLength: 4)
+                if unread > 0 {
+                    Text("새 결과 \(unread)")
+                        .font(.system(size: Typo.caption, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Theme.accent))
+                } else {
+                    Text("\(session.delegatedCount)개")
+                        .font(.system(size: Typo.caption))
+                        .foregroundColor(Theme.muted)
+                }
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(Theme.muted)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(unread > 0 ? String(localized: "결과함, 새 결과 \(unread)") : String(localized: "결과함")))
+        .accessibilityIdentifier("delegatedOpen")
     }
 
     /// 탭 한 줄: 상태 그림, 이름, 그 아래 글(보통 탭: 상태, 백그라운드 탭: BackgroundText.line과 그 아래 모델·생각 깊이).
@@ -562,5 +611,217 @@ struct WaitingPill: View {
         if !meta.approvals.isEmpty { return String(localized: "승인 기다림") }
         if !meta.questions.isEmpty || tabAsking { return String(localized: "답 기다림") }
         return nil
+    }
+}
+
+/// 맡긴 일 결과함(12-09 사용자: 맡긴 일 결과를 놓치지 않게, 알림을 누르면 그것만 따로 보기).
+/// 새것부터, 안 본 것은 주황 점. 누르면 결과 전문이 펼쳐지고 본 것으로. 알림으로 열면 그 결과가 펼쳐져 있다.
+/// 맡긴 일 탭이 아직 열려 있으면 '그 탭 열기', 시킨 탭이 있으면 그 탭으로. 결과는 맥이 7일 모아 둔다(server/delegated.mjs)
+struct DelegatedInbox: View {
+    @ObservedObject var session: TerminalSession
+    @Environment(\.dismiss) private var dismiss
+    @State private var open: Set<String> = []
+
+    var body: some View {
+        NavigationStack {
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Theme.bg)
+                #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+                #endif
+                #if os(macOS)
+                .navigationTitle(Text("맡긴 일 결과"))
+                #endif
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        CloseCircle(id: "delegatedClose") { dismiss() }
+                    }
+                    ToolbarItem(placement: .principal) {
+                        Text("맡긴 일 결과")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(Theme.text)
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        if session.delegatedUnread > 0 {
+                            Button("모두 읽음") { session.markDelegatedRead("all") }
+                                .font(.system(size: 15, weight: .medium))
+                                .accessibilityIdentifier("delegatedReadAll")
+                        }
+                    }
+                }
+        }
+        .tint(Theme.text)
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+        .modifier(SheetStyle())
+        .onAppear { session.requestDelegated() }
+        .onChange(of: session.status) { s in
+            if s == .connected { session.requestDelegated() }   // 연결이 늦게 붙으면 그때 불러옴
+        }
+        .onDisappear { session.delegatedFocus = nil }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if let items = session.delegatedItems {
+            if items.isEmpty {
+                Text("맡긴 일 결과가 없어요")
+                    .font(.system(size: Typo.row))
+                    .foregroundColor(Theme.muted)
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            Text("결과는 맥에 7일 남아요")
+                                .font(.system(size: Typo.caption))
+                                .foregroundColor(Theme.muted)
+                                .padding(.horizontal, 20)
+                                .padding(.vertical, 8)
+                            ForEach(items) { it in
+                                row(it).id(it.id)
+                                Rectangle().fill(Theme.border).frame(height: 0.5).padding(.leading, 20)
+                            }
+                        }
+                        .padding(.bottom, 24)
+                    }
+                    .onAppear { focus(items, proxy) }
+                    .onChange(of: items) { list in focus(list, proxy) }
+                }
+            }
+        } else {
+            ProgressView()
+        }
+    }
+
+    /// 알림으로 열었으면 그 결과를 펼치고 그리로 내림(한 번만)
+    private func focus(_ items: [DelegatedItem], _ proxy: ScrollViewProxy) {
+        guard let id = session.delegatedFocus, let it = items.first(where: { $0.id == id }) else { return }
+        session.delegatedFocus = nil
+        open.insert(id)
+        if !it.read { session.markDelegatedRead(id) }
+        DispatchQueue.main.async { withAnimation { proxy.scrollTo(id, anchor: .top) } }
+    }
+
+    /// 접힌 결과의 미리보기: 빈 줄·코드 울타리를 건너뛴 첫 줄에서 꾸밈 기호(제목 #·목록 -·인용 >·굵게 **·코드 `)를 뗀 글
+    static func previewLine(_ text: String) -> String? {
+        for raw in text.split(separator: "\n") {
+            var s = raw.trimmingCharacters(in: .whitespaces)
+            if s.isEmpty || s.hasPrefix("```") || s.allSatisfy({ "-=*_|".contains($0) }) { continue }
+            s = s.replacingOccurrences(of: #"^(#{1,6}|[-*+]|\d+[.)]|>)\s+"#, with: "", options: .regularExpression)
+            s = s.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: "")
+            if !s.isEmpty { return s }
+        }
+        return nil
+    }
+
+    private func toggle(_ it: DelegatedItem) {
+        if open.contains(it.id) { open.remove(it.id) } else {
+            open.insert(it.id)
+            if !it.read { session.markDelegatedRead(it.id) }
+        }
+    }
+
+    /// "끝남 · 3시간 전 · 12분 걸림 · 비서의 AI가 시킴"
+    private func meta(_ it: DelegatedItem, now: Int) -> String {
+        let ago = now - Int(it.at / 1000)
+        var parts = [it.ok ? String(localized: "끝남") : String(localized: "멈춤"),
+                     ago < 60 ? String(localized: "방금") : String(localized: "\(BackgroundText.duration(ago)) 전")]
+        if it.durationSec >= 60 { parts.append(String(localized: "\(BackgroundText.duration(it.durationSec)) 걸림")) }
+        let who = BackgroundText.origin(by: it.by, from: it.from, fromName: it.fromName)
+        if !who.isEmpty { parts.append(who) }
+        return parts.joined(separator: " · ")
+    }
+
+    /// 아직 열려 있는 그 맡긴 일 탭(번호가 다른 탭에 다시 쓰였을 수 있어 이름도 견줌)
+    private func liveTab(_ it: DelegatedItem) -> TmuxWindow? {
+        guard let w = it.window else { return nil }
+        return session.windows.first { $0.index == w && $0.bg != nil && BackgroundText.stripMark($0.name) == it.name }
+    }
+
+    /// 시킨 탭(아직 있으면)
+    private func originTab(_ it: DelegatedItem) -> TmuxWindow? {
+        guard let f = it.from else { return nil }
+        return session.windows.first { $0.index == f && (it.fromName.isEmpty || $0.name == it.fromName) }
+    }
+
+    private func row(_ it: DelegatedItem) -> some View {
+        let expanded = open.contains(it.id)
+        return VStack(alignment: .leading, spacing: 10) {
+            Button { withAnimation(.easeOut(duration: 0.15)) { toggle(it) } } label: {
+                HStack(alignment: .top, spacing: 10) {
+                    Circle()
+                        .fill(it.read ? Color.clear : Theme.accent)
+                        .frame(width: 8, height: 8)
+                        .padding(.top, 7)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(it.name.isEmpty ? String(localized: "맡긴 일") : it.name)
+                            .font(.system(size: Typo.row, weight: it.read ? .regular : .semibold))
+                            .foregroundColor(Theme.text)
+                            .multilineTextAlignment(.leading)
+                        TimelineView(.periodic(from: .now, by: 30)) { ctx in
+                            Text(meta(it, now: Int(ctx.date.timeIntervalSince1970)))
+                                .font(.system(size: Typo.caption))
+                                .foregroundColor(it.ok ? Theme.muted : Theme.red)
+                        }
+                        if !expanded, let first = Self.previewLine(it.text) {
+                            Text(first)
+                                .font(.system(size: Typo.caption + 1))
+                                .foregroundColor(Theme.muted)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(Theme.muted)
+                        .padding(.top, 5)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier(expanded ? "delegatedRowOpen" : "delegatedRow")
+            if expanded {
+                MarkdownView(text: it.text.isEmpty ? String(localized: "결과 글이 없어요") : it.text)
+                    .padding(.leading, 18)
+                    .accessibilityIdentifier("delegatedText")
+                HStack(spacing: 8) {
+                    if let w = liveTab(it) {
+                        pill(String(localized: "그 탭 열기"), icon: "arrow.up.right.square", id: "delegatedOpenTab") {
+                            dismiss()
+                            session.selectWindow(w.index)
+                        }
+                    }
+                    if let f = originTab(it) {
+                        pill(String(localized: "\(f.name.isEmpty ? String(localized: "창 \(f.index)") : f.name) 탭으로"), icon: "arrowshape.turn.up.left", id: "delegatedOrigin") {
+                            dismiss()
+                            session.selectWindow(f.index)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    CopyButton(text: it.text, label: String(localized: "결과 복사"))
+                }
+                .padding(.leading, 18)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+    }
+
+    private func pill(_ title: String, icon: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: icon).font(.system(size: 12, weight: .semibold))
+                Text(title).lineLimit(1)
+            }
+            .font(.system(size: Typo.caption + 1, weight: .medium))
+            .foregroundColor(Theme.text)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(Capsule().fill(Theme.surfaceHigh))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(id)
     }
 }
