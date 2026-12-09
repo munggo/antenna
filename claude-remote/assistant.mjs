@@ -10,6 +10,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { EXIT_ASK_ACCOUNT as EXIT_ASK } from "./bg-launch.mjs";   // 맡길 계정을 물어야 할 때의 종료 코드(12-09)
 
 const HOME = process.env.HOME ?? "";
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -39,6 +40,7 @@ export function assistantText({ node = process.execPath, bgLaunch = join(HERE, "
   할 일
   EOF
   --name 에는 무슨 일인지 2~4낱말로 요약한 이름을 늘 붙인다(예: "수능 단어 설계"). 탭 목록에 '⚙️ 수능 단어 설계'처럼 보인다.
+  명령의 종료 코드가 ${EXIT_ASK}이면 맡을 계정의 사용량이 95%를 넘어 탭을 열지 않은 것이다. AskUserQuestion 으로 출력된 세 계정 사용량과 추천 계정을 보여 주며 어느 계정으로 할지 묻고, 같은 명령에 --account personal|personal2|work 를 붙여 다시 실행한다.
   맡긴 탭이 끝나면 결과 요약이 이 대화에 들어온다. 그때 사용자에게 결과를 짧게 알린다. 맡긴 탭이 허락을 기다리면 앱의 '기다리는 탭'에 뜬다.
 - 무엇을 맡길지 애매하면 사용자에게 묻는다. 사용자만 보는 것(내 일정·메모·메일 초안·내 파일 정리)은 묻지 않고 한다. 남에게 가는 것(메시지·메일 보내기, 참석자가 있는 일정 초대)과 결제·지우기는 늘 먼저 묻는다.
 - 답은 짧게 쓰고 첫 문장에 결론을 둔다(폰 알림 한 줄로 읽혀도 알 수 있게).`,
@@ -50,6 +52,7 @@ This tab is the user's assistant. It is pinned at the top of the Antenna drawer 
   task
   EOF
   Always give --name a 2–4 word summary of the job (e.g. "vocab app design"); the tab list shows it as '⚙️ vocab app design'.
+  If the command exits with code ${EXIT_ASK}, the account for that tab is at 95% or more of its limit and no tab was opened. Ask the user with AskUserQuestion, showing the three accounts' usage and the recommended one from its output, then run the same command again with --account personal|personal2|work.
   When it finishes, a summary arrives in this conversation; then tell the user the result briefly. If it needs permission, it shows up under 'Waiting tabs' in the app.
 - If it's unclear what to hand off, ask. Things only the user sees (their calendar, notes, email drafts, tidying their files) need no asking. Always ask first before anything that reaches other people (sending messages or email, invites with attendees), paying, or deleting.
 - Keep answers short and lead with the conclusion (it may be read as a one-line phone notification).`);

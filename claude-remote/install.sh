@@ -31,15 +31,21 @@ if [ "${1:-}" != "--remove" ]; then
   # 추가 계정을 직접 로그인으로 쓰는 설정 폴더 도구(claude-as.sh 가 켤 때마다 바로가기를 맞추려고 부른다. 같은 까닭으로 노드 경로를 박아 둠)
   printf '#!/bin/sh\nexec "%s" "%s/login-dir.mjs" "$@"\n' "$NODE" "$DEST" > "$DEST/login-dir"
   chmod +x "$DEST/login-dir"
-  # 백그라운드 탭 명령: '/bgtab <할 일>' 은 훅(pi-remote-hook.mjs)이 가로채 새 탭을 엶. 이 파일은 명령 이름·설명용
-  # (훅이 없으면 아래 글이 AI 에 가서 열지 못했다고만 알림)
+  # 백그라운드 탭 명령: 사람이 친 '/bgtab <할 일>' 은 훅(pi-remote-hook.mjs)이 가로채 새 탭을 엶. 이 파일은 명령 이름·설명용.
+  # 아래 글은 훅이 열지 않았을 때(훅이 없거나 AI 가 스킬로 부름) AI 가 읽는다: 맡기는 명령줄(bg-launch.mjs)을 직접 부르고,
+  # 맡을 계정이 95%를 넘어 종료 코드 3이면 사용자에게 물어 --account 로 다시 부르게 한다(12-09)
   mkdir -p "$HOME/.claude/commands"
-  cat > "$HOME/.claude/commands/bgtab.md" <<'MDEOF'
+  cat > "$HOME/.claude/commands/bgtab.md" <<MDEOF
 ---
 description: 새 tmux 탭에서 백그라운드로 실행(끝나면 폰 알림, 이 탭에 결과 요약)
 argument-hint: <할 일>
 ---
-The /bgtab hook (pi-remote) did not run, so no background tab was opened. Tell the user in one short Korean sentence that the background tab could not be started, and do nothing else.
+The /bgtab hook (pi-remote) did not open a tab for this. To hand the task off yourself, run this from this tmux tab, with a complete, self-contained task on stdin (the new tab can't see this conversation) and a 2–4 word --name:
+"$NODE" "$DEST/bg-launch.mjs" --cwd "<folder>" --name "<short name>" <<'EOF'
+<task>
+EOF
+Task: \$ARGUMENTS
+If it exits with code 3, the account for that tab is at 95% or more of its limit and no tab was opened: ask the user with AskUserQuestion, showing the three accounts' usage and the recommended one from its output, then run the same command again with --account personal|personal2|work. If it fails otherwise, tell the user in one short Korean sentence that the background tab could not be started, and do nothing else.
 MDEOF
   # Claude 의 맥 화면 도구(스킬 mac-screen): 맥 화면 기능을 켠 맥(PI_REMOTE_SCREEN=1)에서만 넣는다.
   # 저장소의 브리지 모듈(ws·기기 토큰)을 쓰므로 실행 파일에 저장소 경로를 박아 둔다

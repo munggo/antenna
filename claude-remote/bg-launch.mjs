@@ -8,6 +8,8 @@
  * - @bg_from(시킨 칸, 지우지 않음)·@bg_started(시작): 앱 서랍의 '맡긴 일' 칸이 시킨 탭·걸린 시간을 보임(server/windows.mjs)
  * - 맥 화면의 '백그라운드: …' 한 줄(bgLine): 시킨 탭에서, 맡긴 백그라운드 탭과 뒤에서 도는 하위 에이전트를 모델·생각 깊이와 함께 보임.
  *   Claude Code 는 연결부가 칸 옵션 @ai_bg_line 에 적고 상태 줄 스크립트가 붙이며, pi 는 확장이 입력창 아래 위젯으로 보임(사용자 결정 11-16)
+ * - Claude Code 계정(12-09): 명령줄(AI·비서가 맡길 때)은 탭을 열기 전에 계정을 정한다. 시킨 탭이 고른 계정을 이어받고, 95% 이상이면
+ *   탭을 열지 않고 종료 코드 3으로 묻게 한다(맨 아래 명령줄 설명). 폰·단축어·사람이 친 /bgtab 은 예전처럼 켜진 뒤 연결부가 묻는다
  * 쓰는 곳: pi 확장 bgtab.ts(/bgtab·background_task 도구)·pi-remote-feed.ts(위젯), Claude Code 훅(/bgtab)·연결부,
  *          브리지(폰 '백그라운드로 보내기'·단축어로 시킨 일), 명령줄(비서·AI 가 일을 맡길 때: 이 파일 맨 아래)
  * 작성: 서문교
@@ -59,18 +61,31 @@ export function freeBgIndex(used, first = BG_FIRST_INDEX) {
   return i;
 }
 
-/** 새 탭에서 실행할 셸 줄: 할 일 파일을 읽어 지우고 pi/claude 를 그 글과 함께 켬. 끝나면 로그인 셸로 남음 */
-export function shellScript(agent, file, shell) {
-  // 시험: PI_BG_PI_CMD·PI_BG_CLAUDE_CMD 로 켤 명령을 바꿈(저장소의 확장·훅을 쓰는 감싼 실행 파일)
-  const run = agent === "pi" ? `${process.env.PI_BG_PI_CMD || "pi"} -- "$t"` : `${process.env.PI_BG_CLAUDE_CMD || "claude"} "$t"`;
+/** 정한 계정으로 Claude Code 를 켜는 실행 파일(설치본·저장소 모두 이 파일 옆). 토큰·설정 폴더를 그 실행에만 넘김 */
+export const CLAUDE_AS = join(dirname(fileURLToPath(import.meta.url)), "claude-as.sh");
+const ACCOUNTS = ["personal", "personal2", "work"];   // claude-account.mjs 와 같음(pi 쪽 설치본에는 그 파일이 없어 여기서는 불러오지 않음)
+const shq = (s) => `'${String(s).replace(/'/g, "'\\''")}'`;
+
+/** 새 탭에서 실행할 셸 줄: 할 일 파일을 읽어 지우고 pi/claude 를 그 글과 함께 켬. 끝나면 로그인 셸로 남음.
+ *  account: 정한 계정(Claude Code 만). 있으면 셸 함수 claude()(폴더로 고름) 대신 claude-as.sh 로 그 계정을 켬(12-09) */
+export function shellScript(agent, file, shell, account = "") {
+  // 시험: PI_BG_PI_CMD·PI_BG_CLAUDE_CMD·PI_BG_CLAUDE_AS 로 켤 명령을 바꿈(저장소의 확장·훅을 쓰는 감싼 실행 파일, 가짜 계정 실행 파일)
+  const run = agent === "pi" ? `${process.env.PI_BG_PI_CMD || "pi"} -- "$t"`
+    : account ? `${shq(process.env.PI_BG_CLAUDE_AS || CLAUDE_AS)} ${account} "$t"`
+    : `${process.env.PI_BG_CLAUDE_CMD || "claude"} "$t"`;
   return `t="$(cat '${file}')"; rm -f '${file}'; ${run}; exec ${shell} -l`;
 }
 
-/** 새 탭 열기 → { window, pane, name, session }. 실패하면 오류(메시지는 한국어). name: 탭에 붙일 짧은 이름(없으면 할 일 앞부분) */
-export function launchBackground({ agent, cwd, task, name = "", originPane = "", by = "user", session = "", env = {} }) {
+/** 새 탭 열기 → { window, pane, name, session }. 실패하면 오류(메시지는 한국어). name: 탭에 붙일 짧은 이름(없으면 할 일 앞부분).
+ *  account: 켤 계정(Claude Code 만, 없으면 셸 함수 claude() 가 폴더로 고름). tabOptions: 새 탭에 더 적을 탭 옵션(계정 고른 값 등) */
+export function launchBackground({ agent, cwd, task, name = "", originPane = "", by = "user", session = "", env = {}, account = "", tabOptions = {} }) {
   const body = String(task ?? "").trim();
   if (!body) throw new Error("할 일을 적어 주세요. 예: /bgtab 테스트 고치기");
   if (agent !== "pi" && agent !== "claude") throw new Error(`모르는 종류: ${agent}`);
+  if (account) {
+    if (agent !== "claude" || !ACCOUNTS.includes(account)) throw new Error(tr(`계정은 Claude Code 탭에만 personal·personal2·work 가운데 하나로 정할 수 있어요(${agent}, ${account})`, `An account can only be set for a Claude Code tab, as personal, personal2 or work (${agent}, ${account})`));
+    if (!process.env.PI_BG_CLAUDE_AS && !existsSync(CLAUDE_AS)) throw new Error(tr(`계정을 정해 켜는 도구가 없어요: ${CLAUDE_AS}`, `The tool that starts a chosen account is missing: ${CLAUDE_AS}`));
+  }
   let sess = session;
   if (!sess && originPane) {
     try {
@@ -89,7 +104,7 @@ export function launchBackground({ agent, cwd, task, name = "", originPane = "",
   const tabName = shortName(body, name);
   const envArgs = Object.entries(env).flatMap(([k, v]) => ["-e", `${k}=${v}`]);
   const open = (target) => tmux("new-window", "-d", "-P", "-F", "#{window_index} #{pane_id}", "-t", target, "-c", cwd || HOME, "-n", tabName, ...envArgs,
-    "/usr/bin/env", "DISABLE_AUTO_UPDATE=true", shell, "-lic", shellScript(agent, file, shell));   // oh-my-zsh 업데이트 질문에서 멈추지 않게
+    "/usr/bin/env", "DISABLE_AUTO_UPDATE=true", shell, "-lic", shellScript(agent, file, shell, account));   // oh-my-zsh 업데이트 질문에서 멈추지 않게
   // 50번부터 빈 번호에. 같은 때 다른 뒤 탭이 그 번호를 먼저 쓰면 다시 셈. 세션 탭 목록을 못 읽으면 예전처럼 tmux 가 고른 번호에(없는 세션이면 그 오류)
   let out = "";
   for (let tries = 0; !out; tries++) {
@@ -106,7 +121,9 @@ export function launchBackground({ agent, cwd, task, name = "", originPane = "",
     }
   }
   const [win, pane] = out.split(" ");
-  for (const [k, v] of [["@bg_origin", originPane || ""], ["@bg_from", originPane || ""], ["@bg_by", by], ["@bg_name", tabName], ["@bg_started", String(Math.floor(Date.now() / 1000))]]) {
+  // 계정 옵션(@ai_account_pin·keep·away)도 여기서: 새 탭의 Claude Code 가 켜져 연결부가 처음 읽기(몇 초 뒤)보다 앞선다
+  for (const [k, v] of [["@bg_origin", originPane || ""], ["@bg_from", originPane || ""], ["@bg_by", by], ["@bg_name", tabName], ["@bg_started", String(Math.floor(Date.now() / 1000))],
+    ...Object.entries(tabOptions).filter(([, v]) => v)]) {
     tmux("set-option", "-w", "-t", pane, k, v);
   }
   return { window: Number(win), pane, name: tabName, session: sess };
@@ -185,20 +202,56 @@ export function bgLine({ tabs = [], agents = [], jobs = "" } = {}) {
  *   할 일
  *   EOF
  * --name: 탭 이름에 쓸 2~4낱말 요약(탭 이름은 '⚙️ 수능 단어 설계'). 없으면 할 일 앞부분으로 짓는다(12-08)
+ * --account personal|personal2|work: 사용자에게 물어 고른 계정(Claude Code 만). 그 계정으로 켜고 탭에 고른 계정으로 적는다(12-09)
  * 시킨 칸은 이 명령을 부른 탭(TMUX_PANE), 시킨 쪽은 ai: 끝나면 그 탭에 결과 요약이, 폰에 알림이 간다(서랍에는 'AI가 시킴')
+ * 계정은 탭을 열기 전에 정한다(사용자 결정 12-09 '켜기 전 묻기 + 이어받기', claude-account.mjs 의 bgAccountPlan):
+ *   시킨 탭이 95%를 넘어 다른 계정으로 바꿔 두었으면(@ai_account_away) 같은 기본 계정의 폴더는 그 계정으로 켜고,
+ *   정한 계정이 95% 이상이면 탭을 열지 않고 세 계정의 사용량과 추천 계정을 출력한 뒤 종료 코드 3(EXIT_ASK_ACCOUNT)으로 끝난다.
+ *   부른 AI 는 사용자에게 물은 뒤 --account 를 붙여 다시 실행한다. 폰 '백그라운드로 보내기'·단축어로 연 탭은 지금처럼 켜진 뒤 연결부가 묻는다
+ * 종료 코드: 0 탭을 엶, 1 오류(탭을 열지 않음), 3 계정을 물어야 함(탭을 열지 않음)
  */
+export const EXIT_ASK_ACCOUNT = 3;
 export function parseCliArgs(argv, home = HOME) {
-  const o = { agent: "claude", cwd: "", name: "" };
+  const o = { agent: "claude", cwd: "", name: "", account: "" };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--cwd") o.cwd = argv[++i] ?? "";
     else if (argv[i] === "--agent") o.agent = argv[++i] ?? "";
     else if (argv[i] === "--name") o.name = argv[++i] ?? "";
+    else if (argv[i] === "--account") o.account = (argv[++i] ?? "").trim();
     else throw new Error(tr(`모르는 인자: ${argv[i]}`, `Unknown argument: ${argv[i]}`));
   }
+  if (o.account && !ACCOUNTS.includes(o.account)) throw new Error(tr(`--account 는 personal·personal2·work 가운데 하나예요: ${o.account}`, `--account must be personal, personal2 or work: ${o.account}`));
+  if (o.account && o.agent !== "claude") throw new Error(tr("--account 는 Claude Code(--agent claude)에만 써요", "--account only works with Claude Code (--agent claude)"));
   const c = o.cwd.trim();
   o.cwd = !c || c === "~" ? home : c.startsWith("~/") ? join(home, c.slice(2)) : c;
   return o;
 }
+
+/** 계정 이름(화면 글). claude-account.mjs 의 LABEL 과 같은 낱말 */
+const accountName = (a) => ({ personal: tr("개인", "Personal"), personal2: tr("추가 개인", "Extra personal"), work: tr("회사", "Work") })[a] ?? a;
+
+/** 계정을 물어야 할 때 출력할 글(부른 AI 가 읽고 사용자에게 물음). ask: bgAccountPlan 의 ask */
+export function accountAskText(ask) {
+  const pct = (u) => `${Math.round(u * 100)}%`;
+  const rows = ask.list.map((x) => `- ${accountName(x.account)}(${x.account}): ${!x.usable ? tr("쓸 수 없음(이 맥에 그 계정 로그인·토큰이 없음)", "not available (no login or token for it on this Mac)") : x.known ? pct(x.util) : tr("기록 없음", "no record")}${x.account === ask.recommend ? tr(" ← 추천", " ← recommended") : ""}`);
+  return [
+    tr(`탭을 열지 않았어요: 이 일을 맡을 ${accountName(ask.account)} 계정의 전체 사용량(5시간·주간)이 ${pct(ask.util)}예요(95% 이상이면 켜기 전에 물어요).`,
+      `No tab was opened: the ${accountName(ask.account)} account that would take this job is at ${pct(ask.util)} of its overall limit (5-hour or weekly); at 95% or more it asks before starting.`),
+    tr("계정별 사용량:", "Usage by account:"),
+    ...rows,
+    tr(`사용자에게 어느 계정으로 할지 물은 뒤, 같은 명령에 --account <personal|personal2|work> 를 붙여 다시 실행해 주세요(추천: --account ${ask.recommend}).`,
+      `Ask the user which account to use, then run the same command again with --account <personal|personal2|work> (recommended: --account ${ask.recommend}).`),
+  ].join("\n");
+}
+
+/** 칸의 탭 옵션 하나(없으면 "") */
+const tabOption = (pane, key) => {
+  try {
+    return tmux("show-options", "-w", "-v", "-t", pane, key);
+  } catch {
+    return "";
+  }
+};
 
 const isMain = (() => {
   try {
@@ -213,9 +266,31 @@ if (isMain) {
     if (!statSync(o.cwd, { throwIfNoEntry: false })?.isDirectory()) throw new Error(tr(`그 폴더가 없어요: ${o.cwd}`, `No such folder: ${o.cwd}`));
     const pane = /^%\d+$/.test(process.env.TMUX_PANE ?? "") ? process.env.TMUX_PANE : "";
     if (!pane) throw new Error(tr("tmux 탭 안에서만 쓸 수 있어요(결과를 돌려받을 탭이 없음)", "Only works inside a tmux tab (no tab to send the result back to)"));
-    const r = launchBackground({ agent: o.agent, cwd: o.cwd, task: readFileSync(0, "utf8"), name: o.name, originPane: pane, by: "ai" });
-    console.log(tr(`뒤 탭 ${r.window}(${r.name})에서 시작했어요. 끝나면 결과 요약이 이 탭으로 오고 폰에 알림이 가요.`,
-      `Started in background tab ${r.window} (${r.name}). When it's done, a summary comes back to this tab and the phone gets a notification.`));
+    const task = readFileSync(0, "utf8");
+    if (!task.trim()) throw new Error("할 일을 적어 주세요. 예: /bgtab 테스트 고치기");
+    // 계정은 탭을 열기 전에(Claude Code 만. pi 는 그 확장이 요청마다 고름). 사용량은 공유 파일에서만 읽고 토큰 값은 읽지 않음
+    let plan = null;
+    if (o.agent === "claude") {
+      const acc = await import("./claude-account.mjs");
+      const seen = new Map();
+      const usable = (a) => (seen.has(a) ? seen.get(a) : (seen.set(a, acc.hasToken(a)), seen.get(a)));
+      plan = acc.bgAccountPlan({ cwd: o.cwd, usage: acc.readUsage(), account: o.account, originAway: tabOption(pane, "@ai_account_away"), usable });
+      if (plan.error) throw new Error(tr(`이 맥에서 ${accountName(o.account)} 계정으로 켤 수 없어요(로그인·토큰이 없음)`, `Can't start the ${accountName(o.account)} account on this Mac (no login or token)`));
+    }
+    if (plan?.ask) {
+      // 탭을 열지 않고 물을 것만 출력. 바로 process.exit 하면 맥에서 파이프로 받을 때 글이 잘릴 수 있어 종료 코드만 정함
+      console.log(accountAskText(plan.ask));
+      process.exitCode = EXIT_ASK_ACCOUNT;
+    } else {
+      // 고른 계정·이어받은 계정만 claude-as.sh 로 정해 켬. 그 밖에는 예전처럼 셸 함수 claude() 가 폴더로 고름(같은 결과)
+      const account = plan && (o.account || plan.inherited) ? plan.account : "";
+      const r = launchBackground({ agent: o.agent, cwd: o.cwd, task, name: o.name, originPane: pane, by: "ai", account, tabOptions: plan?.opts ?? {} });
+      const how = !account ? ""
+        : plan.inherited ? tr(`(${accountName(account)} 계정: 시킨 탭이 ${accountName(plan.opts["@ai_account_away"])} 계정 95%를 넘어 바꿔 둔 대로)`, ` (${accountName(account)} account, as this tab switched away from ${accountName(plan.opts["@ai_account_away"])} past 95%)`)
+        : tr(`(${accountName(account)} 계정)`, ` (${accountName(account)} account)`);
+      console.log(tr(`뒤 탭 ${r.window}(${r.name})에서 시작했어요${how}. 끝나면 결과 요약이 이 탭으로 오고 폰에 알림이 가요.`,
+        `Started in background tab ${r.window} (${r.name})${how}. When it's done, a summary comes back to this tab and the phone gets a notification.`));
+    }
   } catch (e) {
     console.error(e.message);
     process.exit(1);

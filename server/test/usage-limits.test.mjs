@@ -42,7 +42,8 @@ const bridge = spawn(process.execPath, ["bridge.mjs"], {
   env: { PATH: process.env.PATH, LANG: "ko_KR.UTF-8", HOME: `${ROOT}/home`, PI_BIN: `${ROOT}/no-such/pi`, PI_PKG: `${ROOT}/no-such/pi-pkg`, PI_REMOTE_TOKEN: TOKEN, HOST: "127.0.0.1", PORT: String(PORT),
     PI_TMUX_SESSION: S, PI_REMOTE_PUSH_DRYRUN: "1", PI_REMOTE_PUSH_FILE: `${ROOT}/push.json`, PI_REMOTE_TABS_FILE: `${ROOT}/tabs.json`,
     PI_REMOTE_USAGE_DIR: `${ROOT}/usage`, PI_ACCOUNTS_CACHE: ACCOUNTS, PI_REMOTE_FAKE_USAGE_FILE: FAKE, PI_REMOTE_FAKE_WORK_USAGE_FILE: WORKFAKE, PI_REMOTE_FAKE_WORK_PROFILE_FILE: WORKPROFILE,
-    PI_REMOTE_FAKE_PERSONAL2_USAGE_FILE: P2FAKE, PI_REMOTE_FAKE_PERSONAL2_PROFILE_FILE: P2PROFILE, PI_REMOTE_CRASH_LOG: `${ROOT}/crash.log` },
+    PI_REMOTE_FAKE_PERSONAL2_USAGE_FILE: P2FAKE, PI_REMOTE_FAKE_PERSONAL2_PROFILE_FILE: P2PROFILE, PI_REMOTE_CRASH_LOG: `${ROOT}/crash.log`,
+    PI_REMOTE_USAGE_FIRST_MS: "600000" },   // 브리지가 스스로 받는 기록(모든 앱에 보냄)이 시험 중에 끼어들지 않게
   stdio: ["ignore", "pipe", "pipe"],
 });
 let log = "";
@@ -173,6 +174,36 @@ try {
     `추가 개인 조회가 실패해도 나머지는 그대로 → ${keys(acct(u, "personal2")?.limits)}`);
   ok((log.match(/추가 개인 계정 사용량 조회 실패/g) ?? []).length === 1, `같은 실패는 기록에 한 번만 남김(${(log.match(/추가 개인 계정 사용량 조회 실패/g) ?? []).length}번)`);
   rmSync(P2FAKE, { force: true });
+
+  // 7-3) 새로 받은 값은 붙어 있는 다른 앱에도 보낸다(12-09: 폰이 받은 새 값이 맥 사이드바에는 5분 늦게 보임).
+  //      1분 안에 다시 물어 저장해 둔 값으로 답할 때는 물은 앱에만 보낸다(같은 값을 모두에게 되풀이하지 않음)
+  writeFileSync(FAKE, JSON.stringify({ limits: [weekly(61), weekly(80, "Fable")] }));
+  const other = new WebSocket(`ws://127.0.0.1:${PORT}/?token=${TOKEN}&cols=100&rows=30`);
+  await new Promise((res, rej) => { other.on("open", res); other.on("error", rej); });
+  let otherGot = [];
+  other.on("message", (data, isBinary) => {
+    if (isBinary) return;
+    try {
+      const m = JSON.parse(data.toString());
+      if (m.type === "usage") otherGot.push(m);
+    } catch { /* 줄 단위가 아닌 글 */ }
+  });
+  await sleep(300);
+  u = await ask();
+  for (let t = 0; t < 2000 && !otherGot.length; t += 100) await sleep(100);
+  ok(keys(acct(u, "personal")?.limits) === "week=61 week:Fable=80" && otherGot.length === 1 && keys(acct(otherGot[0], "personal")?.limits) === "week=61 week:Fable=80",
+    `한 앱이 새로 받은 값을 다른 앱도 받음 → 다른 앱 ${otherGot.length}번 ${keys(acct(otherGot[0], "personal")?.limits)}`);
+  otherGot = [];
+  usage = null;
+  ws.send(JSON.stringify({ type: "usage", force: false }));
+  for (let t = 0; t < 3000 && !usage; t += 100) await sleep(100);
+  await sleep(500);
+  ok(keys(acct(usage, "personal")?.limits) === "week=61 week:Fable=80" && otherGot.length === 0,
+    `저장해 둔 값으로 답하면 물은 앱에만 → 물은 앱 ${usage ? "받음" : "못 받음"}, 다른 앱 ${otherGot.length}번`);
+  other.close();
+  await sleep(300);
+  u = await ask();
+  ok(keys(acct(u, "personal")?.limits) === "week=61 week:Fable=80" && exited === null, "끊긴 앱이 있어도 남은 앱은 그대로 받음");
 
   // 8) 아무 값도 없으면 안내 글(계정 카드는 보내지 않음)
   rmSync(FAKE, { force: true });

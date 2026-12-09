@@ -164,6 +164,10 @@ try {
   ok(ours("Stop")[0]?.command === `"${cc.bin}/node" "${cc.home}/.claude/pi-remote/pi-remote-hook.mjs"`, "훅은 설치할 때 고른 node 로 돎");
   ok(["claude-feed.mjs", "pi-remote-hook.mjs", "claude-account.mjs", "bg-launch.mjs", "sudo-check.mjs", "sudo-run.mjs", "sudo-tab.sh", "sudo-rules.mjs", "lang.mjs", "claude-account"].every((f) => existsSync(`${cc.home}/.claude/pi-remote/${f}`)) && existsSync(`${cc.home}/.claude/commands/bgtab.md`),
     "연결부·훅 파일과 백그라운드 탭 명령을 설치함");
+  const bgMd = existsSync(`${cc.home}/.claude/commands/bgtab.md`) ? readFileSync(`${cc.home}/.claude/commands/bgtab.md`, "utf8") : "";
+  ok(bgMd.includes(`"${cc.bin}/node" "${cc.home}/.claude/pi-remote/bg-launch.mjs" --cwd "<folder>" --name "<short name>" <<'EOF'`) && bgMd.includes("Task: $ARGUMENTS")
+    && /exits with code 3.*AskUserQuestion.*--account personal\|personal2\|work/.test(bgMd),
+  "백그라운드 탭 명령 설명: 맡기는 명령의 절대 경로, 할 일 자리, 종료 코드 3이면 묻고 --account 로 다시 부르라는 말(12-09)");
   // 아티팩트는 폴더 기준 계정에(11-24): 아티팩트 도구 앞 훅 하나, 대신 실행 시간을 넉넉히
   const relay = () => (s.hooks?.PreToolUse ?? []).filter((g) => (g.hooks ?? []).some((h) => String(h.command).includes("artifact-relay.mjs")));
   ok(relay().length === 1 && relay()[0].matcher === "Artifact|ArtifactComments|ArtifactData" && relay()[0].hooks[0].timeout === 300

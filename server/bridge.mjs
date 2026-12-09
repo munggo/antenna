@@ -496,6 +496,43 @@ async function fetchUsage(force = false) {
   }
 }
 
+/** 앱에 보낼 사용량 메시지(JSON 글). 계정별(개인·추가 개인·회사)로 나눠 앱이 계정마다 카드·그래프 선으로 그림 */
+function usageMessage(data) {
+  const graph = data.error ? {} : { history: usageHistoryForApp(), daily: dailyUsage(readUsageHistory(Date.now() - 8 * 86400_000)) };
+  // 토큰 계정(추가 개인·회사)은 그 계정을 쓸 때만 갱신된 값
+  recordWorkUsage();
+  recordWorkUsage("anthropic-personal2");
+  const work = workUsageForApp();
+  const wl = workLimits();
+  const p2 = workUsageForApp("anthropic-personal2");
+  const p2l = sharedLimits("anthropic-personal2", false);
+  // 이름을 개인 카드와 같게: 모든 모델 주간 한도는 '주간 한도 · 모든 모델'(사용자 요청 11-19)
+  const tidy = (ls) => ls.map((l) => ({ ...l, label: l.label.replace(/^(회사 계정|Work account) · /, "").replace(/\s*\(([^)]*전 기준|as of [^)]*)\)$/, "").replace(/^주간 한도$/, "주간 한도 · 모든 모델").replace(/^Weekly limit$/, "Weekly limit · all models") }));
+  const accounts = data.error ? undefined : [
+    { key: "personal", label: tr("개인", "Personal"), plan: data.plan || "", limits: (data.limits || []).filter((l) => !String(l.key).startsWith("work:")), ...graph },
+    // 추가 개인 계정(사용자 결정 11-25 '앱 사용량에 추가 개인 계정도'): 메인 개인이 95%를 넘어 바꾼 탭이 쓸 때 쌓인 값.
+    // 아직 쓰지 않아 값이 없어도 토큰이 있으면 카드를 보임(앱이 '쓰면 사용량이 보여요')
+    ...(p2l.length || p2.history.length || hasKeychainItem("pi-anthropic-personal2") ? [{ key: "personal2", label: tr("추가 개인", "Personal 2"), plan: tokenPlanCache.get("anthropic-personal2")?.plan || tr("추가 개인 계정", "Second personal account"), limits: tidy(p2l), ...p2 }] : []),
+    ...(wl.length || work.history.length
+      // 요금제를 알면 'Claude Max 20x' 처럼(사용자 요청 11-19)
+      ? [{ key: "work", label: tr("회사", "Work"), plan: tokenPlanCache.get("anthropic-work")?.plan || tr("회사 계정", "Work account"), limits: tidy(wl), ...work }]
+      : []),
+  ];
+  return JSON.stringify({ type: "usage", ...data, ...graph, ...(accounts ? { accounts } : {}) });
+}
+
+// 사용량을 새로 받으면 붙어 있는 모든 앱에 보낸다(12-09: 맥 사이드바는 늘 보여 폰처럼 '서랍을 열 때'가 없어,
+// 폰이 받은 새 값이 맥에는 5분 뒤에야 보였음). 조회 횟수는 그대로: 저장해 둔 값(1분)을 다시 물으면 물은 앱에만 답한다
+const usageApps = new Set();   // 앱 연결마다 보내는 함수
+let usageShared = null;        // 마지막으로 모두에게 보낸 값
+function shareUsage(data) {
+  if (!data || data.error) return;
+  usageShared = data;
+  if (!usageApps.size) return;
+  const msg = usageMessage(data);
+  for (const send of usageApps) send(msg);
+}
+
 // 개인·회사 계정이 섞였는지(한쪽 탭이 다른 계정으로 돎): 사용량을 기록할 때마다 보고, 섞였으면 폰에 알림.
 // 같은 일로는 6시간에 한 번만(브리지를 다시 켜도 다시 보내지 않게 파일에 남김). 풀린 것이 확인되면(둘 다 최근 값이고 서로 다름)
 // 지우고, 다시 섞이면 바로 알림. 한쪽 값이 오래돼 알 수 없을 때는 그대로 둔다. 계정을 하나만 쓰면 알리지 않음
@@ -525,7 +562,7 @@ function checkAccounts() {
 
 // 사용량 기록(주간 그래프): 10분마다(usage-history.mjs)
 // 토큰 계정(회사·추가 개인)은 공유 파일 값을 쌓음. then 에 함수를 그대로 넘기면 앞 결과가 계정 이름으로 들어가 감싸서 부름
-const usageTick = () => fetchUsage(true).then(recordUsage).then(() => { recordWorkUsage(); recordWorkUsage("anthropic-personal2"); }).then(checkAccounts);
+const usageTick = () => fetchUsage(true).then((d) => { recordUsage(d); recordWorkUsage(); recordWorkUsage("anthropic-personal2"); shareUsage(d); }).then(checkAccounts);
 setTimeout(usageTick, Number(process.env.PI_REMOTE_USAGE_FIRST_MS ?? 10_000));
 setInterval(usageTick, 10 * 60_000);
 
@@ -1120,6 +1157,8 @@ wss.on("connection", (ws, req) => {
   const deltaApp = url.searchParams.get("chat") === "2";
   // 이 연결의 폰이 알림을 받는 길(push-register 로 알게 됨): apns | fcm | ""(아직 모름)
   let pushPlatform = "";
+  const sendUsage = (m) => ws.readyState === ws.OPEN && ws.send(m);
+  usageApps.add(sendUsage);
 
   console.log(`[pi-remote] 접속: ${peer}  (${cols}x${rows}${req.socket.encrypted ? ", 암호화" : ""}${who.device ? `, 기기 ${who.device.id}` : ", 예전 공유 토큰"})`);
 
@@ -1494,27 +1533,9 @@ wss.on("connection", (ws, req) => {
         }
         if (msg.type === "usage") {
           fetchUsage(!!msg.force).then((data) => {
-            const graph = data.error ? {} : { history: usageHistoryForApp(), daily: dailyUsage(readUsageHistory(Date.now() - 8 * 86400_000)) };
-            // 계정별(개인·추가 개인·회사): 앱이 계정마다 카드·그래프 선으로 그림. 토큰 계정(추가 개인·회사)은 그 계정을 쓸 때만 갱신된 값
-            recordWorkUsage();
-            recordWorkUsage("anthropic-personal2");
-            const work = workUsageForApp();
-            const wl = workLimits();
-            const p2 = workUsageForApp("anthropic-personal2");
-            const p2l = sharedLimits("anthropic-personal2", false);
-            // 이름을 개인 카드와 같게: 모든 모델 주간 한도는 '주간 한도 · 모든 모델'(사용자 요청 11-19)
-            const tidy = (ls) => ls.map((l) => ({ ...l, label: l.label.replace(/^(회사 계정|Work account) · /, "").replace(/\s*\(([^)]*전 기준|as of [^)]*)\)$/, "").replace(/^주간 한도$/, "주간 한도 · 모든 모델").replace(/^Weekly limit$/, "Weekly limit · all models") }));
-            const accounts = data.error ? undefined : [
-              { key: "personal", label: tr("개인", "Personal"), plan: data.plan || "", limits: (data.limits || []).filter((l) => !String(l.key).startsWith("work:")), ...graph },
-              // 추가 개인 계정(사용자 결정 11-25 '앱 사용량에 추가 개인 계정도'): 메인 개인이 95%를 넘어 바꾼 탭이 쓸 때 쌓인 값.
-              // 아직 쓰지 않아 값이 없어도 토큰이 있으면 카드를 보임(앱이 '쓰면 사용량이 보여요')
-              ...(p2l.length || p2.history.length || hasKeychainItem("pi-anthropic-personal2") ? [{ key: "personal2", label: tr("추가 개인", "Personal 2"), plan: tokenPlanCache.get("anthropic-personal2")?.plan || tr("추가 개인 계정", "Second personal account"), limits: tidy(p2l), ...p2 }] : []),
-              ...(wl.length || work.history.length
-                // 요금제를 알면 'Claude Max 20x' 처럼(사용자 요청 11-19)
-                ? [{ key: "work", label: tr("회사", "Work"), plan: tokenPlanCache.get("anthropic-work")?.plan || tr("회사 계정", "Work account"), limits: tidy(wl), ...work }]
-                : []),
-            ];
-            if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: "usage", ...data, ...graph, ...(accounts ? { accounts } : {}) }));
+            // 새로 받은 값이면 붙어 있는 모든 앱에(이 앱 포함), 저장해 둔 값이나 오류면 물은 앱에만
+            if (!data.error && data !== usageShared) shareUsage(data);
+            else if (ws.readyState === ws.OPEN) ws.send(usageMessage(data));
           });
           return;
         }
@@ -1883,6 +1904,7 @@ wss.on("connection", (ws, req) => {
 
   ws.on("close", () => {
     console.log(`[pi-remote] 연결 종료: ${peer}`);
+    usageApps.delete(sendUsage);
     clearInterval(winTimer);
     videoUploads.abortAll();   // 받다 만 영상은 지움(앱은 끊기면 실패로 보이고 다시 올림)
     closeFeed();

@@ -28,6 +28,8 @@ ok(ctx({ pane: "%7", event: ev("UserPromptSubmit", "s1"), isAssistant: yes }) ==
 ok(/비서 탭/.test(ctx({ pane: "%7", event: ev("SessionStart", "s1"), isAssistant: yes })), "대화 시작(요약 뒤 등)에는 같은 대화라도 다시 넣음");
 ok(/비서 탭/.test(ctx({ pane: "%7", event: ev("UserPromptSubmit", "s2"), isAssistant: yes })), "대화가 바뀌면(이어 열기 등) 첫 메시지에 다시 넣음");
 ok(first.includes(`"/opt/node" "/x/bg-launch.mjs" --cwd <폴더> --name "<짧은 이름>" <<'EOF'`) && /--name 에는 무슨 일인지 2~4낱말/.test(first), "일을 맡기는 명령에 node·뒤 탭 실행 파일의 절대 경로, 탭 이름(--name)을 늘 붙이라는 말");
+ok(/명령의 종료 코드가 3이면 맡을 계정의 사용량이 95%를 넘어 탭을 열지 않은 것이다\. AskUserQuestion 으로 .*--account personal\|personal2\|work 를 붙여 다시 실행한다/.test(first),
+  "맡길 계정이 95%를 넘어 종료 코드 3이면 AskUserQuestion 으로 묻고 --account 로 다시 실행하라는 말(12-09)");
 ok(!/사용자가 적어 둔/.test(first), "사용자 지침 파일이 없으면 기본 지침만");
 writeFileSync(join(D, "user.md"), "자주 쓰는 폴더: ~/works/weather-app\n");
 const withUser = assistantText({ node: "n", bgLaunch: "b", userFile: join(D, "user.md") });

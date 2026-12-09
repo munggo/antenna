@@ -341,11 +341,15 @@ private struct MacSidebar: View {
                     .help(statusText)
                 Spacer(minLength: 0)
             }
-            // 사이드바는 늘 열려 있어 폰처럼 '서랍을 열 때'가 없다: 연결될 때와 5분마다 받아 온다(브리지가 1분 저장)
+            // 사이드바는 늘 열려 있어 폰처럼 '서랍을 열 때'가 없다: 연결될 때, 앱이 앞으로 올 때, 앞에 있는 동안 2분마다 받아 온다
+            // (브리지가 1분 저장). 뒤에 있을 때는 묻지 않는다: 폰이 받거나 브리지가 10분마다 받은 새 값을 브리지가 보내 준다
             .onAppear { if session.status == .connected { session.requestUsage(force: false) } }
             .onChange(of: session.status == .connected) { if $0 { session.requestUsage(force: false) } }
-            .onReceive(Timer.publish(every: 300, on: .main, in: .common).autoconnect()) { _ in
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 if session.status == .connected { session.requestUsage(force: false) }
+            }
+            .onReceive(Timer.publish(every: 120, on: .main, in: .common).autoconnect()) { _ in
+                if session.status == .connected && NSApp.isActive { session.requestUsage(force: false) }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 9)

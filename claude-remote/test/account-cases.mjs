@@ -69,6 +69,64 @@ ok(d(P, {}, { pin: "personal2" }) === "personal2" && d(P, {}, { pin: "personal2"
   ok(totalLimit(U, "work", now).util === 0 && totalLimit({ anthropic: { "7d": c(0.99, past) } }, "personal", now).util === 0, "기록 없음·지난 값은 0");
   ok(totalLimit({ anthropic: { "7d": { util: "x" } } }, "personal", now).util === 0, "숫자가 아니면 무시");
 }
+// 맡기는 뒤 탭의 계정을 켜기 전에 정하기(사용자 결정 12-09 '켜기 전 묻기 + 이어받기')
+{
+  const { bgAccountPlan } = await import(SCRIPT);
+  const all = () => true;
+  const p = (cwd, usage, extra = {}) => bgAccountPlan({ cwd, usage, now, usable: all, ...extra });
+  const j = (x) => JSON.stringify(x);
+  // 이어받기
+  let r = p(P, { anthropic: { "7d": c(0.97) }, "anthropic-personal2": { "7d": c(0.3) } }, { originAway: "personal" });
+  ok(r.account === "personal2" && r.inherited && j(r.opts) === j({ "@ai_account_away": "personal" }) && !r.ask,
+    `이어받기: 시킨 탭이 개인을 떠났고(97%) 새 탭도 개인 폴더 → 묻지 않고 추가 개인, 새 탭에도 떠난 계정 적음(${j(r)})`);
+  r = p(P, { anthropic: { "7d": c(0.86) } }, { originAway: "personal" });
+  ok(r.account === "personal2" && r.inherited && !r.ask, "이어받기: 떠난 개인이 86%(아직 풀리지 않음) → 추가 개인");
+  r = p(P, { anthropic: { "7d": c(0.5) } }, { originAway: "personal" });
+  ok(r.account === "personal" && !r.inherited && j(r.opts) === "{}" && !r.ask, "이어받지 않음: 떠난 개인이 풀림(85% 아래) → 개인, 떠난 계정을 적지 않음");
+  r = p(W, { anthropic: { "7d": c(0.97) }, "anthropic-work": { "7d": c(0.2) } }, { originAway: "personal" });
+  ok(r.account === "work" && !r.inherited && j(r.opts) === "{}" && !r.ask, "이어받지 않음: 개인 탭이 회사 폴더 일을 맡김(기본 계정이 다름) → 회사");
+  r = p(P, { anthropic: { "7d": c(0.97) }, "anthropic-work": { "7d": c(0.99) } }, { originAway: "work" });
+  ok(r.account === "personal" && !r.inherited && !!r.ask, "이어받지 않음: 회사 탭이 개인 폴더 일을 맡김 → 개인(97%라 물음)");
+  r = p(P, { anthropic: { "7d": c(0.97) } }, { originAway: "personal", usable: (a) => a !== "personal2" });
+  ok(r.account === "personal" && !r.inherited, "이어받지 않음: 추가 개인을 이 맥에서 쓸 수 없음");
+  r = p(P, { anthropic: { "7d": c(0.97) } }, { originAway: "bogus" });
+  ok(r.account === "personal" && !r.inherited, "모르는 떠난 계정 값은 무시");
+  // 켜기 전 묻기
+  r = p(P, { anthropic: { "7d": c(0.94) } });
+  ok(r.account === "personal" && !r.ask && j(r.opts) === "{}", "94% → 묻지 않고 기본 계정(옵션 없음)");
+  r = p(P, { anthropic: { "5h": c(0.96), "7d": c(0.5) }, "anthropic-personal2": { "7d": c(0.4) }, "anthropic-work": { "5h": c(0.1) } });
+  ok(r.account === "personal" && r.ask?.account === "personal" && r.ask.util === 0.96 && r.ask.recommend === "personal2"
+    && j(r.ask.list.map((x) => [x.account, x.util, x.known, x.usable])) === j([["personal", 0.96, true, true], ["personal2", 0.4, true, true], ["work", 0.1, true, true]]),
+  `개인 96%(5시간) → 묻기, 세 계정 사용량, 추천은 바꿀 곳(추가 개인)(${j(r.ask)})`);
+  r = p(P, { anthropic: { "7d": c(0.97) }, "anthropic-personal2": { "7d": c(0.96) }, "anthropic-work": { "7d": c(0.3) } });
+  ok(r.ask?.recommend === "work", "바꿀 곳(추가 개인)도 95% 이상 → 사용량이 가장 낮은 계정(회사) 추천");
+  r = p(P, { anthropic: { "7d": c(0.97) }, "anthropic-work": { "7d": c(0.3) } }, { usable: (a) => a !== "personal2" });
+  ok(r.ask?.recommend === "work" && r.ask.list[1].usable === false, "바꿀 곳을 쓸 수 없음 → 쓸 수 있는 계정 가운데 가장 낮은 것(회사), 목록에 쓸 수 없다고 표시");
+  r = p(P, { anthropic: { "7d": c(0.97) }, "anthropic-personal2": { "7d": c(0.99) }, "anthropic-work": { "7d": c(0.98) } });
+  ok(r.ask?.recommend === "personal", "셋 다 95% 이상 → 가장 낮은 계정(지금 계정이면 그대로가 추천)");
+  r = p(P, { anthropic: { "7d": c(0.97) } });
+  ok(r.ask?.recommend === "personal2" && r.ask.list[1].known === false && r.ask.list[2].known === false, "기록이 없는 계정은 0%로 보고 '기록 없음' 표시용 known 거짓");
+  r = p(P, { anthropic: { "7d": c(0.97) } }, { usable: (a) => a === "personal" });
+  ok(r.account === "personal" && !r.ask, "쓸 수 있는 다른 계정이 없으면(계정 하나) 물어도 소용없어 그대로 켬");
+  r = p(P, { anthropic: { "7d": c(0.97) }, "anthropic-personal2": { "7d": c(0.98) }, "anthropic-work": { "7d": c(0.1) } }, { originAway: "personal" });
+  ok(r.account === "personal2" && r.inherited && r.ask?.account === "personal2" && r.ask.recommend === "work" && r.opts["@ai_account_away"] === "personal",
+    "이어받은 계정(추가 개인)도 98% → 묻기, 바꿀 곳(개인)도 97%라 가장 낮은 회사 추천");
+  r = p(P, { anthropic: { "7d": c(0.99, past) } });
+  ok(r.account === "personal" && !r.ask, "초기화 시각이 지난 값은 무시 → 묻지 않음");
+  r = p(W, { "anthropic-work": { "7d": c(0.97) }, anthropic: { "7d": c(0.2) } });
+  ok(r.account === "work" && r.ask?.recommend === "personal", "회사 폴더 97% → 묻기, 추천은 개인");
+  r = p(W, { anthropic: { "7d": c(0.97) } }, { usable: (a) => a !== "work" });
+  ok(r.account === "personal" && !!r.ask && r.ask.recommend === "personal2", "회사 폴더인데 회사 계정을 쓸 수 없음 → 개인으로 정해지고, 97%면 묻기");
+  // --account
+  r = p(P, { anthropic: { "7d": c(0.97) } }, { account: "personal2" });
+  ok(r.account === "personal2" && j(r.opts) === j({ "@ai_account_pin": "personal2" }) && !r.ask, "--account personal2 → 그 계정, 고른 계정(pin)만 적음(기록이 없어 그대로 쓰기는 적지 않음)");
+  r = p(P, { anthropic: { "7d": c(0.97) } }, { account: "personal" });
+  ok(r.account === "personal" && j(r.opts) === j({ "@ai_account_pin": "personal", "@ai_account_keep": "personal" }) && !r.ask, "95%를 넘은 계정을 골랐으면 그대로 쓰기(keep)도 적음, 묻지 않음");
+  r = p(P, {}, { account: "work", originAway: "personal" });
+  ok(r.account === "work" && !r.inherited && j(r.opts) === j({ "@ai_account_pin": "work" }), "--account 가 있으면 이어받기보다 앞섬");
+  ok(p(P, {}, { account: "work", usable: (a) => a !== "work" }).error === "unusable:work" && p(P, {}, { account: "nope" }).error === "unknown:nope",
+    "쓸 수 없는 계정·모르는 계정을 고르면 오류");
+}
 // 그 계정의 모델 전용 한도가 풀리는 정확한 때(카드에 날짜로 적음. 11-22)
 {
   const { limitResetAt } = await import(SCRIPT);

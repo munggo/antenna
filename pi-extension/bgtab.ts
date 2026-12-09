@@ -4,6 +4,8 @@
  * - background_task 도구: AI 가 시킴 → 결과가 오면 AI 가 이어서 처리
  * - 탭 열기는 Claude Code 연결부와 같이 쓰는 ~/.claude/pi-remote/bg-launch.mjs(claude-remote/install.sh 가 설치)
  * - 결과 받기는 pi-remote-feed 의 bg-result 명령(새 탭의 연결부가 끝났을 때 보냄)
+ * - 계정: Claude Code 쪽 명령줄은 탭을 열기 전에 계정을 정하지만(12-09, 시킨 탭이 떠난 계정 이어받기·95% 이상이면 켜기 전 묻기),
+ *   pi 탭은 아직 예전처럼 새 pi 의 claude-accounts 가 첫 요청 때 묻는다(그 확장의 떠난 계정·그대로 쓰기는 프로세스 안에만 있어 이어받지 못함)
  * 작성: 서문교
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";

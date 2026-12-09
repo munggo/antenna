@@ -8,7 +8,9 @@
  * - 물어서 다른 계정으로 바꾼 탭(away: 떠난 계정)은 떠난 계정의 전체 한도가 풀리면(초기화, RESET_BELOW 아래) 돌아옴(사용자 결정 11-24)
  * - 계정 셋(사용자 결정 11-25): 개인(메인) · 추가 개인 · 회사. 바꿀 곳은 개인 → 추가 개인, 추가 개인 → 개인, 회사 → 개인(SWITCH_TO)
  * - 사용량은 pi·Claude Code 상태줄이 함께 쓰는 공유 파일(~/.cache/pi-remote/claude-accounts.json)
- * 쓰는 곳: ~/.zshrc 의 claude() (켤 때), claude-feed.mjs (실행 중인 탭을 쉬는 동안 다시 켬), pi 의 claude-artifact 스킬(올릴 계정)
+ * - 맡기는 뒤 탭은 켜기 전에 정한다(bgAccountPlan, 사용자 결정 12-09): 시킨 탭이 떠난 계정을 이어받고, 정한 계정이 95% 이상이면 켜지 않고 묻게 함
+ * 쓰는 곳: ~/.zshrc 의 claude() (켤 때), claude-feed.mjs (실행 중인 탭을 쉬는 동안 다시 켬), bg-launch.mjs (맡기는 뒤 탭을 켜기 전),
+ *          pi 의 claude-artifact 스킬(올릴 계정)
  * 실행: node claude-account.mjs <폴더>  →  work | personal (켤 때는 늘 폴더 기본 계정, 회사 토큰이 없으면 개인)
  * 작성: 서문교
  */
@@ -118,6 +120,46 @@ export function decideAccount({ cwd, usage = {}, hasWork = true, hasPersonal2 = 
   const to = SWITCH_TO[base];
   if (away === base && totalLimit(usage, base, now).util >= RESET_BELOW && usable(to)) return to;
   return base;
+}
+
+/** 맡기는 뒤 탭(bg-launch.mjs 명령줄: AI·비서가 일을 맡길 때)의 계정을 탭을 열기 전에 정함(사용자 결정 12-09 '켜기 전 묻기 + 이어받기'). 순수 함수.
+ *  - account: 맡기는 쪽이 사용자에게 물어 고른 계정(--account). 그 계정으로 켜고 탭에 고른 계정(@ai_account_pin)을 적는다.
+ *    그 계정도 95% 이상이면 그대로 쓰기(@ai_account_keep)도 적는다: 연결부가 같은 질문을 다시 하지 않게(앱에서 고를 때와 같음)
+ *  - 없으면 폴더 기본 계정. 시킨 탭이 95%를 넘어 떠나기로 한 계정(originAway: 그 탭의 @ai_account_away)이 새 탭의 기본 계정과 같고
+ *    아직 풀리지 않았으면(RESET_BELOW 이상) 묻지 않고 바꿔 간 계정(SWITCH_TO)으로 켜고, 새 탭에도 같은 떠난 계정을 적는다
+ *    (풀리면 연결부가 시킨 탭과 같이 쉴 때 돌려놓음). 기본 계정이 다르면(개인 탭이 회사 폴더 일을 맡김 등) 이어받지 않는다.
+ *    이어받기는 사용자가 이미 고른 답을 따르는 것뿐이고, 한도로 저절로 바꾸지는 않는다(11-24)
+ *  - 그렇게 정한 계정의 전체 한도가 95% 이상이면 켜지 않고 물을 것(ask)을 돌려준다. 쓸 수 있는 다른 계정이 없으면 물어도 소용없어 그대로 켠다
+ *  usable(계정): 이 맥에서 그 계정으로 켤 수 있는지(개인 메인은 늘 참)
+ *  → { account, opts: 새 탭에 적을 탭 옵션, inherited, ask: null | { account, util, recommend, list: [{ account, util, known, usable }] } }
+ *    또는 { error } (모르는 계정·쓸 수 없는 계정을 골랐을 때)
+ */
+export function bgAccountPlan({ cwd, usage = {}, account = "", originAway = "", usable = () => true, now = Date.now(), workDirs = WORK_DIRS }) {
+  const can = (a) => a === "personal" || !!usable(a);
+  if (account) {
+    if (!isAccount(account)) return { error: `unknown:${account}` };
+    if (!can(account)) return { error: `unusable:${account}` };
+    const opts = { "@ai_account_pin": account };
+    if (totalLimit(usage, account, now).util >= THRESHOLD) opts["@ai_account_keep"] = account;
+    return { account, opts, inherited: false, ask: null };
+  }
+  const base = homeAccount(cwd, workDirs);
+  const away = isAccount(originAway) ? originAway : "";
+  const pick = decideAccount({ cwd, usage, hasWork: can("work"), hasPersonal2: can("personal2"), now, workDirs, away });
+  const inherited = away === base && can(base) && pick !== base;
+  const opts = inherited ? { "@ai_account_away": base } : {};
+  const util = totalLimit(usage, pick, now).util;
+  if (util < THRESHOLD || !ACCOUNTS.some((a) => a !== pick && can(a))) return { account: pick, opts, inherited, ask: null };
+  const list = ACCOUNTS.map((a) => ({
+    account: a,
+    util: totalLimit(usage, a, now).util,
+    known: TOTAL_KEYS.some((k) => { const c = usage?.[KEY[a]]?.[k]; return !!c && typeof c.util === "number" && !(c.reset && c.reset * 1000 <= now); }),
+    usable: can(a),
+  }));
+  // 추천: 바꿀 곳(SWITCH_TO). 쓸 수 없거나 그것도 95% 이상이면 쓸 수 있는 계정 가운데 사용량이 가장 낮은 것(같으면 ACCOUNTS 순서)
+  const to = list.find((x) => x.account === SWITCH_TO[pick]);
+  const recommend = to?.usable && to.util < THRESHOLD ? to.account : list.filter((x) => x.usable).reduce((m, x) => (x.util < m.util ? x : m)).account;
+  return { account: pick, opts, inherited, ask: { account: pick, util, recommend, list } };
 }
 
 export function readUsage() {
