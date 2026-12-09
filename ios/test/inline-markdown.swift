@@ -121,6 +121,16 @@ enum InlineMarkdownTest {
               text: "https://example.com/~x 는 7~12 와 80~120", links: ["https://example.com/~x"])
         check("꺾쇠 주소 뒤에 붙은 물결표", "<https://example.com/~x>~a~ 뒤",
               text: "https://example.com/~x~a~ 뒤", links: ["https://example.com/~x"])
+        // ── 주소 끝 바로잡기(12-09): 괄호·조사·문장 부호는 링크에서 빼고, 바로 붙은 글자와는 빈칸 하나 ──
+        check("괄호로 싸고 조사가 붙은 주소", "시안(https://claude.ai/artifact/GQW1e5hy)까지 끝",
+              text: "시안(https://claude.ai/artifact/GQW1e5hy)까지 끝", links: ["https://claude.ai/artifact/GQW1e5hy"])
+        check("조사가 바로 붙은 주소", "https://example.com/a까지 봄", text: "https://example.com/a 까지 봄", links: ["https://example.com/a"])
+        check("끝의 마침표·쉼표", "여기 https://example.com/a. 그리고 https://example.com/b, 끝",
+              links: ["https://example.com/a", "https://example.com/b"])
+        check("짝 있는 괄호는 주소에 남김", "문서 https://en.wikipedia.org/wiki/Foo_(bar) 참고",
+              links: ["https://en.wikipedia.org/wiki/Foo_(bar)"])
+        check("www 주소 뒤 조사", "www.example.com/a에서 봄", text: "www.example.com/a 에서 봄", links: ["http://www.example.com/a"])
+        check("손으로 쓴 링크는 그대로", "[여기](https://example.com/a)까지", text: "여기까지", links: ["https://example.com/a"])
         check("링크의 주소", "[글](https://example.com/~user/a~b) 뒤 7~12, 80~120",
               text: "글 뒤 7~12, 80~120", links: ["https://example.com/~user/a~b"])
         check("링크와 링크를 잇는 물결표",
@@ -132,7 +142,8 @@ enum InlineMarkdownTest {
         check("닫히지 않은 링크(받는 중)", "[글](https://example.com/~a~b", links: ["https://example.com/~a~b"])
         check("주소가 아닌 링크 대상", "[글](/~a/~b) 와 7~12, 80~120", text: "글 와 7~12, 80~120", links: ["/~a/~b"])
         check("괄호 안의 주소", "(https://example.com/~a~b) 와 7~12, 80~120", links: ["https://example.com/~a~b"])
-        check("한글이 붙은 주소", "주소는https://example.com/~a~b 이고 7~12, 80~120", links: ["https://example.com/~a~b"])
+        check("한글이 붙은 주소(앞에 빈칸을 넣음, 12-09)", "주소는https://example.com/~a~b 이고 7~12, 80~120",
+              text: "주소는 https://example.com/~a~b 이고 7~12, 80~120", links: ["https://example.com/~a~b"])
         check("대문자로 쓴 주소", "HTTPS://example.com/~a~b 와 7~12, 80~120")
 
         // ── 가린 모양 ──

@@ -157,7 +157,8 @@ object InlineMd {
         "(?<![\\p{L}\\p{N}/_.~:\\-])(?:~/|/)(?!/)[^\\s`'\"<>()\\[\\]{}]*?\\.$IMAGE_EXT(?![A-Za-z0-9_]|\\.[A-Za-z0-9])",
         RegexOption.IGNORE_CASE,
     )
-    private val autolink = Regex("""(?i)(?:https?://|ftp://|www\.)[^\s<]+""")
+    // 주소에 쓰는 글자(RFC 3986 의 글자와 %)까지만: 뒤에 붙은 한글 조사는 주소가 아니다(12-09 사용자: '(https://…)까지' 가 통째로 링크)
+    private val autolink = Regex("""(?i)(?:https?://|ftp://|www\.)[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]+""")
 
     fun imagePath(link: String): String? =
         if (link.startsWith("$IMAGE_SCHEME:")) java.net.URLDecoder.decode(link.substringAfter(':').replace("+", "%2B"), "UTF-8") else null
@@ -236,13 +237,17 @@ object InlineMd {
                     // 문장 끝의 마침표·꾸밈 표시·짝 없는 닫는 괄호는 주소에 넣지 않는다
                     while (url.isNotEmpty()) {
                         val l = url.last()
-                        if (l in ".,;:!?*_~") url = url.dropLast(1)
+                        if (l in ".,;:!?*_~'\"") url = url.dropLast(1)
                         else if (l == ')' && url.count { it == '(' } < url.count { it == ')' }) url = url.dropLast(1)
+                        else if (l == ']' && url.count { it == '[' } < url.count { it == ']' }) url = url.dropLast(1)
                         else break
                     }
                     flush()
+                    // 링크 앞뒤가 바로 글자·숫자면 빈칸 하나(사용자 요청, 아이폰과 같다)
+                    if (prev != null && prev.isLetterOrDigit()) emit(out, " ", st)
                     emit(out, url, st.copy(link = if (www) "http://$url" else url))
                     i += url.length
+                    if (s.getOrNull(i)?.isLetterOrDigit() == true) emit(out, " ", st)
                     continue
                 }
             }

@@ -3279,6 +3279,81 @@ final class PiRemoteUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [back], timeout: 8), .completed, "빼면 번호 차례로 돌아가야 함")
     }
 
+    /// AAM. 맥에 비밀번호 창·권한 창이 뜰 때(12-09 사용자: 그때마다 앱으로 받고 싶음): 어느 탭에서든 입력창 위 카드.
+    ///      비밀번호 창이면 '맥 화면에서 넣기'로 맥 화면이 가려진 입력칸과 함께 열리고, 권한 창으로 바뀌면 글이 바뀌고, 닫히면 카드도 내려간다.
+    ///      맥의 창 목록 대신 test/app.sh 가 시험 브리지에 준 가짜 창 목록 파일을 쓴다
+    func testAAM_MacPrompt() throws {
+        let file = "/tmp/ptest/mac-windows.json"
+        guard FileManager.default.fileExists(atPath: file) else { throw XCTSkip("맥 창 시험 준비 안 됨") }
+        let put = { (json: String) in try? json.write(toFile: file, atomically: true, encoding: .utf8) }
+        defer { put("[]") }
+        put("[]")
+        relaunch(test: "")
+        XCTAssertFalse(el("macPromptCard").waitForExistence(timeout: 3), "창이 없으면 카드도 없어야 함")
+        // 1) 비밀번호 창(관리자 권한·키체인)
+        put(#"[{"owner":"SecurityAgent","w":420,"h":260}]"#)
+        let card = el("macPromptCard")
+        XCTAssertTrue(card.waitForExistence(timeout: 15), "비밀번호 창이 뜨면 카드가 떠야 함")
+        XCTAssertTrue(app.staticTexts["맥에 비밀번호 창이 떠 있어요"].exists, "비밀번호 창 제목")
+        shot("aam-password")
+        el("macPromptOpen").tap()
+        XCTAssertTrue(el("macScreenText").waitForExistence(timeout: 10), "'맥 화면에서 넣기'를 누르면 맥 화면이 입력칸과 함께 열려야 함")
+        shot("aam-screen")
+        app.buttons["macScreenClose"].firstMatch.tap()
+        // 2) 비밀번호 창이 닫히고 권한 창만 남음
+        put(#"[{"owner":"UserNotificationCenter","w":260,"h":300}]"#)
+        let perm = app.staticTexts["맥에 권한 창이 떠 있어요"]
+        XCTAssertTrue(perm.waitForExistence(timeout: 15), "권한 창으로 바뀌면 글도 바뀌어야 함")
+        XCTAssertTrue(app.buttons["macPromptOpen"].label.contains("누르기"), "권한 창은 '맥 화면에서 누르기'")
+        shot("aam-permission")
+        // 3) 모두 닫힘 → 카드 내려감
+        put("[]")
+        var gone = false
+        for _ in 0..<30 where !gone { gone = !el("macPromptCard").exists; if !gone { usleep(500_000) } }
+        XCTAssertTrue(gone, "맥의 창이 닫히면 카드도 내려가야 함")
+    }
+
+    /// AAL. 셸 탭이 비밀번호·예/아니오를 물을 때(12-09 사용자: 이런 화면에서 터미널에 직접 치다 틀리는 일이 많음): 입력창 위 카드.
+    ///      비밀번호는 가려진 칸으로 보내 맥 쪽 셸이 받은 글이 정확히 그 글이어야 하고, 이어서 '[Y/n]' 을 물으면 단추 카드로 바뀌어 '예'가 y 로 닿는다.
+    ///      다 끝나면 카드가 사라진다. 준비는 test/app.sh 의 '키체인넣기' 탭
+    func testAAL_ShellPrompt() throws {
+        guard let n = (try? String(contentsOfFile: "/tmp/ptest/prompt-win")).flatMap({ Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) })
+        else { throw XCTSkip("셸 질문 시험 준비 안 됨") }
+        let read = { (f: String) in (try? String(contentsOfFile: "/tmp/ptest/\(f)")) ?? "" }
+        relaunch(test: "")
+        openTab(n)
+        // 1) 비밀번호를 물음: 질문 줄과 가려진 칸, 빈 채로는 못 보냄
+        let field = el("promptSecret")
+        XCTAssertTrue(field.waitForExistence(timeout: 15), "비밀번호를 물으면 가려진 칸 카드가 떠야 함")
+        XCTAssertTrue(el("promptLine").label.contains("password data for new item"), "카드에 질문 줄이 보여야 함: \(el("promptLine").label)")
+        XCTAssertFalse(el("promptSend").isEnabled, "빈 채로는 보낼 수 없어야 함")
+        shot("aal-secret")
+        field.tap()
+        field.typeText("  Kc-Pw!7 x ")
+        XCTAssertFalse((field.value as? String ?? "").contains("Kc"), "입력한 글자가 그대로 보이면 안 됨")
+        // 띄어쓰기(12-09): 가운데 띄어쓰기는 알리고 '빼기'를 주되 저절로 빼지는 않음, 앞뒤 빈칸은 보낼 때 뺌
+        XCTAssertTrue(el("secretSpaces").waitForExistence(timeout: 3), "가려진 칸의 가운데 띄어쓰기를 알려야 함")
+        el("promptSend").tap()
+        var got = ""
+        for _ in 0..<20 where got.isEmpty { got = read("prompt-got"); if got.isEmpty { sleep(1) } }
+        XCTAssertEqual(got, "Kc-Pw!7 x", "맥 쪽 셸이 받은 글이 정확히 보낸 글이어야 함")
+        // 2) 예/아니오를 물음: 단추 카드(기본값 '예'가 앞에 칠해짐), 비밀번호 칸은 없어짐
+        let yes = el("promptYes")
+        XCTAssertTrue(yes.waitForExistence(timeout: 10), "[Y/n] 을 물으면 예·아니오 단추가 떠야 함")
+        XCTAssertTrue(el("promptNo").exists && el("promptCancel").exists, "아니오·취소 단추")
+        XCTAssertFalse(el("promptSecret").exists, "예/아니오 질문에는 비밀번호 칸이 없어야 함")
+        shot("aal-yesno")
+        yes.tap()
+        var yn = ""
+        for _ in 0..<20 where yn.isEmpty { yn = read("prompt-yn"); if yn.isEmpty { sleep(1) } }
+        XCTAssertEqual(yn, "y", "'예'를 누르면 y 가 가야 함")
+        // 3) 다 끝나면 카드가 사라짐
+        var gone = false
+        for _ in 0..<20 where !gone { gone = !el("promptCard").exists; if !gone { usleep(500_000) } }
+        XCTAssertTrue(gone, "질문이 끝나면 카드가 사라져야 함")
+        shot("aal-done")
+    }
+
     /// AAK. 영상 첨부(12-08): 사진 보관함에서 영상을 고르면 칸에 ▶·길이와 진행률이 보이고, 줄여 맥에 올리고 소리까지 받아쓴 뒤 '준비됨'.
     ///      보내면 말풍선에 영상 칸(장면 그림·받아쓴 말)이 뜨고, 맥(가짜 대화 탭)에는 영상 묶음 글(영상 경로·장면 사진 '@경로'·받아쓴 말)과 본문이 간다.
     ///      맥에 저장한 영상은 1280px 이하로 줄어 있어야 한다. 시험 영상은 test/app.sh 가 시뮬레이터 사진 보관함에 한 번 넣어 둔다(ffmpeg 필요)

@@ -55,6 +55,7 @@ ok(toHelper({ type: "drag", phase: "begin", x: 0.1, y: 0.2 })?.phase === "begin"
 ok(JSON.stringify(toHelper({ type: "scroll", x: 0.5, y: 0.5, dx: 1e9, dy: -12.6 })) === '{"t":"scroll","x":0.5,"y":0.5,"dx":5000,"dy":-13}', "스크롤 양은 반올림하고 너무 크면 줄임");
 ok(toHelper({ type: "text", text: "가".repeat(5000) })?.s.length === 4000 && toHelper({ type: "text", text: "" }) === null, "글은 4000자까지, 빈 글은 버림");
 ok(toHelper({ type: "text", text: "😀".repeat(4001) })?.s === "😀".repeat(4000), "글자를 반으로 자르지 않음(이모지)");
+ok(toHelper({ type: "text", text: "pw", secret: true })?.secret === true && toHelper({ type: "text", text: "pw", secret: "yes" })?.secret === undefined, "비밀번호 표시는 true 일 때만 넘김");
 ok(JSON.stringify(toHelper({ type: "key", key: "Tab", mods: ["cmd", "fn", "shift"] })) === '{"t":"key","key":"tab","mods":["cmd","shift"]}', "키 이름은 소문자로, 모르는 보조 키는 뺌");
 ok(toHelper({ type: "key", key: "f13" }) === null && toHelper({ type: "key", key: "../x" }) === null, "모르는 키는 버림");
 ok(toHelper({ type: "wake" })?.t === "wake", "깨우기");
@@ -219,12 +220,14 @@ if (swiftc.status !== 0) {
   ws.app({ type: "scroll", x: 0, y: 0, dx: 0, dy: 40 });
   ws.app({ type: "key", key: "space", mods: ["cmd"] });
   ws.app({ type: "text", text: "비밀번호123" });
-  await until(() => ws.sent.filter((m) => m.type === "screen-did").length >= 4);
+  ws.app({ type: "text", text: "Pw! 12", secret: true });
+  await until(() => ws.sent.filter((m) => m.type === "screen-did").length >= 5);
   const d = ws.sent.filter((m) => m.type === "screen-did");
   ok(d[0]?.do === "click" && d[0].count === 2 && d[0].x > 0 && d[0].y > 0, `진짜 도우미: 클릭 위치를 맥 화면 점으로(${d[0]?.x},${d[0]?.y})`);
   ok(d[1]?.do === "scroll" && d[1].dy === 40, "진짜 도우미: 스크롤");
   ok(d[2]?.do === "key" && d[2].code === 49 && d[2].mods.join() === "cmd", "진짜 도우미: ⌘Space(스포트라이트) 키 번호");
   ok(d[3]?.do === "text" && d[3].length === 7 && !JSON.stringify(ws.sent).includes("비밀번호"), "진짜 도우미: 글은 길이만 알리고 내용은 내보내지 않음");
+  ok(d[4]?.do === "secret" && d[4].length === 6 && !JSON.stringify(ws.sent).includes("Pw!"), "진짜 도우미: 비밀번호는 한 글자씩 넣는 쪽으로, 길이만 알림");
   ws.close();
 }
 

@@ -145,6 +145,11 @@ final class MacScreenModel: NSObject, ObservableObject {
         guard !text.isEmpty else { return }
         send(["type": "text", "text": text])
     }
+    /// 비밀번호: 맥이 실제 키보드처럼 한 글자씩 넣는다(12-09: 잠금 화면에서 한 번에 넣은 비밀번호가 틀렸다고 나옴)
+    func typeSecret(_ text: String) {
+        guard !text.isEmpty else { return }
+        send(["type": "text", "text": text, "secret": true])
+    }
     func key(_ name: String, mods: [String] = []) {
         send(["type": "key", "key": name, "mods": mods])
     }
@@ -346,6 +351,18 @@ struct MacScreenView: View {
     // MARK: 글 입력
 
     private var inputRow: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            // 가려 쓸 때: 띄어쓰기 안내(4자리씩 띄운 것은 빼고 보냄, 12-09)
+            if secure { SecretSpaceHint(text: $text) }
+            inputFields
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(Color(white: 0.12))
+        .foregroundColor(.white)
+    }
+
+    private var inputFields: some View {
         HStack(spacing: 10) {
             Button { secure.toggle() } label: {
                 Image(systemName: secure ? "eye.slash" : "eye").foregroundColor(Theme.muted)
@@ -372,7 +389,7 @@ struct MacScreenView: View {
                 Button {
                     Task { @MainActor in
                         guard let pw = await MacPassword.read() else { return }
-                        model.typeText(pw)
+                        model.typeSecret(pw)
                         UINotificationFeedbackGenerator().notificationOccurred(.success)
                     }
                 } label: {
@@ -380,6 +397,13 @@ struct MacScreenView: View {
                 }
                 .accessibilityLabel(Text("Face ID 로 맥 비밀번호 넣기"))
                 .accessibilityIdentifier("macScreenMacPw")
+                .contextMenu {
+                    // 저장한 것이 틀렸을 때(12-09 사용자): 지우고, 다음 🔐sudo 탭에서 직접 넣어 맞으면 다시 저장
+                    Button(role: .destructive) {
+                        MacPassword.delete()
+                        macPwSaved = false
+                    } label: { Label("저장한 맥 비밀번호 지우기", systemImage: "trash") }
+                }
             }
             Button(action: sendText) {
                 Image(systemName: "arrow.up.circle.fill").font(.system(size: 26))
@@ -389,14 +413,11 @@ struct MacScreenView: View {
             .accessibilityLabel(Text("맥에 입력"))
             .accessibilityIdentifier("macScreenSend")
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(Color(white: 0.12))
-        .foregroundColor(.white)
     }
 
     private func sendText() {
-        model.typeText(text)
+        // 가려 쓴 글(비밀번호)은 앞뒤 빈칸·4자리씩 띄운 띄어쓰기를 뺀다. 보이게 쓴 글은 그대로
+        if secure { model.typeSecret(SecretText.clean(text)) } else { model.typeText(text) }
         text = ""
         focused = true
     }

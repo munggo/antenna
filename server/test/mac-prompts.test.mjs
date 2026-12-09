@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createPromptWatch, findTab, labelOf, parseRequests, promptMessage, promptWindows, tabFinder } from "../mac-prompts.mjs";
+import { createPromptWatch, findTab, labelOf, parseRequests, passwordWindows, promptMessage, promptWindows, tabFinder } from "../mac-prompts.mjs";
 
 let fail = 0;
 const ok = (c, n) => { console.log(`${c ? "통과" : "실패"}: ${n}`); if (!c) fail++; };
@@ -118,6 +118,47 @@ async function flow() {
   ok(sent2.length === 1 && sent2[0].body.startsWith("권한 창이"), "기록을 못 읽어도 일반 알림은 보냄");
 }
 await flow();
+
+// --- 비밀번호 창과 앱 카드 상태(12-09) ---
+async function passwordFlow() {
+  const SA = { owner: "SecurityAgent", w: 420, h: 260 };
+  ok(passwordWindows([SA, { owner: "SecurityAgent", w: 30, h: 30 }, { owner: "coreautha", w: 300, h: 200 }, UNC]).length === 2, "관리자 권한·Touch ID 창의 큰 창만 비밀번호 창으로 봄");
+  let wins = [];
+  let inUse = true;
+  const sent = [];
+  const states = [];
+  let reqCalls = 0;
+  const tick = createPromptWatch({
+    listWindows: async () => wins,
+    requests: async () => { reqCalls++; return []; },
+    tabOf: async () => null,
+    inUse: () => inUse,
+    send: async (m) => sent.push(m),
+    onState: (st) => states.push(st),
+    now: () => 5_000,
+  });
+  await tick();
+  ok(states.length === 0, "창이 없으면 상태를 부르지 않음");
+  wins = [UNC, SA];
+  await tick();
+  ok(states.length === 1 && states[0].kind === "password" && states[0].open === "screen-secret" && states[0].since === 5_000 && reqCalls === 0,
+    "비밀번호 창이 있으면 그쪽이 먼저, 맥을 쓰는 중이어도 앱 카드 상태는 바로(권한 기록은 읽지 않음)");
+  ok(sent.length === 0, "맥을 쓰는 중이면 알림은 미룸");
+  await tick();
+  ok(states.length === 1, "같은 창이면 상태를 다시 부르지 않음");
+  inUse = false;
+  await tick();
+  ok(sent.length === 1 && sent[0].kind === "password" && sent[0].open === "screen-secret" && sent[0].title.includes("비밀번호"), "안 쓰게 되면 비밀번호 창 알림(누르면 맥 화면)");
+  wins = [UNC];
+  await tick();
+  ok(states.length === 2 && states[1].kind === "permission" && reqCalls === 1 && sent.length === 2 && sent[1].kind === "permission", "비밀번호 창이 닫히고 권한 창만 남으면 권한 창으로 바뀜");
+  wins = [];
+  await tick();
+  ok(states.length === 3 && states[2] === null, "모두 닫히면 상태를 비움(카드 내림)");
+  await tick();
+  ok(states.length === 3, "닫힌 채로는 다시 부르지 않음");
+}
+await passwordFlow();
 
 // --- 실제 tmux·ps 로 탭 찾기(따로 띄운 tmux 서버) ---
 const TMUX = ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux"].find((p) => existsSync(p));

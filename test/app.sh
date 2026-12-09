@@ -32,7 +32,9 @@
 #   AAI 음성 입력(마이크를 누르면 맥이 받아쓰기를 미리 띄우고, 녹음 중 줄 ✕·시간·■·↑, ■ 는 받아쓴 글을 입력창에 채우기만, ↑ 는 받아쓰자마자 보냄,
 #       말소리가 없거나 오류면 알림, ✕ 는 맥에 보내지 않음. 녹음은 앱의 가짜 마이크(PI_REMOTE_FAKE_MIC), 받아쓰기는 test/fake-stt.mjs) ·
 #   AAJ 비서 탭(길게 눌러 '비서로 정하기' → 서랍 맨 위 고정, 새로 켜면 그 탭부터, 단축어 '비서에게 말하기'의 말이 그 탭에 들어감, '비서에서 빼기') ·
-#   AAK 영상 첨부(사진 보관함에서 영상 → 칸에 ▶·길이·진행률, 줄여 올리고 소리 받아쓰기, 말풍선 영상 칸, 맥에 가는 영상 묶음 글·줄인 영상 크기)
+#   AAK 영상 첨부(사진 보관함에서 영상 → 칸에 ▶·길이·진행률, 줄여 올리고 소리 받아쓰기, 말풍선 영상 칸, 맥에 가는 영상 묶음 글·줄인 영상 크기) ·
+#   AAM 맥에 비밀번호 창·권한 창이 뜨면 입력창 위 카드(가짜 창 목록 파일, '맥 화면에서 넣기'로 가려진 입력칸과 함께 맥 화면, 닫히면 카드도 내려감) ·
+#   AAL 셸 탭이 비밀번호·예/아니오를 물으면 입력창 위 카드(가려진 칸으로 보낸 글·'예'가 맥 쪽 셸에 그대로 닿는지, 끝나면 카드가 사라지는지)
 # 쓰기: sh test/app.sh [시험 이름 일부…]   예) sh test/app.sh QQ     (sh test.sh --app 으로도 부름)
 # 하는 일: 시험용 tmux 세션과 시험 브리지(이 맥 안에서만 닿는 127.0.0.1)를 띄우고, 시뮬레이터를 켜서 시험한 뒤 모두 치운다.
 #          쓰는 tmux 세션(antenna)·쓰는 브리지·켜져 있는 다른 시뮬레이터는 건드리지 않는다.
@@ -122,7 +124,7 @@ chmod +x "$D/fake-screen.sh"
 # AAI: 받아쓰기는 진짜 Whisper 대신 가짜(test/fake-stt.mjs)가 정해 둔 답을 순서대로 준다(모델을 띄우지 않음)
 printf '#!/bin/sh\nexec "%s" "%s" "$@"\n' "$NODE" "$REPO/test/fake-stt.mjs" > "$D/fake-stt.sh"
 chmod +x "$D/fake-stt.sh"
-tmux new-session -d -s "$B" -c "$REPO/server" "env PI_REMOTE_SCREEN=1 PI_REMOTE_SCREEN_HELPER=$D/fake-screen.sh FAKE_SCREEN_JPEG=$W/screen.jpg FAKE_SCREEN_LOG=$W/screen.log PI_REMOTE_STT_CMD=$D/fake-stt.sh PI_REMOTE_ENV=$D/conf/env PI_REMOTE_TOKEN=$TOKEN HOST=127.0.0.1 PORT=$PORT PI_TMUX_SESSION=$S PI_REMOTE_SESSION_DIR=$D/sessions PI_REMOTE_PUSH_FILE=$D/push.json PI_REMOTE_PUSH_DRYRUN=1 PI_REMOTE_FAKE_LOCKED_FILE=$D/locked PI_REMOTE_FAKE_BATTERY_FILE=$W/battery PI_REMOTE_BATTERY_SEC=1 PI_REMOTE_TABS_FILE=$D/tabs.json PI_REMOTE_USAGE_DIR=$D/usage PI_REMOTE_FAKE_USAGE_FILE=$W/usage.json PI_ACCOUNTS_CACHE=$W/accounts.json PI_REMOTE_CRASH_LOG=$D/crash.log PI_BG_CLAUDE_CMD=true PI_BG_PI_CMD=true PI_NEW_TAB_PREFIX='echo started:' $NODE bridge.mjs > $D/bridge.log 2>&1"
+tmux new-session -d -s "$B" -c "$REPO/server" "env PI_REMOTE_SCREEN=1 PI_REMOTE_SCREEN_HELPER=$D/fake-screen.sh FAKE_SCREEN_JPEG=$W/screen.jpg FAKE_SCREEN_LOG=$W/screen.log PI_REMOTE_STT_CMD=$D/fake-stt.sh PI_REMOTE_ENV=$D/conf/env PI_REMOTE_TOKEN=$TOKEN HOST=127.0.0.1 PORT=$PORT PI_TMUX_SESSION=$S PI_REMOTE_SESSION_DIR=$D/sessions PI_REMOTE_PUSH_FILE=$D/push.json PI_REMOTE_PUSH_DRYRUN=1 PI_REMOTE_FAKE_LOCKED_FILE=$D/locked PI_REMOTE_FAKE_BATTERY_FILE=$W/battery PI_REMOTE_BATTERY_SEC=1 PI_REMOTE_FAKE_WINDOWS_FILE=$W/mac-windows.json PI_REMOTE_FAKE_TCC_LOG_FILE=$W/tcc.log PI_REMOTE_PROMPT_CHECK_SEC=1 PI_REMOTE_TABS_FILE=$D/tabs.json PI_REMOTE_USAGE_DIR=$D/usage PI_REMOTE_FAKE_USAGE_FILE=$W/usage.json PI_ACCOUNTS_CACHE=$W/accounts.json PI_REMOTE_CRASH_LOG=$D/crash.log PI_BG_CLAUDE_CMD=true PI_BG_PI_CMD=true PI_NEW_TAB_PREFIX='echo started:' $NODE bridge.mjs > $D/bridge.log 2>&1"
 i=0
 while [ $i -lt 40 ] && ! nc -z 127.0.0.1 "$PORT" >/dev/null 2>&1; do sleep 0.5; i=$((i + 1)); done
 nc -z 127.0.0.1 "$PORT" >/dev/null 2>&1 || { echo "시험 브리지가 뜨지 않았어요:"; tail -5 "$D/bridge.log"; exit 1; }
@@ -224,6 +226,13 @@ done
 echo "$CWINS" > "$W/cache-wins"
 # AAJ: 비서 탭. 셸 탭 하나(앱에서 '비서로 정하기'로 정하고, 단축어 '비서에게 말하기'의 말이 셸에서 돌아 /tmp/ptest/assistant-said 를 만듦)
 bgwin '비서시험' > "$W/assistant-win"
+# AAL: 셸 탭이 비밀번호를 묻고(키체인 넣기처럼 'password data for new item:') 이어서 예/아니오를 묻는다. 받은 글을 파일에 적는다
+rm -f "$W/prompt-got" "$W/prompt-yn"
+# AAM: 맥 창 감지가 진짜 화면 대신 보는 가짜 창 목록(시험이 비밀번호 창·권한 창을 넣었다 뺌). 기본은 빈 목록
+echo '[]' > "$W/mac-windows.json"; : > "$W/tcc.log"
+N=$(tmux new-window -d -P -F '#{window_index}' -t "$S:" -n '키체인넣기' -c /tmp "printf 'password data for new item: '; IFS= read -rs p; printf '%s' \"\$p\" > $W/prompt-got; printf '\nSave to keychain? [Y/n] '; IFS= read -r a; printf '%s' \"\$a\" > $W/prompt-yn; printf '\ndone\n'; sleep 300")
+tmux set-option -w -t "$S:$N" cursor-style block
+echo "$N" > "$W/prompt-win"
 touch "$W/pair-hosts-ok"   # PP: 시험 브리지가 127.0.0.1 에만 열려 있다는 표시
 touch "$W/shortcut-ok"     # WW: 시험 브리지가 새 탭에서 진짜 도구를 켜지 않는다는 표시(이 준비 없이 돌리면 건너뜀)
 # RR: 짝짓기 링크(한 번 쓰는 코드 + 시험 브리지 인증서의 지문). 맥의 짝짓기 명령이 QR 에 담는 것과 같은 모양
@@ -260,7 +269,7 @@ xcrun simctl keychain "$SIM" reset
 echo $! > "$D/pb.pid"
 
 ONLY=""
-for t in testLL_TokenScreenQR testPP_PairLinkHosts testQQ_SecretInput testQQ_SecretFaceID testQQ_PasswordTab testRR_PairCode testSS_BackgroundDrawer testTT_PhotoPicker testUU_MacBattery testVV_UpdatesAndTildes testWW_ShortcutTask testXX_ClaudeContext testYY_FoldLongMessages testZZ_NewTabTool testAAA_UsageRings testAAB_WorkingDotsStay testAAC_AccountChip testAAD_MacImagePath testAAE_TabCache testAAF_SelectAcrossParagraphs testAAG_TextSize testAAH_MacScreen testAAI_VoiceInput testAAJ_AssistantTab testAAK_VideoAttach testB_RemoveAttachment; do
+for t in testLL_TokenScreenQR testPP_PairLinkHosts testQQ_SecretInput testQQ_SecretFaceID testQQ_PasswordTab testRR_PairCode testSS_BackgroundDrawer testTT_PhotoPicker testUU_MacBattery testVV_UpdatesAndTildes testWW_ShortcutTask testXX_ClaudeContext testYY_FoldLongMessages testZZ_NewTabTool testAAA_UsageRings testAAB_WorkingDotsStay testAAC_AccountChip testAAD_MacImagePath testAAE_TabCache testAAF_SelectAcrossParagraphs testAAG_TextSize testAAH_MacScreen testAAI_VoiceInput testAAJ_AssistantTab testAAK_VideoAttach testAAL_ShellPrompt testAAM_MacPrompt testB_RemoveAttachment; do
   if [ $# -eq 0 ]; then ONLY="$ONLY -only-testing:PiRemoteUITests/PiRemoteUITests/$t"; continue; fi
   for want in "$@"; do case "$t" in *"$want"*) ONLY="$ONLY -only-testing:PiRemoteUITests/PiRemoteUITests/$t" ;; esac; done
 done

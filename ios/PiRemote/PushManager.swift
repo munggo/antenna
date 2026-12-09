@@ -18,6 +18,10 @@ final class PushManager: NSObject, ObservableObject, UNUserNotificationCenterDel
     @Published var pendingMacScreen = false
     /// 지금 화면에 보이는 tmux 창 번호(세션이 갱신)
     var currentWindow: Int?
+    /// 아이폰 설정에서 이 앱 알림의 배너가 꺼져 있음(잠금 화면에만 뜸, 12-09 사용자 보고). 앱 위쪽 카드로 알린다
+    @Published private(set) var bannersOff = false
+    /// 이번에 켠 동안 배너 안내 카드를 닫았는지
+    @Published var bannerHintClosed = false
 
     #if DEBUG
     static let env = "sandbox"       // Xcode 로 설치한 앱은 개발용 푸시 서버
@@ -31,6 +35,7 @@ final class PushManager: NSObject, ObservableObject, UNUserNotificationCenterDel
         // 처음 켤 때도 앱이 앞으로 나오면 이 신호가 온다(start 는 그 전에 불림)
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             self?.clearDelivered()
+            self?.checkSettings()
         }
         #if DEBUG
         // 화면 시험: 알림 권한 창이 화면을 가리지 않게 묻지 않음
@@ -46,14 +51,36 @@ final class PushManager: NSObject, ObservableObject, UNUserNotificationCenterDel
         token = deviceToken.map { String(format: "%02x", $0) }.joined()
     }
 
-    /// 앱을 보고 있을 때 온 알림: 지금 보는 탭 것이면 숨기고, 다른 탭 것이면 보여 줌
+    /// 앱을 보고 있을 때 온 알림: 모두 위에서 내려오는 배너로(12-09 사용자: 보고 있는 탭 것도). 알림 센터에는 남기지 않음.
+    /// 아이콘 숫자만 바꾸는 알림(글 없음)은 숫자만
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        let window = notification.request.content.userInfo["window"] as? Int
-        if let window, window == currentWindow {
-            completionHandler([])
+        let c = notification.request.content
+        completionHandler(c.title.isEmpty && c.body.isEmpty ? [.badge] : [.banner, .sound, .badge])
+    }
+
+    /// 아이폰 알림 설정 읽기: 허용했는데 배너가 꺼져 있으면 안내 카드
+    func checkSettings() {
+        UNUserNotificationCenter.current().getNotificationSettings { s in
+            let off = s.authorizationStatus == .authorized && s.alertStyle == .none
+            DispatchQueue.main.async { if self.bannersOff != off { self.bannersOff = off } }
+        }
+    }
+
+    /// 아이폰 설정의 이 앱 알림 화면 열기
+    func openSettings() {
+        if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
+    }
+
+    /// 앱 아이콘 숫자(확인 안 한 탭 수). 앱이 열려 있을 때 탭 목록으로 맞춘다(닫혀 있을 때는 맥이 알림으로 맞춤)
+    private var lastBadge = -1
+    func setBadge(_ n: Int) {
+        guard n >= 0, n != lastBadge else { return }
+        lastBadge = n
+        if #available(iOS 17.0, *) {
+            UNUserNotificationCenter.current().setBadgeCount(n)
         } else {
-            completionHandler([.banner, .sound])   // 알림 센터에는 남기지 않음(앱을 보고 있으니)
+            UIApplication.shared.applicationIconBadgeNumber = n
         }
     }
 

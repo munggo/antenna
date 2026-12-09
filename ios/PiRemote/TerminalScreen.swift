@@ -125,6 +125,14 @@ struct TerminalScreen: View {
         }
         // 맥이 비밀번호를 물어 온 알림을 누름: 연결되어 맥 화면이 켜진 것을 안 뒤 띄운다(앱을 새로 켠 때는 연결을 기다림)
         .onReceive(PushManager.shared.$pendingMacScreen) { _ in openPendingMacScreen() }
+        .onChange(of: session.macScreenRequest) { req in
+            // 맥 창 카드의 '맥 화면에서 넣기·누르기'
+            guard let req else { return }
+            session.macScreenRequest = nil
+            guard !showMacScreen else { return }
+            macScreenSecret = req == .secret
+            showMacScreen = true
+        }
         .onChange(of: session.macScreenOn) { _ in openPendingMacScreen() }
         .onAppear { ArtifactCenter.shared.request = { [weak session] in session?.requestArtifact($0, offset: $1) } }
         .saveSupport(host: "main")
@@ -197,7 +205,7 @@ struct TerminalScreen: View {
     private var terminalLayer: some View {
             ZStack(alignment: .bottom) {
                 TerminalContainerView(session: session, hidden: showChat, connected: session.status == .connected)
-                    .background(Theme.terminalBg)
+                    .background(session.terminalBg)
                 if session.scrolledUp {
                     Button { session.scrollToBottom() } label: {
                         Image(systemName: "arrow.down")

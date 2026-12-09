@@ -11,8 +11,66 @@ enum InlineMarkdown {
             failurePolicy: .returnPartiallyParsedIfPossible
         )
         var attr = (try? AttributedString(markdown: escapeLoneTildes(s), options: opts)) ?? AttributedString(s)
+        fixBareLinks(&attr)
         linkImagePaths(&attr)
         return attr
+    }
+
+    // ── 글 속 주소의 끝 바로잡기(12-09 사용자: '(https://claude.ai/artifact/…)까지' 가 괄호·조사까지 통째로 링크) ──
+    // iOS 해석기는 빈칸이 나올 때까지를 주소로 본다. 주소에 쓰는 글자(영문·숫자·기호)가 아닌 첫 글자에서 끊고,
+    // 끝의 문장 부호와 짝 없는 닫는 괄호를 뺀다. 링크 앞뒤가 바로 글자면 빈칸을 하나 넣는다(사용자 요청: 링크 앞뒤에 빈칸).
+    // 한글이 든 주소(위키 문서 등)는 한글 앞에서 끊기지만, 주소 뒤에 조사가 붙는 일이 훨씬 잦아 이쪽을 택했다
+
+    /// 주소에 쓰는 글자(RFC 3986 의 글자와 %)
+    private static let urlChars = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~:/?#[]@!$&'()*+,;=%")
+
+    /// 글 속 주소에서 링크로 남길 글자 수
+    static func linkLength(_ text: String) -> Int {
+        var chars = Array(text.prefix { urlChars.contains($0) })
+        while let last = chars.last {
+            if ".,;:!?'\"*".contains(last) { chars.removeLast(); continue }
+            if last == ")", chars.filter({ $0 == ")" }).count > chars.filter({ $0 == "(" }).count { chars.removeLast(); continue }
+            if last == "]", chars.filter({ $0 == "]" }).count > chars.filter({ $0 == "[" }).count { chars.removeLast(); continue }
+            break
+        }
+        return chars.count
+    }
+
+    static func fixBareLinks(_ attr: inout AttributedString) {
+        // 저절로 잡힌 주소만: 글이 곧 주소인 것([글](주소) 꼴은 손대지 않음). 위치가 밀리지 않게 뒤에서부터 고친다
+        var spots: [(start: Int, count: Int, text: String)] = []
+        var offset = 0
+        for run in attr.runs {
+            let text = String(attr[run.range].characters)
+            defer { offset += text.count }
+            guard let url = run.link, ["http", "https", "ftp"].contains(url.scheme?.lowercased() ?? ""),
+                  let lower = Optional(text.lowercased()),
+                  lower.hasPrefix("http://") || lower.hasPrefix("https://") || lower.hasPrefix("ftp://") || lower.hasPrefix("www.")
+            else { continue }
+            spots.append((offset, text.count, text))
+        }
+        let at = { (attr: AttributedString, n: Int) in attr.characters.index(attr.startIndex, offsetBy: n) }
+        for spot in spots.reversed() {
+            let keep = linkLength(spot.text)
+            guard keep > 0 else { continue }
+            let lo = at(attr, spot.start), cut = at(attr, spot.start + keep), hi = at(attr, spot.start + spot.count)
+            if keep < spot.count {
+                let kept = String(spot.text.prefix(keep))
+                attr[cut..<hi].link = nil
+                attr[lo..<cut].link = URL(string: kept.lowercased().hasPrefix("www.") ? "http://" + kept : kept)
+            }
+            // 링크 바로 뒤·앞이 글자·숫자면 빈칸 하나(뒤부터 넣어야 앞 위치가 그대로)
+            let after = at(attr, spot.start + keep)
+            if after < attr.endIndex, attr.characters[after].isLetter || attr.characters[after].isNumber {
+                attr.insert(AttributedString(" "), at: after)
+            }
+            if spot.start > 0 {
+                let before = at(attr, spot.start - 1)
+                if attr.characters[before].isLetter || attr.characters[before].isNumber {
+                    attr.insert(AttributedString(" "), at: at(attr, spot.start))
+                }
+            }
+        }
     }
 
     // ── 맥의 그림 파일 경로 → 누르면 앱에서 그 그림을 보는 링크(11-25 사용자 요청: 답에 '그림은 맥에 저장했습니다. /Users/…/qr.png') ──

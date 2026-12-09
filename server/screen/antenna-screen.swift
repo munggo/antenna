@@ -17,6 +17,7 @@
 // 작성: 서문교
 import AppKit
 import ApplicationServices
+import Carbon
 import CoreGraphics
 import CoreImage
 import CoreMedia
@@ -237,6 +238,53 @@ func press(_ name: String, mods: [String]) {
     }
 }
 
+/// 지금 키보드 배열(영문 배열)에서 글자 → (가상 키 번호, Shift). 숫자 패드는 뺀다
+func asciiKeyMap() -> [Character: (code: CGKeyCode, shift: Bool)] {
+    guard let src = TISCopyCurrentASCIICapableKeyboardLayoutInputSource()?.takeRetainedValue(),
+          let raw = TISGetInputSourceProperty(src, kTISPropertyUnicodeKeyLayoutData) else { return [:] }
+    let data = Unmanaged<CFData>.fromOpaque(raw).takeUnretainedValue() as Data
+    var map: [Character: (code: CGKeyCode, shift: Bool)] = [:]
+    data.withUnsafeBytes { (buf: UnsafeRawBufferPointer) in
+        guard let layout = buf.bindMemory(to: UCKeyboardLayout.self).baseAddress else { return }
+        for shift in [false, true] {
+            for code in 0..<128 where !(65...92).contains(code) {
+                var dead: UInt32 = 0, len = 0
+                var chars = [UniChar](repeating: 0, count: 4)
+                let mods: UInt32 = shift ? UInt32((shiftKey >> 8) & 0xff) : 0
+                let st = UCKeyTranslate(layout, UInt16(code), UInt16(kUCKeyActionDown), mods, UInt32(LMGetKbdType()),
+                                        OptionBits(kUCKeyTranslateNoDeadKeysBit), &dead, 4, &len, &chars)
+                guard st == noErr, len == 1, chars[0] >= 0x20, chars[0] != 0x7f,
+                      let ch = String(utf16CodeUnits: chars, count: 1).first, map[ch] == nil else { continue }
+                map[ch] = (CGKeyCode(code), shift)
+            }
+        }
+    }
+    return map
+}
+
+/// 비밀번호 넣기(12-09: 잠금 화면에 Face ID 로 넣은 비밀번호가 틀렸다고 나옴): 실제 키보드처럼 글자마다 그 글자의 키 번호·Shift 로
+/// 하나씩 누르고 뗀다. 비밀번호 칸 가운데는 키 번호로 글자를 받는 것이 있어, 여러 글자를 한 번에 담거나 키 번호를 'a'로 두면 틀릴 수 있다.
+/// 배열에 없는 글자만 글자를 담아 보낸다. 줄바꿈은 넣지 않는다(Enter 는 따로)
+func typeSecret(_ s: String) {
+    if dryRun { return did(["do": "secret", "length": s.count]) }   // 시험에서도 글 내용은 내보내지 않는다
+    let map = asciiKeyMap()
+    for ch in s where ch != "\n" && ch != "\r" {
+        let u = Array(String(ch).utf16)
+        let hit = map[ch]
+        let code = hit?.code ?? 0
+        let flags: CGEventFlags = hit?.shift == true ? .maskShift : []
+        if hit?.shift == true { keyEvent(56, down: true, flags: .maskShift) }
+        for down in [true, false] {
+            let e = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down)
+            e?.flags = flags
+            e?.keyboardSetUnicodeString(stringLength: u.count, unicodeString: u)
+            post(e)
+        }
+        if hit?.shift == true { keyEvent(56, down: false, flags: []) }
+        usleep(15_000)
+    }
+}
+
 /// 글자 그대로 넣기: 입력 소스(한·영)와 상관없이 그 글자가 들어간다. 줄바꿈은 Return
 func typeText(_ s: String) {
     if dryRun { return did(["do": "text", "length": s.count]) }   // 시험에서도 글 내용은 내보내지 않는다
@@ -289,7 +337,7 @@ func handle(_ m: [String: Any]) {
         scroll(point(x, y), dx: lim(m["dx"]), dy: lim(m["dy"]))
     case "text":
         guard let s = m["s"] as? String, !s.isEmpty else { return }
-        typeText(String(s.prefix(4000)))
+        if m["secret"] as? Bool == true { typeSecret(String(s.prefix(256))) } else { typeText(String(s.prefix(4000))) }
     case "key":
         guard let k = m["key"] as? String else { return }
         press(k.lowercased(), mods: (m["mods"] as? [String]) ?? [])

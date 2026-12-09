@@ -729,6 +729,22 @@
         }
       }
     },
+    "4자리씩 띄운 띄어쓰기 %lld개는 빼고 보내요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sending without the %lld spaces between 4-letter groups"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "4자리씩 띄운 띄어쓰기 %lld개는 빼고 보내요"
+          }
+        }
+      }
+    },
     "AI 도구" : {
       "localizations" : {
         "en" : {
@@ -1985,6 +2001,22 @@
         }
       }
     },
+    "눌러서 입력(가려서 보내요)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap to enter (sent hidden)"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "눌러서 입력(가려서 보내요)"
+          }
+        }
+      }
+    },
     "눌러서 키보드 위 '암호'에서 고르기" : {
       "localizations" : {
         "en" : {
@@ -2605,6 +2637,22 @@
         }
       }
     },
+    "띄어쓰기 %lld개가 있어요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contains %lld spaces"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "띄어쓰기 %lld개가 있어요"
+          }
+        }
+      }
+    },
     "로그인할 때 열기" : {
       "localizations" : {
         "en" : {
@@ -2957,6 +3005,38 @@
         }
       }
     },
+    "맥 화면에서 넣기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fill on Mac Screen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맥 화면에서 넣기"
+          }
+        }
+      }
+    },
+    "맥 화면에서 누르기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click on Mac Screen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맥 화면에서 누르기"
+          }
+        }
+      }
+    },
     "맥 화면을 기다리는 중이에요" : {
       "localizations" : {
         "en" : {
@@ -3017,6 +3097,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "맥 화면의 연결 QR을 비춰 주세요"
+          }
+        }
+      }
+    },
+    "맥 화면이 꺼져 있어 맥 앞에서 답해 주세요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac Screen is off, so answer it at the Mac"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "맥 화면이 꺼져 있어 맥 앞에서 답해 주세요"
           }
         }
       }
@@ -4685,6 +4781,22 @@
         }
       }
     },
+    "빼기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "빼기"
+          }
+        }
+      }
+    },
     "사용" : {
       "localizations" : {
         "en" : {
@@ -5629,6 +5741,22 @@
         }
       }
     },
+    "아니오" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "아니오"
+          }
+        }
+      }
+    },
     "아래 입력창에 써서 보내 주세요" : {
       "localizations" : {
         "en" : {
@@ -5641,6 +5769,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "아래 입력창에 써서 보내 주세요"
+          }
+        }
+      }
+    },
+    "아이폰 설정에서 알림 배너가 꺼져 있어 앱을 쓰는 중에는 알림이 안 보여요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notification banners are off in iPhone Settings, so alerts don't show while you use the app"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "아이폰 설정에서 알림 배너가 꺼져 있어 앱을 쓰는 중에는 알림이 안 보여요"
           }
         }
       }
@@ -6277,6 +6421,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "영상이 10분을 넘어요(%@)"
+          }
+        }
+      }
+    },
+    "예" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yes"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "예"
           }
         }
       }
@@ -8381,6 +8541,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "터미널로 보기"
+          }
+        }
+      }
+    },
+    "터미널이 답을 기다려요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The terminal is waiting for an answer"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "터미널이 답을 기다려요"
+          }
+        }
+      }
+    },
+    "터미널이 비밀번호를 기다려요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The terminal is asking for a password"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "터미널이 비밀번호를 기다려요"
           }
         }
       }

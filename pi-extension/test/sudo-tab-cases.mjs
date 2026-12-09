@@ -12,6 +12,9 @@ ok(rules.length === 6 && rules[0].path === "/usr/bin/killall" && rules[0].args =
 const which = (c) => ({ killall: "/usr/bin/killall", pfctl: "/sbin/pfctl", launchctl: "/bin/launchctl", rm: "/bin/rm", tcpdump: "/usr/sbin/tcpdump", true: "/usr/bin/true" })[c] ?? c;
 const need = (c) => needsSudoPassword(c, rules, which);
 ok(JSON.stringify(sudoCalls("sudo -u root -E pfctl -s rules")) === '[{"cmd":"pfctl","args":"-s rules"}]', "sudo 옵션(값 받는 -u 포함) 건너뜀");
+ok(need("sudo -v") && need("sudo -v && echo 끝") && need("sudo -kv") && need("sudo -s") && need("sudo -i") && need("sudo --validate") && need("sudo -l"),
+  "명령 없이 옵션만 쓴 sudo(확인·목록·셸)도 비밀번호가 필요");
+ok(!need("sudo -k") && !need("sudo -K") && !need("sudo -n -v"), "기억만 지우거나(-k·-K) 묻지 않는(-n) sudo 는 아님");
 ok(sudoCalls("ls; echo sudo is fun").length === 0 && sudoCalls("cat > a <<'E'\nsudo rm -rf /\nE").length === 0, "sudo 가 명령 자리가 아니거나 파일에 적기만 하면 없음");
 ok(!need("sudo killall openvpn") && !need("sudo pfctl -s rules") && !need("sudo /usr/sbin/tcpdump -i en0"), "허용된 명령(인자 일치·아무 인자)은 비밀번호 없음");
 ok(need("sudo killall Finder"), "허용된 명령이라도 인자가 다르면 비밀번호");

@@ -14,6 +14,8 @@ import { readFileSync } from "node:fs";
 import { tr } from "../pi-extension/lib/lang.mjs";   // 폰에 보내는 글의 언어(PI_REMOTE_LANG)
 
 const OWNER = "UserNotificationCenter";
+/** 비밀번호를 묻는 창의 프로그램(12-09 사용자 요청): 관리자 권한·키체인 창(SecurityAgent), 앱이 띄우는 Touch ID·암호 창(coreautha) */
+const PASSWORD_OWNERS = new Set(["SecurityAgent", "coreautha"]);
 const JXA = `ObjC.import("CoreGraphics");
 const ws = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly | $.kCGWindowListExcludeDesktopElements, $.kCGNullWindowID))) || [];
 JSON.stringify(ws.map((w) => ({ owner: w.kCGWindowOwnerName, w: Math.round(w.kCGWindowBounds.Width), h: Math.round(w.kCGWindowBounds.Height) })));`;
@@ -74,6 +76,20 @@ export function promptWindows(list) {
   return (Array.isArray(list) ? list : []).filter((w) => w?.owner === OWNER && w.w >= 200 && w.h >= 100);
 }
 
+/** 창 목록 중 비밀번호 창(관리자 권한·키체인·Touch ID 창, 작은 표시가 아닌 것) */
+export function passwordWindows(list) {
+  return (Array.isArray(list) ? list : []).filter((w) => PASSWORD_OWNERS.has(w?.owner) && w.w >= 200 && w.h >= 100);
+}
+
+/** 비밀번호 창 알림 글: 누르면 맥 화면이 가려진 입력칸과 함께 열린다(open: screen-secret) */
+export function passwordMessage() {
+  return {
+    title: tr("맥에 비밀번호 창이 떠 있어요", "A password prompt is open on the Mac"),
+    body: tr("관리자 권한이나 키체인 창이 맥 비밀번호를 기다려요. 앱에서 Face ID 로 넣을 수 있어요", "An admin or keychain prompt is waiting for your Mac password. You can fill it with Face ID in the app"),
+    open: "screen-secret",
+  };
+}
+
 const stamp = (s) => Date.parse(String(s ?? "").replace(" ", "T").replace(/(\.\d{3})\d*/, "$1").replace(/([+-]\d\d)(\d\d)$/, "$1:$2")) || 0;
 
 /**
@@ -130,55 +146,69 @@ export function promptMessage(req, tab) {
 /**
  * 감시: tick() 을 주기적으로 부른다.
  * listWindows() → 창 목록 | null(못 읽음), requests(since) → 요청 목록, tabOf(pid) → { index, name } | null,
- * inUse() → 맥을 쓰는 중인지, send({ title, body, window }) → 알림
+ * inUse() → 맥을 쓰는 중인지, send({ title, body, window, kind, open? }) → 알림,
+ * onState({ kind: "permission"|"password", title, body, window?, since } | null) → 지금 떠 있는 창(앱 카드용, 12-09). 바뀔 때만 부른다.
+ * 비밀번호 창이 권한 창보다 먼저다(둘 다면 비밀번호 창). 알림은 창마다 한 번, 맥을 쓰는 중이면 미룬다
  */
-export function createPromptWatch({ listWindows, requests, tabOf, inUse, send, now = Date.now }) {
+export function createPromptWatch({ listWindows, requests, tabOf, inUse, send, onState = () => {}, now = Date.now }) {
   let shownAt = 0;
   let shownKey = "";
   let sent = false;
   let busy = false;
+  let msg = null;
   return async function tick() {
     if (busy) return;
     busy = true;
     try {
       const wins = await listWindows();
       if (!wins) return;
-      const ps = promptWindows(wins);
-      const key = ps.map((w) => `${w.w}x${w.h}`).join(",");
-      if (!ps.length) {
+      const pw = passwordWindows(wins);
+      const ps = pw.length ? pw : promptWindows(wins);
+      const kind = pw.length ? "password" : ps.length ? "permission" : null;
+      if (!kind) {
+        if (shownAt) onState(null);
         shownAt = 0;
         shownKey = "";
         sent = false;
+        msg = null;
         return;
       }
+      const key = `${kind}:${ps.map((w) => `${w.w}x${w.h}`).join(",")}`;
       if (!shownAt || key !== shownKey) {   // 새로 떴거나 다른 창으로 바뀜
         shownAt = now();
         shownKey = key;
         sent = false;
+        msg = { kind, ...(kind === "password" ? passwordMessage() : await permissionMessage(shownAt)) };
+        onState({ ...msg, since: shownAt });
       }
       if (sent || inUse()) return;
       sent = true;
-      let req = null;
-      let tab = null;
-      try {
-        // 창이 뜨기 전, 최근 것부터. 탭에서 온 요청만 쓴다(그 밖의 기록은 창 없는 확인이 많아 엉뚱한 이름이 붙음, 11-19 실제 맥 시험)
-        const reqs = (await requests()).filter((r) => r.t <= shownAt + 2000).reverse();
-        for (const r of reqs) {
-          const tb = await tabOf(r.pid);
-          if (tb) {
-            req = r;
-            tab = tb;
-            break;
-          }
-        }
-      } catch {
-        /* 무엇인지 모르면 일반 알림 */
-      }
-      await send(promptMessage(req, tab));
+      await send(msg);
     } finally {
       busy = false;
     }
   };
+
+  /** 권한 창 글: 직전 권한 기록에서 어느 탭·무슨 권한인지 찾는다 */
+  async function permissionMessage(at) {
+    let req = null;
+    let tab = null;
+    try {
+      // 창이 뜨기 전, 최근 것부터. 탭에서 온 요청만 쓴다(그 밖의 기록은 창 없는 확인이 많아 엉뚱한 이름이 붙음, 11-19 실제 맥 시험)
+      const reqs = (await requests()).filter((r) => r.t <= at + 2000).reverse();
+      for (const r of reqs) {
+        const tb = await tabOf(r.pid);
+        if (tb) {
+          req = r;
+          tab = tb;
+          break;
+        }
+      }
+    } catch {
+      /* 무엇인지 모르면 일반 알림 */
+    }
+    return promptMessage(req, tab);
+  }
 }
 
 // --- 실제 맥에서 읽기 ---

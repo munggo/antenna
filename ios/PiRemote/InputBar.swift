@@ -26,6 +26,11 @@ struct InputBar: View {
     /// 맞았으니 저장할지 물을 것 · 저장한 것을 넣었는지(틀리면 알리고 다시 넣지 않음) · 저장돼 있는지
     @State private var macPwPending: String? = nil
     @State private var macPwTyped: String? = nil
+    #if os(iOS)
+    @ObservedObject private var push = PushManager.shared
+    /// 닫은 맥 창 카드(그 창이 뜬 때). 같은 창이면 다시 띄우지 않는다
+    @State private var closedMacPrompt: Double? = nil
+    #endif
     @State private var macPwOffer: String? = nil
     @State private var macPwAutoSent = false
     @State private var macPwSaved = MacPassword.isSaved
@@ -103,6 +108,14 @@ struct InputBar: View {
         if macPwOffer != nil { macPwOfferCard }
         if meta.outdated { reloadBanner }
         if clipHasNewImage { clipboardChip }
+        // 셸 탭이 비밀번호·예/아니오를 기다림: 카드로 받는다(새 질문이면 칸을 새로)
+        if let p = session.shellPrompt { ShellPromptCard(prompt: p, session: session).id(p.line) }
+        #if os(iOS)
+        // 맥에 권한 창·비밀번호 창이 떠 있음(12-09): 어느 탭에서든 맥 화면으로 바로
+        if let mp = session.macPrompt, closedMacPrompt != mp.since { macPromptCard(mp) }
+        // 아이폰 설정에서 배너가 꺼져 있으면(앱을 쓰는 중에는 알림이 안 보임) 한 번 알림
+        if push.bannersOff, !push.bannerHintClosed { bannerHintCard }
+        #endif
         if !session.attachments.isEmpty { attachmentStrip }
         if let note = session.voiceNote {
             Label(note, systemImage: "exclamationmark.circle")
@@ -130,6 +143,7 @@ struct InputBar: View {
                     .padding(.horizontal, 6).padding(.vertical, 8)
             } else {
                 secretField
+                SecretSpaceHint(text: $secret).padding(.horizontal, 6)
                 secretButtons(knowsStage: stage != "unknown")
             }
         } else {
@@ -523,10 +537,11 @@ struct InputBar: View {
         guard session.status == .connected else { return }
         // 단계를 아는데 빈 글이면 보내지 않는다(빈 비밀번호가 들어가 한 번 틀린 것으로 세어짐).
         // 다만 실행 전 비밀번호 단계에서는 빈 Enter 가 '건너뛰기'(실행할 때 맥이 직접 물음)
-        if secret.isEmpty, session.secretStage != "unknown", !isPwStage { return }
+        let s = SecretText.clean(secret)   // 앞뒤 빈칸, 4자리씩 띄운 띄어쓰기는 뺀다(12-09)
+        if s.isEmpty, session.secretStage != "unknown", !isPwStage { return }
         // 실행 전 비밀번호 단계에서 직접 넣은 것은 맞으면(틀린 단계 없이 실행으로 넘어가면) Face ID 로 저장할지 묻는다
-        if isPwStage, !secret.isEmpty, !session.isPasswordTab { macPwTyped = secret; macPwAutoSent = false }
-        session.sendSecret(secret)
+        if isPwStage, !s.isEmpty, !session.isPasswordTab { macPwTyped = s; macPwAutoSent = false }
+        session.sendSecret(s)
         secret = ""
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
@@ -1135,6 +1150,82 @@ struct InputBar: View {
     // MARK: - 전송
 
     /// 맥 pi 가 예전 확장으로 돌 때: 새 기능(사용량 게이지 등)을 쓰려면 다시 불러와야 함
+    #if os(iOS)
+    /// 맥 창 카드: 비밀번호 창이면 맥 화면을 가려진 입력칸과 함께 열어 Face ID 로 넣게, 권한 창이면 맥 화면을 열어 누르게
+    private func macPromptCard(_ mp: MacPrompt) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 7) {
+                Image(systemName: mp.isPassword ? "key.fill" : "hand.raised.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(Theme.purple)
+                Text(verbatim: mp.title)
+                    .font(.system(size: Typo.row, weight: .semibold))
+                    .foregroundColor(Theme.text)
+                Spacer(minLength: 0)
+                Button { closedMacPrompt = mp.since } label: {
+                    Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.muted)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("닫기"))
+                .accessibilityIdentifier("macPromptClose")
+            }
+            Text(verbatim: mp.body)
+                .font(.system(size: 12))
+                .foregroundColor(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            if session.macScreenOn {
+                HStack {
+                    Spacer(minLength: 0)
+                    Button {
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        session.macScreenRequest = mp.isPassword ? .secret : .plain
+                    } label: {
+                        Label(mp.isPassword ? String(localized: "맥 화면에서 넣기") : String(localized: "맥 화면에서 누르기"),
+                              systemImage: mp.isPassword ? "faceid" : "display")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 16).padding(.vertical, 8)
+                            .background(Capsule().fill(Theme.purple))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("macPromptOpen")
+                }
+            } else {
+                Text("맥 화면이 꺼져 있어 맥 앞에서 답해 주세요")
+                    .font(.system(size: 12)).foregroundColor(Theme.muted)
+            }
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.purpleTint))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.purpleLine))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("macPromptCard")
+    }
+
+    /// 배너가 꺼져 있다는 안내: 아이폰 설정의 이 앱 알림 화면으로
+    private var bannerHintCard: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "bell.badge").foregroundColor(Theme.accent)
+            Text("아이폰 설정에서 알림 배너가 꺼져 있어 앱을 쓰는 중에는 알림이 안 보여요")
+                .font(.system(size: 12)).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button("설정 열기") { push.openSettings() }
+                .font(.system(size: 12, weight: .semibold))
+                .accessibilityIdentifier("bannerHintOpen")
+            Button { push.bannerHintClosed = true } label: {
+                Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.muted)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("닫기"))
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.surfaceHigh))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("bannerHint")
+    }
+    #endif
+
     private var reloadBanner: some View {
         HStack(spacing: 10) {
             Image(systemName: "arrow.triangle.2.circlepath")
@@ -1542,6 +1633,190 @@ struct AttachmentChip: View {
         case .uploading: return "uploading"
         case .ready: return "ready"
         case .failed: return "failed"
+        }
+    }
+}
+
+/// 셸 탭이 비밀번호·예/아니오를 기다릴 때 입력창 위 카드(12-09 사용자: 이런 화면에서 터미널에 직접 치다 틀리는 일이 많음).
+/// 비밀번호는 가려진 칸(아이폰 '암호' 자동 채우기)으로 받아 글자 그대로와 Enter 만 보낸다(말풍선·입력 기록 없음)
+struct ShellPromptCard: View {
+    let prompt: ShellPrompt
+    @ObservedObject var session: TerminalSession
+    @State private var secret = ""
+    @FocusState private var focused: Bool
+
+    private var connected: Bool { session.status == .connected }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 7) {
+                Image(systemName: prompt.kind == .secret ? "lock.fill" : "questionmark.circle.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(Theme.purple)
+                Text(prompt.kind == .secret ? "터미널이 비밀번호를 기다려요" : "터미널이 답을 기다려요")
+                    .font(.system(size: Typo.row, weight: .semibold))
+                    .foregroundColor(Theme.text)
+            }
+            Text(verbatim: prompt.line)
+                .font(.system(size: Typo.codeSmall, design: .monospaced))
+                .foregroundColor(Theme.muted)
+                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("promptLine")
+            switch prompt.kind {
+            case .secret:
+                secretRow
+                SecretSpaceHint(text: $secret)
+            case .yesNo(let yesDefault, let words): yesNoRow(yesDefault: yesDefault, words: words)
+            }
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.purpleTint))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.purpleLine))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("promptCard")
+        .onDisappear { secret = "" }
+    }
+
+    private var secretRow: some View {
+        HStack(spacing: 8) {
+            SecureField("", text: $secret, prompt: Text("눌러서 입력(가려서 보내요)").foregroundColor(Theme.muted))
+                #if os(iOS)
+                .textContentType(.password)   // 키보드 위에 아이폰 '암호'(Face ID) 단추
+                .textInputAutocapitalization(.never)
+                #endif
+                .autocorrectionDisabled()
+                .focused($focused)
+                .submitLabel(.send)
+                .onSubmit(sendSecret)
+                .font(.system(size: Typo.body))
+                .foregroundColor(Theme.text)
+                .tint(Theme.accent)
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .background(Capsule().fill(Theme.surface))
+                .overlay(Capsule().stroke(Theme.purpleLine))
+                .accessibilityIdentifier("promptSecret")
+            cancelButton
+            Button(action: sendSecret) {
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundColor(.white)
+                    .frame(width: 34, height: 34)
+                    .background(Circle().fill(Theme.purple.opacity(connected && !SecretText.clean(secret).isEmpty ? 1 : 0.4)))
+            }
+            .buttonStyle(.plain)
+            .disabled(!connected || SecretText.clean(secret).isEmpty)
+            .accessibilityIdentifier("promptSend")
+        }
+    }
+
+    private func yesNoRow(yesDefault: Bool?, words: Bool) -> some View {
+        HStack(spacing: 8) {
+            cancelButton
+            Spacer(minLength: 0)
+            answer(String(localized: "아니오"), primary: yesDefault == false, id: "promptNo") { session.sendSecret(words ? "no" : "n") }
+            answer(String(localized: "예"), primary: yesDefault != false, id: "promptYes") { session.sendSecret(words ? "yes" : "y") }
+        }
+    }
+
+    /// Ctrl+C: 그 명령을 멈춘다
+    private var cancelButton: some View {
+        Button {
+            session.sendBytes([0x03])
+            secret = ""
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        } label: {
+            Text("취소")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundColor(Theme.text)
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                .background(Capsule().fill(Theme.surface))
+                .overlay(Capsule().stroke(Theme.purpleLine))
+        }
+        .buttonStyle(.plain)
+        .disabled(!connected)
+        .accessibilityIdentifier("promptCancel")
+    }
+
+    private func answer(_ title: String, primary: Bool, id: String, action: @escaping () -> Void) -> some View {
+        Button {
+            action()
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        } label: {
+            Text(title)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundColor(primary ? .white : Theme.text)
+                .padding(.horizontal, 20).padding(.vertical, 8)
+                .background(Capsule().fill(primary ? Theme.purple : Theme.surface))
+                .overlay(Capsule().stroke(primary ? Color.clear : Theme.purpleLine))
+        }
+        .buttonStyle(.plain)
+        .disabled(!connected)
+        .accessibilityIdentifier(id)
+    }
+
+    private func sendSecret() {
+        let s = SecretText.clean(secret)
+        guard connected, !s.isEmpty else { return }
+        session.sendSecret(s)
+        secret = ""
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    }
+}
+
+/// 비밀번호 칸의 띄어쓰기 정리(12-09 사용자: 16자리 앱 비밀번호가 4자리씩 띄어 복사됨).
+/// 앞뒤 빈칸·줄바꿈은 늘 떼고, 4글자씩 띄어 쓴 생성 코드(abcd efgh ijkl mnop)면 가운데 띄어쓰기도 뺀다.
+/// 그 밖의 가운데 띄어쓰기는 진짜 비밀번호의 일부일 수 있어 그대로 두고, 칸 아래에 알려 '빼기'로 고르게 한다
+enum SecretText {
+    private static let grouped = try! NSRegularExpression(pattern: #"^[A-Za-z0-9]{4}(?: [A-Za-z0-9]{4}){2,}$"#)
+
+    private static func trimmed(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private static func isGrouped(_ t: String) -> Bool {
+        grouped.firstMatch(in: t, range: NSRange(location: 0, length: (t as NSString).length)) != nil
+    }
+
+    /// 보낼 글
+    static func clean(_ s: String) -> String {
+        let t = trimmed(s)
+        return isGrouped(t) ? t.replacingOccurrences(of: " ", with: "") : t
+    }
+    /// 저절로 빼는 가운데 띄어쓰기 수(4글자씩 띄운 모양일 때)
+    static func autoRemoved(_ s: String) -> Int {
+        let t = trimmed(s)
+        return isGrouped(t) ? t.filter { $0 == " " }.count : 0
+    }
+    /// 보낼 글에 남는 가운데 띄어쓰기 수
+    static func innerSpaces(_ s: String) -> Int { clean(s).filter(\.isWhitespace).count }
+}
+
+/// 가려진 칸 아래 한 줄: 띄어쓰기를 빼고 보낸다는 알림, 또는 남은 띄어쓰기 수와 '빼기'(칸이 가려져 띄어쓰기가 눈에 안 보여서)
+struct SecretSpaceHint: View {
+    @Binding var text: String
+
+    var body: some View {
+        let auto = SecretText.autoRemoved(text), left = SecretText.innerSpaces(text)
+        if auto > 0 {
+            Label("4자리씩 띄운 띄어쓰기 \(auto)개는 빼고 보내요", systemImage: "scissors")
+                .font(.system(size: 12))
+                .foregroundColor(Theme.muted)
+                .accessibilityIdentifier("secretSpacesAuto")
+        } else if left > 0 {
+            HStack(spacing: 8) {
+                Label("띄어쓰기 \(left)개가 있어요", systemImage: "space")
+                    .font(.system(size: 12))
+                    .foregroundColor(Theme.muted)
+                Button {
+                    text = text.filter { !$0.isWhitespace }
+                } label: {
+                    Text("빼기")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(Theme.accent)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("secretSpacesRemove")
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("secretSpaces")
         }
     }
 }

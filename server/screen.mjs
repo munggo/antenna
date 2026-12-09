@@ -63,7 +63,8 @@ export function toHelper(m) {
     }
     case "text":
       if (typeof m.text !== "string" || !m.text) return null;
-      return { t: "text", s: [...m.text].slice(0, MAX_TEXT).join("") };
+      // secret: 비밀번호(가려 쓴 글·Face ID). 도우미가 실제 키처럼 한 글자씩 넣는다
+      return { t: "text", s: [...m.text].slice(0, MAX_TEXT).join(""), ...(m.secret === true ? { secret: true } : {}) };
     case "key": {
       const key = String(m.key ?? "").toLowerCase();
       if (!KEYS.has(key)) return null;

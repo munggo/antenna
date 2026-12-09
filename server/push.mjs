@@ -257,6 +257,44 @@ export function setFcmSenderForTest(fn) {
  *       Apple 푸시로 바로 보낼 때만 담는다(알림 중계·안드로이드는 그 탭만 엶)
  */
 export const OPEN_SCREENS = new Set(["screen-secret"]);
+// --- 앱 아이콘 숫자(12-09 사용자: 확인 안 한 것만큼 숫자) ---
+/** 확인 안 한 탭 수를 주는 곳(브리지가 정함). 없거나 못 세면 숫자를 싣지 않는다 */
+let badgeOf = null;
+/** 아이폰 알림 보내기(시험에서 바꿔 끼움) */
+let alertSend = (t, payload, opts) => sendOne(t, payload, opts);
+export function setAlertSenderForTest(fn) {
+  alertSend = fn;
+}
+let lastBadge = null;   // 아이폰에 마지막으로 보낸 숫자(같으면 숫자만 보내는 알림을 또 보내지 않음)
+export function setBadgeProvider(fn) {
+  badgeOf = fn;
+}
+function currentBadge() {
+  try {
+    const n = badgeOf?.();
+    return Number.isInteger(n) && n >= 0 ? n : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 아이콘 숫자만 바꾸는 알림(글·소리 없음). Apple 키로 직접 보내는 아이폰만(중계·안드로이드는 건너뜀) */
+export async function pushBadge(count) {
+  if (!Number.isInteger(count) || count < 0 || count === lastBadge) return [];
+  if (process.env.PI_REMOTE_PUSH_DRYRUN === "1") {
+    lastBadge = count;
+    console.log(`[pi-remote] 아이콘 숫자(시험·안 보냄) ${count}`);
+    return [];
+  }
+  const ios = store.tokens.filter((t) => t.platform !== "fcm");
+  if (pushMode !== "direct" || !ios.length) return [];
+  lastBadge = count;
+  const results = [];
+  for (const t of ios) results.push(await alertSend(t, { aps: { badge: count } }, { collapseId: "antenna-badge", priority: "5" }));
+  console.log(`[pi-remote] 아이콘 숫자 ${count} ${results.map((r) => r.status || r.reason).join(",")}`);
+  return results;
+}
+
 export async function notify({ title, subtitle, body, kind = "done", window, durationSec, background = false, open }) {
   if (!shouldNotify(kind, durationSec, store.prefs, background === true)) return [];
   // 시험: Apple 로 보내지 않고 기록만(PI_REMOTE_PUSH_DRYRUN=1)
@@ -266,6 +304,8 @@ export async function notify({ title, subtitle, body, kind = "done", window, dur
   }
   if (!pushEnabled || !store.tokens.length) return [];
   const urgent = kind === "approval" || kind === "prompt" || kind === "choice";
+  const badge = currentBadge();
+  if (badge !== null && pushMode === "direct") lastBadge = badge;
   const payload = {
     aps: {
       alert: { title: String(title ?? "pi"), ...(subtitle ? { subtitle: String(subtitle) } : {}), body: String(body ?? "") },
@@ -273,6 +313,7 @@ export async function notify({ title, subtitle, body, kind = "done", window, dur
       "thread-id": `pi-${window ?? ""}`,
       // 승인·확인 창은 집중 모드에서도 보이게(앱에 시간 민감 알림 권한이 있을 때)
       "interruption-level": urgent ? "time-sensitive" : "active",
+      ...(badge !== null ? { badge } : {}),   // 앱 아이콘 숫자: 확인 안 한 탭 수
     },
     kind,
     window: Number.isInteger(window) ? window : null,
@@ -286,7 +327,7 @@ export async function notify({ title, subtitle, body, kind = "done", window, dur
       r = await fcmSend(t, { title, subtitle, body, kind, window, urgent });
     } else {
       if (!pushMode) continue;     // Apple 키도 중계도 없는 맥: 아이폰 기기는 건너뜀
-      r = pushMode === "relay" ? await relayPost(relayAlert(t, { title, subtitle, body, kind, window, urgent })) : await sendOne(t, payload);
+      r = pushMode === "relay" ? await relayPost(relayAlert(t, { title, subtitle, body, kind, window, urgent })) : await alertSend(t, payload);
     }
     results.push(r);
     if (r.status === 410 || r.reason === "BadDeviceToken" || r.reason === "Unregistered" || (t.platform === "fcm" && (r.status === 404 || r.reason === "UNREGISTERED"))) {

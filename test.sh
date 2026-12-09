@@ -107,6 +107,7 @@ run usage-auth "사용량 조회용 로그인: 만료가 가까우면 pi 의 방
 run usage-login "회사·추가 개인 계정 조회용 로그인 명령: 그 계정만 저장(다른 계정으로 승인하면 저장 안 함), 토큰을 찍지 않음" "$NODE" server/test/usage-login.test.mjs
 run status-line "맥 화면 상태 줄에서 모델·생각 깊이 읽기, 입력창이 비었는지" "$NODE" server/test/status-line.test.mjs
 run live-activity "작업 표시(잠금 화면)" "$NODE" server/test/live-activity.test.mjs
+run badge "앱 아이콘 숫자: 확인 안 한 탭 수를 알림에 싣고, 바뀌면 숫자만 보냄(같으면 안 보냄·안드로이드 빼고)" "$NODE" server/test/badge.test.mjs
 run screen "맥 화면: 켜는 설정·앱 명령 거르기·장면 흐름·도우미 컴파일, 진짜 도우미와 끝까지(맥에 넣지 않음)" "$NODE" server/test/screen.test.mjs
 run voice "음성 입력: uv 찾기·힌트 문장·받아쓰기 프로그램 관리(한 번만 띄우기·죽으면 다시·시간 초과·안 쓰면 끄기·묶음째 끄기)·녹음 파일 지우기" "$NODE" server/test/voice.test.mjs
 run video-upload "영상 첨부: 조각으로 받아 크기가 맞을 때만 저장, 크기 한도·넘치거나 모자란 조각·끊긴 연결(받던 것 지움)·영상 경로 확인" "$NODE" server/test/video-upload.test.mjs
@@ -137,6 +138,7 @@ run switch "계정 전환 때 다시 켤 옵션·95%를 넘어 묻는 카드 문
 run vpn-guard "VPN 지킴이(선택 기능): 설정 읽기·터널 지키기" "$NODE" test/vpn-guard.test.mjs
 run qr "짝짓기 QR: 그리기·짝짓기 명령·다시 읽기" "$NODE" test/qr.test.mjs
 run bridge-stale "새 판을 받은 뒤 브리지를 다시 시작해야 하는지(브리지가 뜬 뒤 코드가 바뀌었는지)" "$NODE" test/bridge-stale.test.mjs
+run iterm-colors "앱 터미널 색을 맥의 iTerm2 기본 프로필에서 읽기(어두운 색 따로·빠진 색·다시 읽지 않기)" "$NODE" test/iterm-colors.test.mjs
 run lang "폰에 보내는 맥 쪽 글의 언어(PI_REMOTE_LANG): 고르기, 영어면 한글이 없고 한국어면 예전 그대로" "$NODE" test/lang.test.mjs
 if command -v python3 >/dev/null 2>&1; then
   run reload-screen "업데이트 뒤 자동 다시 켜기: 끄면 안 되는 것(셸·초안·하위 에이전트 목록)이 화면에 보이는지" python3 test/claude-reload.test.py

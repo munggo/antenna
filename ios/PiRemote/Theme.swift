@@ -52,13 +52,12 @@ enum Theme {
             0x5A5852, 0xF07F72, 0xA3D191, 0xF0C47E, // bright black..yellow
             0x96BBE8, 0xD4B0E6, 0x92D6D3, 0xF5F4EE, // bright blue..white
         ]
-        return hexes.map { h in
-            SwiftTerm.Color(
-                red: UInt16((h >> 16 & 0xff)) * 257,
-                green: UInt16((h >> 8 & 0xff)) * 257,
-                blue: UInt16((h & 0xff)) * 257
-            )
-        }
+        return hexes.map(termColor)
+    }
+
+    /// 0xRRGGBB → 터미널 색
+    static func termColor(_ h: UInt32) -> SwiftTerm.Color {
+        SwiftTerm.Color(red: UInt16((h >> 16 & 0xff)) * 257, green: UInt16((h >> 8 & 0xff)) * 257, blue: UInt16((h & 0xff)) * 257)
     }
 }
 

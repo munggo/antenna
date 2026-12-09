@@ -23,14 +23,15 @@ import { installCrashLog } from "./crash-log.mjs";
 import { createDeviceStore, sameHex } from "./devices.mjs";
 import { createDualServer, ensureCert } from "./tls.mjs";
 import { outsideReach, parseHosts, reachText } from "./reach.mjs";
-import { fcmEnabled, getPrefs, notify, pushEnabled, pushEnabledFor, pushMode, registerActivity, registerLiveStart, registerToken, setNotifyGate, setPrefs, startNotifySocket } from "./push.mjs";
+import { fcmEnabled, getPrefs, notify, pushBadge, pushEnabled, pushEnabledFor, pushMode, registerActivity, registerLiveStart, registerToken, setBadgeProvider, setNotifyGate, setPrefs, startNotifySocket } from "./push.mjs";
 import { readBattery } from "./battery.mjs";
+import { readItermColors } from "./iterm-colors.mjs";
 import { createPromptWatch, readRequests, readWindows, tabFinder } from "./mac-prompts.mjs";
 import { launchBackground } from "../claude-remote/bg-launch.mjs";
 import { createAssistantSayer, createTaskStarter } from "./tasks.mjs";
 import { createSession, loadSnapshot, saveSnapshot, snapshotTabs } from "./tabs-restore.mjs";
 import { editorEmpty, LEVELS, parseStatusLine } from "./status-line.mjs";
-import { assistantWindow, finishedBackgroundIds, forApp, parseWindows, SEEN_HOOK, SEEN_HOOK_CMD, staleFinishedIds, WINDOW_FORMAT } from "./windows.mjs";
+import { assistantWindow, finishedBackgroundIds, forApp, parseWindows, SEEN_HOOK, SEEN_HOOK_CMD, staleFinishedIds, WINDOW_FORMAT, unreadTabs } from "./windows.mjs";
 import { parseHave, snapshotForApp } from "./chat-delta.mjs";
 import { createFeedReviver } from "./feed-revive.mjs";
 import { accountsState, claimsFromUsage, dailyUsage, MIXED_TEXT, mixedDirection, readUsageHistory, recordSharedClaims, recordUsage, recordWorkUsage, sharedLimits, usageHistoryForApp, workUsageForApp } from "./usage-history.mjs";
@@ -795,17 +796,35 @@ setInterval(batteryTick, Number(process.env.PI_REMOTE_BATTERY_SEC ?? 60) * 1000)
 
 // --- 맥에 뜬 권한 창(사용자 요청 11-19): 10초마다 보고, 떠 있으면 어느 탭·무슨 권한인지 폰에 한 번 알림(맥을 쓰는 중이면 미룸) ---
 // macOS 가 이 창을 프로그램이 누르지 못하게 막아 둬서 폰에서 허용할 수는 없다. 자세한 것은 mac-prompts.mjs
+// --- 앱 아이콘 숫자(12-09 사용자: 확인 안 한 것만큼): 답을 기다리는 탭 + 끝났는데 아직 안 본 탭(백그라운드 탭은 물을 때만, 서랍의 점과 같다) ---
+// 알림마다 싣고, 맥에서 답하거나 탭을 봐서 숫자가 바뀌면 3초 넘게 그대로일 때 숫자만 바꾸는 알림을 보낸다
+setBadgeProvider(() => unreadTabs(listWindows()));
+{
+  let seen = null;
+  let since = 0;
+  setInterval(() => {
+    const n = unreadTabs(listWindows());
+    if (n !== seen) {
+      seen = n;
+      since = Date.now();
+    } else if (Date.now() - since >= 3000) pushBadge(n).catch(() => {});
+  }, Number(process.env.PI_REMOTE_BADGE_CHECK_SEC ?? 5) * 1000).unref();
+}
+
+// 12-09: 비밀번호 창(관리자 권한·키체인)도 보고, 지금 떠 있는 창을 창 목록 메시지(macPrompt)로 앱에 알려 카드로 보이게 한다
+let macPrompt = null;
 const promptTick = createPromptWatch({
   listWindows: readWindows,
   requests: readRequests,
   tabOf: tabFinder(TMUX_BIN, SESSION),
   inUse: macInUse,
+  onState: (s) => { macPrompt = s; },
   send: (m) => {
-    console.log(`[pi-remote] 맥 권한 창: ${m.body}`);
-    return notify({ kind: "permission", ...m });
+    console.log(`[pi-remote] 맥 ${m.kind === "password" ? "비밀번호" : "권한"} 창: ${m.body}`);
+    return notify(m);
   },
 });
-setInterval(() => promptTick().catch(() => {}), Number(process.env.PI_REMOTE_PROMPT_CHECK_SEC ?? 10) * 1000).unref();
+setInterval(() => promptTick().catch(() => {}), Number(process.env.PI_REMOTE_PROMPT_CHECK_SEC ?? 5) * 1000).unref();
 
 // --- tmux 탭 저장·되살리기(재부팅 뒤, 사용자 결정 11-12) ---
 // 1분마다 탭 목록(번호·이름·폴더·pi/Claude 대화)을 저장하고, 브리지가 켜질 때 세션이 없으면 그대로 되살린 뒤 폰에 한 번 알림
@@ -1211,6 +1230,8 @@ wss.on("connection", (ws, req) => {
 
   // --- tmux 창 목록·pi 상태 실시간 푸시 (앱 탭바·상단바용) ---
   let lastWindowsJson = "";
+  // 앱 터미널 색: 맥의 iTerm2 기본 프로필(없으면 앱 기본 색). 창 목록에 얹는다(새 종류 메시지는 예전 앱이 터미널에 그림)
+  const termColors = readItermColors();
   let lastStatusJson = "";
   let emptyReads = 0;
   let modelsSent = false;
@@ -1218,7 +1239,7 @@ wss.on("connection", (ws, req) => {
     if (ws.readyState !== ws.OPEN) return;
     // 맥북 배터리는 이 메시지에 얹는다(새 종류의 메시지를 만들면 예전 앱이 그 글자를 터미널 화면에 그림). 값이 바뀌어도 다시 보냄
     // 새 탭에서 고를 수 있는 도구(newTabTools)도 같은 까닭으로 여기에 얹는다
-    const json = JSON.stringify({ type: "windows", windows: forApp(listWindows()), newTabTools: Object.keys(NEW_TAB_TOOLS), sendToTab: true, ...(battery ? { battery } : {}), ...(SCREEN_ON ? { screen: true } : {}) });
+    const json = JSON.stringify({ type: "windows", windows: forApp(listWindows()), newTabTools: Object.keys(NEW_TAB_TOOLS), sendToTab: true, ...(battery ? { battery } : {}), ...(SCREEN_ON ? { screen: true } : {}), ...(termColors ? { termColors } : {}), ...(macPrompt ? { macPrompt } : {}) });
     if (json !== lastWindowsJson) {
       lastWindowsJson = json;
       ws.send(json);

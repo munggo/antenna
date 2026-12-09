@@ -2,6 +2,7 @@ import Combine
 import Foundation
 import Network
 import SwiftTerm
+import SwiftUI
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -278,6 +279,7 @@ final class TerminalSession: NSObject, ObservableObject {
         terminalView.nativeBackgroundColor = Theme.uiBg
         terminalView.nativeForegroundColor = Theme.uiText
         terminalView.font = UIFont.monospacedSystemFont(ofSize: 13, weight: .regular)
+        loadSavedPalette()
         let cfg = URLSessionConfiguration.default
         cfg.timeoutIntervalForRequest = 8   // 안 닿는 후보는 8초 안에 실패시켜 빠르게 전환
         urlSession = URLSession(configuration: cfg, delegate: self, delegateQueue: nil)
@@ -332,6 +334,55 @@ final class TerminalSession: NSObject, ObservableObject {
     var isSecretTab: Bool { secretStage != nil }
     /// 지금 보는 탭이 로그인 비밀번호 받기 창(🔐암호, 맥의 password-run.mjs 가 엶)인지. 가려진 칸에 아이폰 '암호' 자동 채우기를 띄운다
     var isPasswordTab: Bool { windows.first(where: { $0.active })?.name.hasPrefix("🔐암호") ?? false }
+
+    /// 셸 탭이 입력을 기다리는 줄(비밀번호·예/아니오). 입력창 위 카드가 가려진 칸·단추로 받는다(12-09 사용자: 터미널에 직접 치다 틀리는 일이 많음)
+    @Published private(set) var shellPrompt: ShellPrompt?
+    private var promptCheckPending = false
+
+    /// 화면이 바뀐 뒤 잠깐 모아서 커서 줄을 본다. 대화 탭(Claude Code·pi)과 🔐 탭(자기 칸이 있음)은 보지 않는다
+    func schedulePromptCheck() {
+        guard !promptCheckPending else { return }
+        promptCheckPending = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            guard let self else { return }
+            self.promptCheckPending = false
+            let p = self.chatAvailable || self.isSecretTab ? nil : ShellPrompt.detect(self.terminalView.getTerminal())
+            if self.shellPrompt != p { self.shellPrompt = p }
+        }
+    }
+
+    /// 터미널 색: 맥의 iTerm2 기본 프로필(브리지가 창 목록에 얹어 보냄, 12-09 사용자). 없으면 앱 기본 색
+    /// 지금 맥에 떠 있는 권한 창·비밀번호 창(브리지가 창 목록 메시지에 얹음, 12-09). 없으면 nil
+    @Published private(set) var macPrompt: MacPrompt?
+    /// 앱 화면이 맥 화면을 열어 달라는 요청(맥 창 카드에서). 화면이 받아 열고 nil 로 되돌린다
+    @Published var macScreenRequest: MacScreenOpen?
+    @Published private(set) var termPalette: TermPalette?
+    private var paletteApplied = false
+    private lazy var defaultCaret = terminalView.caretColor
+    private static let paletteKey = "pi-remote.termPalette"
+    /// 터미널 둘레(빈 곳) 바탕도 같은 색으로
+    var terminalBg: SwiftUI.Color { termPalette.flatMap { TermPalette.hex($0.bg) }.map { SwiftUI.Color(hex: $0) } ?? Theme.terminalBg }
+
+    func applyTermPalette(_ new: TermPalette?) {
+        let p = new?.valid == true ? new : nil
+        guard p != termPalette || !paletteApplied else { return }
+        _ = defaultCaret
+        termPalette = p
+        paletteApplied = true
+        terminalView.installColors(p.map { $0.ansi.compactMap(TermPalette.hex).map(Theme.termColor) } ?? Theme.terminalColors())
+        terminalView.nativeBackgroundColor = p.flatMap { TermPalette.hex($0.bg) }.map { UIColor(hex: $0) } ?? Theme.uiBg
+        terminalView.nativeForegroundColor = p.flatMap { TermPalette.hex($0.fg) }.map { UIColor(hex: $0) } ?? Theme.uiText
+        terminalView.caretColor = p?.cursor.flatMap(TermPalette.hex).map { UIColor(hex: $0) } ?? defaultCaret
+        if let p, let d = try? JSONEncoder().encode(p) { UserDefaults.standard.set(d, forKey: Self.paletteKey) }
+        else { UserDefaults.standard.removeObject(forKey: Self.paletteKey) }
+    }
+
+    /// 켤 때: 지난번 받은 색으로 먼저(연결 전에 기본 색이 번쩍 보이지 않게)
+    private func loadSavedPalette() {
+        guard let d = UserDefaults.standard.data(forKey: Self.paletteKey),
+              let p = try? JSONDecoder().decode(TermPalette.self, from: d) else { return }
+        applyTermPalette(p)
+    }
 
     /// 관리자 권한 확인 창에 넣는 입력: 글자 그대로와 Enter 만 보낸다(말풍선·기록 없음). 빈 글이면 Enter 만
     func sendSecret(_ text: String) {
@@ -394,6 +445,10 @@ final class TerminalSession: NSObject, ObservableObject {
     }
 
     private func tabsUpdated(_ wins: [TmuxWindow]) {
+        #if os(iOS)
+        // 앱 아이콘 숫자: 답을 기다리는 탭 + 끝났는데 아직 안 본 탭(백그라운드 탭은 물을 때만). 맥의 계산(windows.mjs unreadTabs)과 같다
+        PushManager.shared.setBadge(wins.filter { $0.status == "asking" || ($0.status == "yourturn" && $0.bg == nil) }.count)
+        #endif
         bridgeKnowsTabs = wins.contains { !$0.key.isEmpty }
         guard bridgeKnowsTabs else { return }
         let current = wins.first(where: \.active)
@@ -961,7 +1016,14 @@ final class TerminalSession: NSObject, ObservableObject {
             let tools = (obj["newTabTools"] as? [String] ?? []).compactMap(TabTool.init(rawValue:))
             let screenOn = obj["screen"] as? Bool ?? false
             let toTab = obj["sendToTab"] as? Bool ?? false
+            // 맥의 iTerm2 색(없으면 nil → 앱 기본 색)
+            let palette = (obj["termColors"] as? [String: Any])
+                .flatMap { try? JSONSerialization.data(withJSONObject: $0) }
+                .flatMap { try? JSONDecoder().decode(TermPalette.self, from: $0) }
+            let prompt = (obj["macPrompt"] as? [String: Any]).flatMap(MacPrompt.init)
             DispatchQueue.main.async {
+                if self.macPrompt != prompt { self.macPrompt = prompt }
+                self.applyTermPalette(palette)
                 self.canSendToTab = toTab
                 self.windows = wins
                 if self.newTabTools != tools { self.newTabTools = tools }
@@ -972,6 +1034,7 @@ final class TerminalSession: NSObject, ObservableObject {
                 #endif
                 self.chat.setWindow(wins.first(where: \.active)?.index)
                 self.tabsUpdated(wins)
+                self.schedulePromptCheck()
                 self.openPendingWindow()
                 self.openAssistantOnLaunch()
                 #if os(iOS)
@@ -1174,8 +1237,8 @@ final class TerminalSession: NSObject, ObservableObject {
                 }
                 DispatchQueue.main.async {
                     switch message {
-                    case .data(let d): self.terminalView.feed(byteArray: ArraySlice(d))
-                    case .string(let s): if !self.handleControl(s) { self.terminalView.feed(text: s) }
+                    case .data(let d): self.terminalView.feed(byteArray: ArraySlice(d)); self.schedulePromptCheck()
+                    case .string(let s): if !self.handleControl(s) { self.terminalView.feed(text: s); self.schedulePromptCheck() }
                     @unknown default: break
                     }
                 }
@@ -1288,3 +1351,86 @@ extension TerminalSession: TerminalViewDelegate {
     func requestOpenLink(source: TerminalView, link: String, params: [String: String]) {}
     func rangeChanged(source: TerminalView, startY: Int, endY: Int) {}
 }
+
+/// 셸 탭이 기다리는 입력(12-09 사용자). 커서가 있는 줄 끝이 비밀번호 질문('Password:', 'password data for new item:', '암호:')이나
+/// 예/아니오 질문('[y/N]', '(yes/no)')이면 입력창 위 카드로 받는다. 그 밖의 입력은 입력창이 그대로 터미널에 보낸다
+struct ShellPrompt: Equatable {
+    enum Kind: Equatable {
+        case secret
+        /// yesDefault: 대문자로 표시된 기본값(Y/n → true, y/N → false, 없으면 nil). words: 'yes/no' 처럼 낱말로 물음
+        case yesNo(yesDefault: Bool?, words: Bool)
+    }
+    let kind: Kind
+    /// 질문 줄(화면에 보인 그대로, 앞뒤 빈칸 뗌)
+    let line: String
+
+    private static let secretRe = try! NSRegularExpression(
+        pattern: #"(password|passphrase|passcode|\bpin\b|비밀번호|암호)[^:：]*[:：]$"#, options: [.caseInsensitive])
+    private static let yesNoRe = try! NSRegularExpression(
+        pattern: #"[\[(]\s*(y(?:es)?\s*/\s*n(?:o)?)(?:\s*/[^\])]*)?\s*[\])]\s*[:?]?$"#, options: [.caseInsensitive])
+
+    /// 커서 줄 글과 커서가 그 끝에 있는지로 정한다(시험하기 쉽게 터미널과 떼어 둠)
+    static func detect(line: String, atEnd: Bool) -> ShellPrompt? {
+        guard atEnd else { return nil }
+        let t = line.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty, t.count <= 300 else { return nil }
+        let ns = t as NSString, range = NSRange(location: 0, length: ns.length)
+        if let m = yesNoRe.firstMatch(in: t, range: range) {
+            let opt = ns.substring(with: m.range(at: 1))
+            let yesDefault: Bool? = opt.hasPrefix("Y") ? true : opt.contains("N") ? false : nil
+            return ShellPrompt(kind: .yesNo(yesDefault: yesDefault, words: opt.lowercased().hasPrefix("yes")), line: t)
+        }
+        if secretRe.firstMatch(in: t, range: range) != nil { return ShellPrompt(kind: .secret, line: t) }
+        return nil
+    }
+
+    /// 터미널 화면에서: 커서 줄(앞 줄에서 이어진 줄이면 이어 붙여서)과 커서 위치
+    static func detect(_ term: Terminal) -> ShellPrompt? {
+        let (x, y) = term.getCursorLocation()
+        guard let cur = term.getLine(row: y) else { return nil }
+        let len = cur.getTrimmedLength()
+        var text = cur.translateToString(trimRight: true)
+        var row = y, line = cur
+        while line.isWrapped, row > 0, let prev = term.getLine(row: row - 1), text.count < 300 {
+            text = prev.translateToString(trimRight: false) + text
+            row -= 1
+            line = prev
+        }
+        return detect(line: text, atEnd: x >= len && x <= len + 2)
+    }
+}
+
+/// 터미널 색 묶음(#RRGGBB): 바탕·글자·커서·ANSI 16색
+struct TermPalette: Equatable, Codable {
+    var bg: String
+    var fg: String
+    var cursor: String?
+    var ansi: [String]
+
+    static func hex(_ s: String) -> UInt32? {
+        let t = s.hasPrefix("#") ? String(s.dropFirst()) : s
+        return t.count == 6 ? UInt32(t, radix: 16) : nil
+    }
+    var valid: Bool { ansi.count == 16 && ([bg, fg] + ansi).allSatisfy { Self.hex($0) != nil } }
+}
+
+/// 맥에 떠 있는 창(브리지 mac-prompts.mjs): 권한 창('…에 접근하려고 합니다') 또는 비밀번호 창(관리자 권한·키체인·Touch ID)
+struct MacPrompt: Equatable {
+    let kind: String   // "permission" | "password"
+    let title: String
+    let body: String
+    let since: Double
+    var isPassword: Bool { kind == "password" }
+
+    init?(_ o: [String: Any]) {
+        guard let kind = o["kind"] as? String, kind == "permission" || kind == "password" else { return nil }
+        self.kind = kind
+        title = o["title"] as? String ?? ""
+        body = o["body"] as? String ?? ""
+        since = (o["since"] as? NSNumber)?.doubleValue ?? 0
+    }
+}
+
+/// 맥 화면을 어떻게 열지: 그냥(권한 창 누르기), 가려진 입력칸과 함께(비밀번호 넣기)
+enum MacScreenOpen: Equatable { case plain, secret }
+

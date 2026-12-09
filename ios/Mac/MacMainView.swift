@@ -24,7 +24,7 @@ struct MacMainView: View {
 
     private var showChat: Bool { session.chatAvailable && viewMode == "chat" }
     private var active: TmuxWindow? { session.windows.first(where: \.active) }
-    private var pageColor: SwiftUI.Color { showChat ? Theme.bg : Theme.terminalBg }
+    private var pageColor: SwiftUI.Color { showChat ? Theme.bg : session.terminalBg }
 
     var body: some View {
         // 컴파일러가 한 식으로 형 검사를 끝내도록 덩어리로 나눔(창 틀 → 창들 → 확인 창)

@@ -127,6 +127,14 @@ export function sudoCalls(cmd) {
       let j = i + 1;
       while (j < w.length && w[j].startsWith("-")) j += /^-[ugpCDhrt]$/.test(w[j]) ? 2 : 1;   // 값을 받는 옵션은 값까지
       if (j < w.length) out.push({ cmd: w[j], args: w.slice(j + 1).join(" ") });
+      else {
+        // 명령 없이 옵션만: 비밀번호 확인(-v)·목록(-l)·셸(-s·-i)은 비밀번호를 묻는다(12-09: 'sudo -v' 가 탭으로 가지 않고 뒤에서 Touch ID 를 기다림).
+        // -n(묻지 않음)이면 묻지 않고 실패하므로 뺀다. -k·-K 처럼 기억만 지우는 것은 묻지 않음
+        const opts = w.slice(i + 1, j);
+        const has = (short, long) => opts.some((o) => (o.startsWith("--") ? o === long : o.slice(1).includes(short)));
+        if (!has("n", "--non-interactive") && [["v", "--validate"], ["l", "--list"], ["s", "--shell"], ["i", "--login"]].some(([a, b]) => has(a, b)))
+          out.push({ cmd: "sudo", args: opts.join(" ") });
+      }
     }
     // 따옴표 안의 글도 실행되는 경우: 셸에 넘기는 글(sh -c '…', ssh 호스트 '…')과 큰따옴표 안의 명령 치환
     const shell = runsShell(plain);

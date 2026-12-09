@@ -106,7 +106,13 @@ class InlineMdTest {
         check("[글](https://example.com/~a~b", links = listOf("https://example.com/~a~b"))
         check("[글](/~a/~b) 와 7~12, 80~120", text = "글 와 7~12, 80~120", links = listOf("/~a/~b"))
         check("(https://example.com/~a~b) 와 7~12, 80~120", links = listOf("https://example.com/~a~b"))
-        check("주소는https://example.com/~a~b 이고 7~12, 80~120", links = listOf("https://example.com/~a~b"))
+        check("주소는https://example.com/~a~b 이고 7~12, 80~120", text = "주소는 https://example.com/~a~b 이고 7~12, 80~120", links = listOf("https://example.com/~a~b"))
+        // 주소 끝 바로잡기(12-09): 괄호·조사·문장 부호는 링크에서 빼고, 바로 붙은 글자와는 빈칸 하나
+        check("시안(https://claude.ai/artifact/GQW1e5hy)까지 끝", links = listOf("https://claude.ai/artifact/GQW1e5hy"))
+        check("https://example.com/a까지 봄", text = "https://example.com/a 까지 봄", links = listOf("https://example.com/a"))
+        check("여기 https://example.com/a. 그리고 https://example.com/b, 끝", links = listOf("https://example.com/a", "https://example.com/b"))
+        check("문서 https://en.wikipedia.org/wiki/Foo_(bar) 참고", links = listOf("https://en.wikipedia.org/wiki/Foo_(bar)"))
+        check("[여기](https://example.com/a)까지", text = "여기까지", links = listOf("https://example.com/a"))
         check("HTTPS://example.com/~a~b 와 7~12, 80~120")
     }
 
