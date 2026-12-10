@@ -26,6 +26,16 @@ const langMod = async () => {
   return f ? import(f) : { tr: (ko) => ko };
 };
 const feedFile = (ext) => `${process.env.HOME}/.cache/pi-remote/feed/${pane.replace(/\W/g, "")}.${ext}`;
+/** 이 칸에 남은 계정 전환(연결부의 switch-left: 전환이 대화를 비운 뒤 새 계정으로 켜기 전에 멈춤)이 있는지. 대화 비우기(/clear)는 아님.
+ *  연결부와 같은 12시간 안의 것만 */
+const switchLeft = (ev) => {
+  if (ev?.reason === "clear") return false;
+  try {
+    return Date.now() - statSync(feedFile("switch-left")).mtimeMs < 12 * 3600_000;
+  } catch {
+    return false;
+  }
+};
 // 연결부에 넘기지 못하고 끝난 훅의 기록(원인 찾기용). 11-14: 한 탭에서 끝 훅이 21번 중 17번 연결부에 닿지 않았는데 까닭을 몰랐다
 const miss = (event, why) => {
   try {
@@ -264,10 +274,12 @@ process.stdin.on("end", async () => {
         /* 이미 없음 */
       }
     };
-    if (ev.hook_event_name === "SessionEnd") {
+    if (ev.hook_event_name === "SessionEnd" && !switchLeft(ev)) {
       unlock();   // 대화가 끝남: 굳은 연결부만 끄고 새로 띄우지 않음
       return process.exit(0);
     }
+    // 남은 계정 전환이 있으면(대화를 비운 뒤 멈춤) 대화가 끝나도 연결부를 띄워 넘김: 그 연결부가 정한 계정으로 다시 켜고 문서를 넘긴다(12-10)
+    if (ev.hook_event_name === "SessionEnd") miss("SessionEnd", "남은 계정 전환이 있어 연결부를 띄워 넘김");
     if (launch) {
       // 피드가 없으면 띄우고(토큰은 넘기지 않음) 소켓이 생기면 보냄
       if (!stuck) miss(ev.hook_event_name, existsSync(feedFile("sock")) ? "연결부에 붙지 못해 새로 띄움" : "연결부가 없어 띄움");

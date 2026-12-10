@@ -241,11 +241,13 @@ export function handoffDoc(answer) {
 }
 /** 새로 켠 세션에 넣을 글(한 줄). 문서를 못 받았으면 앞 대화 기록 파일을 읽게 함(사용자 결정 11-18).
  *  stopped: 끄면서 멈춘 작업(끄기 창의 작업 줄). 있으면 다시 걸지 판단하게 알림(12-01) */
-export function handoffResume({ reason, docPath, transcript, stopped = [] }) {
+export function handoffResume({ reason, docPath, transcript, stopped = [], later = "" }) {
   const head = tr(`[계정 전환] ${reason} 앞 세션을 끝내고 이 계정으로 새로 켰습니다.`, `[Account switch] ${reason}. The previous session was ended and restarted on this account.`);
   const stop = stopped.length ? ` ${tr(`앞 세션을 끄면서 그 세션의 작업을 멈췄습니다(${stopped.join(" / ")}). 인수인계 문서를 보고 필요하면 이 세션에서 다시 거세요.`, `Quitting the previous session stopped its tasks (${stopped.join(" / ")}). Check the handoff note and set them up again in this session if needed.`)}` : "";
   const tail = tr("하던 일이 남았으면 이어서 하고, 사용자 답을 기다리던 중이었으면 무엇을 기다리는지 짧게 알리고 기다리세요.", "Continue any unfinished work. If you were waiting for the user's answer, say briefly what you're waiting for and wait.");
-  if (docPath) return tr(`${head} 앞 세션이 남긴 인수인계 문서 ${docPath} 를 먼저 읽으세요.${stop} ${tail}`, `${head} First read the handoff note the previous session left: ${docPath}.${stop} ${tail}`);
+  // later: 문서를 받고 대화를 비운 뒤에도 그 대화가 이어졌음(전환이 멈춘 채 쓰다가 꺼짐, 12-10). 그 기록도 읽게 함
+  const more = later ? ` ${tr(`문서를 남긴 뒤에도 대화가 이어졌으니 그 기록 ${later} (한 줄에 JSON 하나)도 끝에서부터 읽으세요.`, `The conversation went on after the note; also read that transcript, ${later} (one JSON object per line), from the end.`)}` : "";
+  if (docPath) return tr(`${head} 앞 세션이 남긴 인수인계 문서 ${docPath} 를 먼저 읽으세요.${more}${stop} ${tail}`, `${head} First read the handoff note the previous session left: ${docPath}.${more}${stop} ${tail}`);
   return tr(`${head} 앞 세션이 인수인계 문서를 남기지 못했습니다. 앞 대화 기록 파일 ${transcript} (한 줄에 JSON 하나)을 끝에서부터 읽어 사용자의 요청과 하던 일을 파악하세요.${stop} ${tail}`, `${head} The previous session couldn't leave a handoff note. Read its transcript ${transcript} (one JSON object per line) from the end to find the user's request and the work in progress.${stop} ${tail}`);
 }
 /** 끄기 창에서 '바꾸지 않기'를 골라 지금 계정에 머물 때, 전환하려고 비운 대화에 넣을 글(한 줄, 12-01) */
@@ -291,6 +293,27 @@ export function exitWorkDialog(screen) {
   }
   const tasks = rows.map((r) => [r.kind.trim(), r.rest.replace(/^·\s*/, "").trim()].filter(Boolean).join(" · "));
   return { tasks, stop };
+}
+/**
+ * 끄기 창이 아직 떠 있는지(잘려 그려졌어도). 폰에 카드가 뜨면 폰 터미널이 줄어 맥 탭도 낮아지고, Claude Code 2.1.341 은 창 윗부분을
+ * 밀어내 제목·작업 줄을 지운다: 10줄 아래면 '… +1 item' 과 '❯ 1. Exit and stop tasks' 만, 5줄이면 그 항목과 안내 줄만 남는다.
+ * 12-10 한 탭: 제목만 보던 exitWorkDialog 가 이 화면을 못 읽어 '맥에서 창을 닫음'으로 보고 전환을 버렸다.
+ * 모드 줄(입력창)이 없고, 맨 아래 세 줄에 'esc to cancel' 안내가 있고, 끄기 창에만 있는 줄(제목·'will stop when you exit'·
+ * 'Exit and stop'·'Move to background and exit' 항목) 하나라도 보이면 창이다
+ */
+export function exitWorkShown(screen) {
+  const s = String(screen ?? "");
+  if (exitWorkDialog(s)) return true;
+  if (shownMode(s)) return false;
+  const ls = s.split("\n").map((l) => l.trim()).filter(Boolean);
+  if (!/esc\s+to\s+cancel/i.test(ls.slice(-3).join(" "))) return false;
+  return ls.slice(-16).some((l) => /^Background work is running$/i.test(l) || /will stop when you exit/i.test(l) ||
+    /^(?:[❯↑↓]\s*)*\d+\.\s+(?:Exit and stop|Move to background and exit)\b/i.test(l));
+}
+/** 끄기 창이 닫혀 Claude Code 가 입력창으로 돌아왔는지: 모드 줄이 보이고 끄기 창은 없음. 잘린 창·다시 그리는 도중의 화면은 아님
+ *  (그때는 모드 줄도 없다). 셸로 돌아간 것(꺼짐)은 따로 본다 */
+export function exitWorkClosed(screen) {
+  return !!shownMode(screen) && !exitWorkShown(screen);
 }
 /** 끄기 창이 떴을 때 폰에 묻는 카드(사용자 결정 12-01 '폰에 먼저 묻기'). 첫 선택지는 멈추고 바꾸기, 둘째는 바꾸지 않기.
  *  '백그라운드로 옮기고 나가기'는 넣지 않는다: 옛 계정 세션이 뒤에서 계속 돌며 그 계정 한도를 쓰고, 같은 칸의 훅을 계속 보낸다.
@@ -2287,11 +2310,9 @@ export function runFeed(pane) {
       workSince = null;
     } else if (name === "SessionEnd") {
       if (switching) return;   // 계정을 바꾸려고 끈 것이면 이 연결부가 다시 켜서 이어 씀
-      // 전환이 대화를 비운 뒤 멈춘 채 사용자가 직접 끔: 끝내지 않고 바꾸려던 계정으로 켜서 문서로 이어 감(12-01 koti 탭)
-      const left = ev.reason === "clear" ? null : readLeft();
-      const to = left ? desiredAccount(left.cwd, accountPin(), accountAway()) : "";
-      if (left && to !== left.account) return void finishLeft(left, to);
-      if (left) dropLeft();   // 그사이 앱에서 원래 계정을 고름: 남은 전환 없음
+      // 전환이 대화를 비운 뒤 멈춘 채 꺼짐(12-01 koti 탭: 직접 끔, 12-10 한 탭: 전환을 버린 뒤 폰 카드로 끔): 끝내지 않고
+      // 정한 계정으로 켜서 문서로 이어 감. 그사이 앱에서 원래 계정을 골랐어도 비운 대화에 문서가 가지 않았을 수 있어 다시 켬
+      if (resumeLeft(ev.reason)) return;
       finish(`Claude Code 대화가 끝남(${String(ev.session_id ?? "").slice(0, 8)} ${ev.reason ?? ""})`);
     }
   };
@@ -3222,35 +3243,63 @@ export function runFeed(pane) {
     if (!approvals.size && !questions.size && !screenAsk && !accountAsk && tmux("show-options", "-w", "-v", "-t", pane, "@pi_status") === "asking") setStatus(viewing() ? "" : "yourturn");
   };
   /** 카드를 열고 답을 기다림(답할 때까지 전환은 멈춰 있음). 'stop'(멈추고 바꾸기: 창에서 '끄고 멈추기'를 누름) · 'stay'(바꾸지 않기·카드 취소:
-   *  창을 닫음) · 'mac'(맥에서 먼저 골라 꺼짐) · 'mac-stay'(맥에서 창을 닫아 그대로) */
+   *  창을 닫음) · 'mac'(맥에서 먼저 골라 꺼짐) · 'mac-stay'(맥에서 창을 닫아 입력창으로 돌아옴. 잘려 그려진 창은 아님) */
   const askExitWork = (ew, { cur, want, cleared }) => new Promise((resolve) => {
-    const id = `cc-x-${Date.now()}`;
     const card = exitWorkCard({ tasks: ew.tasks, cur, want, cleared });
     let gone = 0;
+    const me = { id: `cc-x-${Date.now()}`, stopKey: String(ew.stop), answering: false, item: null };
     const done = (r) => {
       clearInterval(timer);
-      if (exitAsk?.id === id) exitAskDone();
+      if (exitAsk === me) exitAskDone();
       resolve(r);
     };
+    me.done = done;
+    // 카드가 뜨면 폰 터미널이 줄어 맥 창이 잘려 그려진다(제목이 밀려남). 창이 사라진 것은 입력창(모드 줄)이 2초 동안 보일 때만으로 본다(12-10)
     const timer = setInterval(() => {
-      if (exitAsk?.id !== id) return;
+      if (exitAsk !== me || me.answering) return;
       if (SHELL_RE.test(paneCmd())) return void done("mac");
-      if (exitWorkDialog(screenNow())) gone = 0;
-      else if (++gone >= 4) done("mac-stay");   // 2초 동안 창이 없고 Claude Code 는 그대로
+      if (!exitWorkClosed(screenNow())) gone = 0;
+      else if (++gone >= 4) done("mac-stay");   // 2초 동안 입력창이 보이고 Claude Code 는 그대로
     }, 500);
-    exitAsk = { id, stopKey: String(ew.stop), done, item: { id, question: card.question, options: card.options, multiSelect: false, since: Date.now() } };
-    broadcast({ t: "question", question: exitAsk.item });
+    me.item = { id: me.id, question: card.question, options: card.options, multiSelect: false, since: Date.now() };
+    exitAsk = me;
+    broadcast({ t: "question", question: me.item });
     setStatus("asking");
     logHook(`끄기 창 카드: ${ew.tasks.join(" / ").slice(0, 120)}`);
     askNotify("choice", tr("계정을 바꾸려는데 끄면 멈추는 작업이 있어요", "Switching accounts would stop running work"), tr("작업을 멈추고 바꿀지 골라 주세요", "Choose whether to stop it and switch"));
   });
-  const answerExitAsk = (o) => {
+  const answerExitAsk = async (o) => {
     const a = exitAsk;
-    if (!a) return;
+    if (!a || a.answering) return;
+    a.answering = true;
     const pick = String((Array.isArray(o.answers) ? o.answers : [])[0] ?? "");
-    // 맥에서 먼저 답해 창이 없어졌으면 그 결과를 따름
-    if (!exitWorkDialog(screenNow())) return void a.done(SHELL_RE.test(paneCmd()) ? "mac" : "mac-stay");
-    if (o.cancel !== true && pick === a.item.options[0].label) {
+    const stop = o.cancel !== true && pick === a.item.options[0].label;
+    // 지금 화면: 창(잘려 그려진 것 포함) · 입력창(맥에서 먼저 닫음) · 셸(맥에서 먼저 골라 꺼짐). 카드에 답하는 동안 폰 터미널 높이가 바뀌어
+    // 다시 그리는 도중이면 셋 다 아닐 수 있어 3초까지 다시 봄
+    let state = "";
+    for (let i = 0; i < 20 && !state && exitAsk === a; i++) {
+      if (i) await sleepMs(150);
+      if (SHELL_RE.test(paneCmd())) state = "shell";
+      else {
+        const s = screenNow();
+        state = exitWorkShown(s) ? "dialog" : exitWorkClosed(s) ? "input" : "";
+      }
+    }
+    if (exitAsk !== a) return;   // 그사이 끝남
+    if (state === "shell") return void a.done("mac");
+    if (state === "input") return void a.done("mac-stay");
+    if (!state) {
+      // 화면을 읽지 못함: 엉뚱한 곳에 키를 누르지 않고 카드를 다시 띄움(앱은 답한 카드를 지웠으니 새 번호로)
+      a.answering = false;
+      logHook(`끄기 창 카드: 답을 받았지만 맥 화면에서 창을 찾지 못해 누르지 않음(화면 끝 '${screenNow().split("\n").filter((l) => l.trim()).slice(-2).join(" / ").slice(0, 120)}')`);
+      broadcast({ t: "question-done", id: a.id });
+      a.id = `cc-x-${Date.now()}`;
+      a.item = { ...a.item, id: a.id, since: Date.now() };
+      broadcast({ t: "notice", text: tr("맥 화면에서 끄기 창을 찾지 못해 아직 누르지 않았어요. 다시 골라 주세요", "Couldn't find the quit prompt on the Mac screen, so nothing was pressed yet. Choose again") });
+      broadcast({ t: "question", question: a.item });
+      return;
+    }
+    if (stop) {
       logHook("끄기 창 카드: 멈추고 바꾸기");
       tmux("send-keys", "-t", pane, "-l", a.stopKey);
       return void a.done("stop");
@@ -3259,31 +3308,63 @@ export function runFeed(pane) {
     tmux("send-keys", "-t", pane, "Escape");
     a.done("stay");
   };
-  /** 바꾸지 않기: 지금 계정에 머묾. 고른 계정을 지금 계정으로 바꿔 두어 다시 바꾸려 하지 않게 하고(바꾸려면 앱에서 다시 고름. 그대로 두면
-   *  쉴 때마다 문서를 받고 대화를 비우는 전환을 되풀이함), 전환하려고 비운 대화에는 받아 둔 인수인계 문서를 읽혀 이어 가게 함 */
-  const stayOnExitWork = async (proc) => {
+  /** 바꾸지 않기: 지금 계정에 머물고, 전환하려고 비운 대화에는 받아 둔 인수인계 문서를 읽혀 이어 가게 함.
+   *  - 폰에서 '바꾸지 않기'(mac 거짓): 사용자가 정한 것이라 고른 계정을 지금 계정으로 바꿔 두어 다시 바꾸려 하지 않게 함(바꾸려면 앱에서
+   *    다시 고름. 그대로 두면 쉴 때마다 문서를 받고 대화를 비우는 전환을 되풀이함)
+   *  - 맥에서 창을 닫음(mac): 폰에서 고른 계정은 그대로 두고(12-10 사용자: 전환이 멈췄다고 고른 계정을 예전 계정으로 되돌리지 않음)
+   *    30분 쉰 뒤 다시 바꿔 봄. 남은 전환 기록도 두어, 그사이 Claude Code 가 꺼지면 고른 계정으로 켜서 문서로 이어 감
+   *  이어 가기 글을 넣지 못했으면 남은 전환 기록을 지우지 않는다(꺼지면 다시 켜서 문서를 넘기게) */
+  const stayOnExitWork = async (proc, { mac = false, want = "" } = {}) => {
     const cur = proc.account;
-    tmux("set-option", "-w", "-t", pane, "@ai_account_pin", cur);
-    setTabOpt("@ai_account_away", "");
-    if (accountTotal(cur).util >= THRESHOLD) setTabOpt("@ai_account_keep", cur);
+    if (!mac) {
+      tmux("set-option", "-w", "-t", pane, "@ai_account_pin", cur);
+      setTabOpt("@ai_account_away", "");
+      if (accountTotal(cur).util >= THRESHOLD) setTabOpt("@ai_account_keep", cur);
+    } else pauseSwitch(30 * 60_000);
     const left = readLeft();
-    dropLeft();
     const fed = !left || ((await waitFor(idleScreen, 15_000)) && (await submit(handoffStay({ account: cur, docPath: left.docPath, transcript: left.transcript }))));
-    logHook(`계정 전환: 끄면 멈추는 작업이 있어 바꾸지 않음(${cur} 로 고정${left ? `, 이어 가기 글 ${fed ? "넣음" : "못 넣음"}` : ""})`);
+    if (left && fed && !mac) dropLeft();
+    else if (left) saveLeft({ ...left, stay: true });
+    logHook(`계정 전환: 끄면 멈추는 작업이 있어 바꾸지 않음(${mac ? `맥에서 창을 닫음, 고른 ${want || "계정"} 그대로·30분 쉼` : `${cur} 로 고정`}${left ? `, 이어 가기 글 ${fed ? "넣음" : "못 넣음"}` : ""})`);
     const N = LABEL[cur] ?? cur;
     const more = !left ? "" : fed ? tr("(인수인계 문서로 이어 감)", " (continuing from the handoff note)") : tr(`. 비운 대화에 이어 갈 글을 넣지 못했어요. 맥에서 ${left.docPath ?? left.transcript} 를 읽게 해 주세요`, `. Couldn't give the cleared conversation its follow-up message. Have it read ${left.docPath ?? left.transcript} on the Mac`);
-    broadcast({ t: "notice", text: tr(`끄면 멈추는 작업이 있어 ${N} 계정을 그대로 써요. 바꾸려면 앱에서 계정을 다시 고르세요${more}`, `Some work would stop on quitting, so the ${N} account stays. Choose the account again in the app to switch${more}`) });
+    const W = LABEL[want] ?? want;
+    broadcast({ t: "notice", text: mac
+      ? tr(`맥에서 끄기 창을 닫아 지금은 ${N} 계정 그대로예요. 고른 ${W} 계정은 그대로 두고 30분 뒤 다시 바꿔 볼게요(바꾸지 않으려면 앱에서 ${N} 계정을 고르세요)${more}`, `The quit prompt was closed on the Mac, so it stays on the ${N} account for now. The chosen ${W} account is kept; it tries again in 30 minutes (choose ${N} in the app to stay)${more}`)
+      : tr(`끄면 멈추는 작업이 있어 ${N} 계정을 그대로 써요. 바꾸려면 앱에서 계정을 다시 고르세요${more}`, `Some work would stop on quitting, so the ${N} account stays. Choose the account again in the app to switch${more}`) });
   };
-  /** 전환이 대화를 비운 뒤 멈춘 채 사용자가 Claude Code 를 직접 끔(12-01 koti 탭): 연결부를 끝내지 않고 바꾸려던 계정으로 켜서 문서로 이어 감 */
+  /** 비운 대화가 문서를 받은 뒤 이어졌으면 그 기록(답 줄이 있을 때만. 비우기 직후엔 '/clear'·'/exit' 명령 줄만 있다.
+   *  '한도에 걸림' 같은 오류 답(isApiErrorMessage)은 이어진 대화가 아님) */
+  const laterTranscript = (left) => {
+    if (!transcript || transcript === left.transcript) return "";
+    try {
+      const answered = readFileSync(transcript, "utf8").split("\n").some((l) => {
+        if (!l.includes('"type":"assistant"')) return false;
+        try {
+          const r = JSON.parse(l);
+          return r.type === "assistant" && !r.isApiErrorMessage;
+        } catch {
+          return false;
+        }
+      });
+      return answered ? transcript : "";
+    } catch {
+      return "";
+    }
+  };
+  /** 전환이 대화를 비운 뒤(남은 전환 기록이 있음) Claude Code 가 꺼짐: 연결부를 끝내지 않고 정한 계정으로 켜서 문서로 이어 감.
+   *  12-01 koti 탭: 전환이 멈춘 채 사용자가 직접 끔. 12-10 한 탭: 끄기 창을 잘못 읽어 전환을 버린 뒤 폰 카드로 끔.
+   *  want 가 떠난 계정과 같아도(그사이 앱에서 원래 계정을 고름·폰에서 '바꾸지 않기' 뒤 이어 가기 글을 못 넣음) 그 계정으로 다시 켜서 문서를 넘긴다 */
   const finishLeft = async (left, want) => {
     const name = LABEL[want] ?? want;
+    const later = laterTranscript(left);
     switching = true;
     showAccount("@ai_account_next", want);
     showAccount("@ai_account_phase", "switch");
     try {
       if (!(await waitFor(() => SHELL_RE.test(paneCmd()), 15_000))) return void finish("Claude Code 를 끈 뒤 셸로 돌아오지 않아 남은 계정 전환을 하지 못함");
       await sleepMs(400);
-      logHook(`남은 계정 전환: 맥에서 끈 뒤 ${want} 로 켬(문서 ${left.docPath ?? "없음"})`);
+      logHook(`남은 계정 전환: 맥에서 끈 뒤 ${want} 로 켬(문서 ${left.docPath ?? "없음"}${later ? `, 뒤 대화 ${basename(later)}` : ""})`);
       const { typed, up, now } = await launchAs(want, left.args);
       const doc = left.docPath ? tr(` 인수인계 문서: ${left.docPath}`, ` Handoff note: ${left.docPath}`) : "";
       if (!typed || !up) {
@@ -3299,8 +3380,11 @@ export function runFeed(pane) {
       const how = left.docPath ? tr("(인수인계 문서로 이어 감)", " (continuing from the handoff note)") : tr("(앞 대화 기록으로 이어 감)", " (continuing from the previous transcript)");
       broadcast({ t: "notice", text: wrong
         ? tr(`${name} 계정으로 다시 켰는데 ${LABEL[now.account] ?? now.account} 계정으로 켜졌어요. 6시간 동안 다시 바꾸지 않아요${how}`, `Restarted for the ${name} account, but it came up on the ${LABEL[now.account] ?? now.account} account. No switching for 6 hours${how}`)
-        : tr(`맥에서 끈 뒤 바꾸려던 ${name} 계정으로 다시 켰어요${how}`, `After it was quit on the Mac, it restarted on the ${name} account as intended${how}`) });
-      if (!(await waitFor(idleScreen, 20_000)) || !(await submit(handoffResume({ reason: left.reason, docPath: left.docPath, transcript: left.transcript })))) {
+        : want === left.account
+          ? tr(`계정 전환 중에 Claude Code 가 꺼져 ${name} 계정으로 다시 켰어요${how}`, `Claude Code quit during an account switch, so it restarted on the ${name} account${how}`)
+          : tr(`맥에서 끈 뒤 바꾸려던 ${name} 계정으로 다시 켰어요${how}`, `After it was quit on the Mac, it restarted on the ${name} account as intended${how}`) });
+      const reason = want === left.want ? left.reason : tr("계정 전환 중에 Claude Code 가 꺼져", "Claude Code quit during an account switch");
+      if (!(await waitFor(idleScreen, 20_000)) || !(await submit(handoffResume({ reason, docPath: left.docPath, transcript: left.transcript, stopped: left.tasks ?? [], later })))) {
         noteResumeFail();
         broadcast({ t: "notice", text: tr(`새 세션에 이어 갈 글을 넣지 못했어요. 맥에서 인수인계 문서를 읽게 해 주세요.${doc || ` 앞 대화 기록: ${left.transcript}`}`, `Couldn't give the new session its follow-up message. Have it read the handoff note on the Mac.${doc || ` Previous transcript: ${left.transcript}`}`) });
       }
@@ -3310,6 +3394,13 @@ export function runFeed(pane) {
       showAccount("@ai_account_next", "");
       showAccount("@ai_account_phase", "");
     }
+  };
+  /** 칸이 셸로 돌아왔을 때 남은 전환이 있으면 정한 계정으로 다시 켬(대화 끝 훅·칸 감시가 부름). 했으면 참 */
+  const resumeLeft = (reason = "") => {
+    const left = reason === "clear" ? null : readLeft();
+    if (!left) return false;
+    void finishLeft(left, desiredAccount(left.cwd, accountPin(), accountAway()));
+    return true;
   };
 
   // given: 계정 카드가 이미 멈추며 받아 둔 사용자 글(입력창은 비운 뒤 부름), why: 안내에 쓸 까닭
@@ -3437,9 +3528,12 @@ export function runFeed(pane) {
       await waitFor(() => SHELL_RE.test(paneCmd()) || !!exitWorkDialog(screenNow()), 15_000);
       const ew = SHELL_RE.test(paneCmd()) ? null : exitWorkDialog(screenNow());
       if (ew) {
+        // 멈출 작업도 남은 전환에 적어 둠: 답하기 전에 꺼져도(맥·폰 화면 카드에서 끄기) 새 세션에 알림
+        const left0 = hasConv ? readLeft() : null;
+        if (left0) saveLeft({ ...left0, tasks: ew.tasks });
         const r = await askExitWork(ew, { cur: proc.account, want, cleared: hasConv });
         logHook(`계정 전환: 끄기 창 답 ${r}`);
-        if (r === "stay" || r === "mac-stay") return void (await stayOnExitWork(proc));
+        if (r === "stay" || r === "mac-stay") return void (await stayOnExitWork(proc, { mac: r === "mac-stay", want }));
         if (r === "stop") stopped = ew.tasks;
       }
       if (!(await waitFor(() => SHELL_RE.test(paneCmd()), 15_000))) {
@@ -4111,6 +4205,8 @@ export function runFeed(pane) {
     const cmd = tmux("display", "-p", "-t", pane, "#{pane_current_command}");
     gone = switching || (cmd && /^(\S*\/)?claude(\.exe)?$|^\d+\.\d+\.\d+$/i.test(cmd)) ? 0 : gone + 1;
     if (!gone) tidyName();
+    // 남은 전환이 있는데 셸로 돌아옴(끝 훅을 못 받음·훅이 남은 전환 때문에 이 연결부를 새로 띄움): 기다리지 않고 정한 계정으로 다시 켬
+    if (gone && SHELL_RE.test(String(cmd ?? "")) && resumeLeft()) return void (gone = 0);
     if (gone >= 3) finish(`칸에 Claude Code 가 없음(앞자리 '${cmd ?? "읽지 못함"}')`);
   }, 10_000);
   return { onCommand, snapshot };

@@ -132,6 +132,30 @@ eq(limitStopped("⏺ # 인수인계\n지금까지 한 일…", null), false, "�
   eq(handoffWithEarlier("# 인수인계\n본문\n", "/w/old.md"), "# 인수인계\n본문\n\n## 앞 인수인계 문서(연결부가 덧붙임)\n\n계정 전환이 중간에 멈춰 이 대화를 한 번 비웠습니다. 그 전의 일은 /w/old.md 에 있으니 함께 읽으세요.\n", "앞 문서 덧붙임");
   eq(handoffWithEarlier("# 인수인계\n", null), "# 인수인계\n", "앞 문서 없으면 그대로");
   eq(handoffAsk("x").includes("예약 작업(/loop·CronCreate"), true, "인수인계 요청: 예약 작업을 적게 함");
+  const later = handoffResume({ reason: "x", docPath: "/w/a.md", transcript: "/t.jsonl", later: "/w/b.jsonl" });
+  eq([later.includes("/w/a.md 를 먼저 읽으세요. 문서를 남긴 뒤에도 대화가 이어졌으니 그 기록 /w/b.jsonl (한 줄에 JSON 하나)도 끝에서부터 읽으세요."), later.includes("\n"), res.includes("이어졌으니")], [true, false, false], "이어 가기 글: 문서 뒤에 이어진 대화 기록(있을 때만), 한 줄");
+}
+
+// 폰 카드 때문에 낮아져 잘려 그려진 끄기 창(12-10 한 탭: 제목이 밀려나 '맥에서 창을 닫음'으로 보고 전환을 버림).
+// 화면은 Claude Code 2.1.341 을 시험 tmux 칸에서 높이·폭을 바꿔 가며 캡처(안내 줄이 소문자)
+{
+  const { exitWorkShown, exitWorkClosed } = await import(new URL("../claude-feed.mjs", import.meta.url).pathname);
+  const G = "\n  enter to confirm · esc to cancel\n";
+  const FULL = `❯ /exit\n${"─".repeat(50)}\n  Background work is running\n  The following will stop when you exit:\n\n  scheduled   · every 30 minutes · reply with\n  task       the single word tick\n\n  ❯ 1. Exit and stop tasks\n    2. Move to background and exit\n    3. Stay\n${G}`;
+  const H10 = `  The following will stop when you exit:\n\n  scheduled   · every 30 minutes · reply with\n  task       the single word tick\n\n  ❯ 1. Exit and stop tasks\n  ↓ 2. Move to background and exit\n${G}`;
+  const H8 = `  task         확인(매일 08:00~20:00, 5~25분\n               임의 간격): \`/…\n  … +1 item\n\n  ❯ 1. Exit and stop tasks\n${G}`;
+  const H6 = `  … +1 item\n\n  ❯ 1. Exit and stop tasks\n${G}`;
+  const H5 = `\n  ❯ 1. Exit and stop tasks\n${G}`;
+  const INPUT = `✻ Brewed for 4s · done 2:13 PM\n❯ /exit\n${"─".repeat(50)}\n❯ \n${"─".repeat(50)}\n  ⏸ manual mode on · ? for shortcuts · ← 1 agent`;
+  const OTHER = " Bash command\n\n   touch /tmp/x\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n Esc to cancel · Tab to amend";
+  for (const [s, n] of [[FULL, "다 보임"], [H10, "10줄: 제목 밀림·'↓ 2.'"], [H8, "8줄: 작업 둘 중 하나와 '… +1 item'"], [H6, "6줄: '… +1 item' 과 항목 하나"], [H5, "5줄: 항목 하나와 안내 줄만"]]) {
+    eq([exitWorkShown(s), exitWorkClosed(s)], [true, false], `잘린 끄기 창도 창으로 봄(${n})`);
+  }
+  eq([exitWorkShown(INPUT), exitWorkClosed(INPUT)], [false, true], "Esc 로 닫혀 입력창으로 돌아옴 → 닫힘");
+  eq([exitWorkShown(OTHER), exitWorkClosed(OTHER)], [false, false], "다른 확인 창은 끄기 창도 아니고 닫힌 것도 아님");
+  eq([exitWorkShown(""), exitWorkClosed("")], [false, false], "화면을 못 읽음(빈 글) → 닫힌 것으로 보지 않음");
+  eq(exitWorkShown("  ❯ 1. Exit and stop tasks\n"), false, "안내 줄이 없으면(다시 그리는 도중) 창으로 단정하지 않음");
+  eq(exitWorkClosed(`❯ 1. Exit and stop tasks\n${"─".repeat(50)}\n❯ \n${"─".repeat(50)}\n  ⏵⏵ auto mode on`), true, "지난 대화에 남은 항목 글은 창이 아님(입력창이 보임)");
 }
 {
   // 입력창의 흐린 제안 글(12-01 실제 탭 화면에서 뜬 모양: '❯' 뒤 NBSP·빈칸, 흐림 \e[2m … \e[0m)

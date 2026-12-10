@@ -5,7 +5,11 @@
 //  3) 다시 고르고 '작업 멈추고 바꾸기': 추가 개인으로 켜고 멈춘 작업을 새 세션에 알림
 //  4) 남은 전환(대화를 비운 뒤 멈춤)이 있는 채 맥에서 직접 끔: 연결부가 끝나지 않고 바꾸려던 계정으로 켜서 문서로 이어 감
 //  5) 남은 전환이 있는 채 다시 전환: 새 문서 끝에 앞 문서를 덧붙임
-// 실행: node claude-remote/test/exit-work-e2e.mjs (포트 8797, 세션 piexit 를 만들고 끝나면 지움, 10분쯤)
+//  2)에서는 카드가 떠 있는 동안 창 높이를 바꿔 끄기 창을 잘라 그린다(12-10 한 탭: 폰 카드 때문에 맥 탭이 낮아져 제목이 밀려나자
+//     '맥에서 창을 닫음'으로 보고 전환을 버렸다). 잘린 창에서 폰 답이 먹는지도 본다
+//  6) 맥에서 끄기 창을 닫음(Esc): 고른 계정은 그대로·남은 전환을 남김. 연결부를 끈 채 맥에서 Claude Code 를 끄면 훅이 연결부를 띄워
+//     고른 계정으로 다시 켜고 문서와 그 뒤 대화 기록을 넘김
+// 실행: node claude-remote/test/exit-work-e2e.mjs (포트 8797, 세션 piexit 를 만들고 끝나면 지움, 15분쯤)
 import { createRequire } from "node:module";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -14,7 +18,7 @@ const WebSocket = require("ws");
 
 const REPO = new URL("../..", import.meta.url).pathname.replace(/\/$/, "");
 const { procAccount } = await import(`${REPO}/claude-remote/claude-account.mjs`);
-const { exitWorkDialog } = await import(`${REPO}/claude-remote/claude-feed.mjs`);
+const { exitWorkDialog, exitWorkShown, exitWorkClosed } = await import(`${REPO}/claude-remote/claude-feed.mjs`);
 const S = "piexit", PORT = 8797, TOKEN = "cc-exit-token", DIR = "/tmp/cctest-exit", ACCT = "/tmp/cctest-exit-acct.json", HOOKS = "/tmp/cctest-exit-hooks.json";
 const BOUT = "/tmp/cctest-exit-bridge.out";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -158,8 +162,24 @@ const doc2 = handoffs()[0] ?? "";
 ok(Boolean(doc2) && existsSync(LEFT) && JSON.parse(readFileSync(LEFT, "utf8")).docPath?.endsWith(doc2.split("/").pop()), "2) 대화를 비운 뒤 남은 전환 기록(문서 경로)");
 await sleep(5000);
 ok(Boolean(exitWorkDialog(scr(1))) && proc(1)?.pid === p.pid, "2) 5초 더 지나도 물러나지 않고 기다림");
+// 폰 카드가 뜨면 폰 터미널이 줄어 맥 탭도 낮아짐: 폰 폭·여러 높이로 바꿔 가며 끄기 창을 잘라 그림(제목이 밀려나 기다리는 동안 깜빡임)
+const size = (x, y) => tm("resize-window", "-t", `${S}:1`, "-x", String(x), "-y", String(y));
+const hooksLog = () => { try { return readFileSync(`${FEED}.hooks.log`, "utf8"); } catch { return ""; } };
+let clipped = 0;
+for (const y of [8, 6, 10, 5, 8, 12, 6, 7]) {
+  size(50, y);
+  await sleep(1300);
+  if (exitWorkShown(scr(1)) && !exitWorkDialog(scr(1))) clipped++;
+}
+ok(clipped >= 4, `2) (시험 준비) 제목이 밀려난 잘린 끄기 창(${clipped}번)`);
+ok(proc(1)?.pid === p.pid && !ev2().some((e) => e.t === "question-done" && e.id === q2?.id) && !/끄기 창 답 mac-stay/.test(hooksLog()), "2) 창이 잘려 깜빡여도 '맥에서 닫음'으로 보지 않고 카드를 열어 둠");
+ok(!ev2().some((e) => e.t === "question" && /^cc-s-/.test(e.question?.id ?? "")), "2) 그동안 같은 창을 일반 화면 카드로 또 띄우지 않음");
+size(50, 6);
+await sleep(1200);
+ok(exitWorkShown(scr(1)) && !exitWorkDialog(scr(1)), "2) (시험 준비) 잘린 창인 채로 폰에서 답함");
 pick(q2, 1);
-ok(await waitFor(() => !exitWorkDialog(scr(1)), 10000) && proc(1)?.pid === p.pid, "2) 바꾸지 않기 → 창을 닫고 Claude Code 그대로");
+ok(await waitFor(() => exitWorkClosed(scr(1)), 10000) && proc(1)?.pid === p.pid, "2) 잘린 창에서도 바꾸지 않기 → 창을 닫고 Claude Code 그대로");
+size(160, 45);
 ok(Boolean(await notice(ev2, /끄면 멈추는 작업이 있어 개인 계정을 그대로 써요\. 바꾸려면 앱에서 계정을 다시 고르세요\(인수인계 문서로 이어 감\)/)), "2) 폰에 안내(그대로, 문서로 이어 감)");
 ok(tabOpt("@ai_account_pin") === "personal" && !existsSync(LEFT), `2) 지금 계정으로 고정(${tabOpt("@ai_account_pin")}), 남은 전환 지움`);
 const sid2 = proc(1)?.sid;
@@ -187,18 +207,29 @@ ok(!existsSync(LEFT), "3) 켰으니 남은 전환 없음");
 await settle(1);
 
 // 4) 남은 전환이 있는 채 맥에서 직접 끔(전환이 대화를 비운 뒤 멈춘 상황을 만듦): 바꾸려던 개인 계정으로 켜서 문서로 이어 감
+// (떠나는 추가 개인 세션은 답하지 않아도 됨: 시험 쪽이 /exit 를 침. 그 계정이 한도에 걸려 있어도 돎)
 const FAKE_DOC = `${DIR}/.work/handoff/fake-left.md`;
 writeFileSync(FAKE_DOC, "# 인수인계\n\n- 앞 세션에서 사용자에게 답한 낱말은 walnut 이다.\n");
+// 대화 기록 파일 경로(남은 전환의 '앞 대화'를 지금 대화로 두면 '문서 뒤에 이어진 대화' 글이 붙지 않음: 비운 직후 멈춘 상황과 같게)
+const tfile = (sid) => {
+  const dir = `${process.env.HOME}/.claude/projects`;
+  for (const d of execFileSync("ls", [dir], { encoding: "utf8" }).split("\n").filter(Boolean)) if (existsSync(`${dir}/${d}/${sid}.jsonl`)) return `${dir}/${d}/${sid}.jsonl`;
+  return "/tmp/none.jsonl";
+};
+const exitToPersonal = async (doc) => {
+  const before = proc(1);
+  if (/esc\s+to\s+cancel/i.test(scr(1).split("\n").filter((l) => l.trim()).slice(-3).join(" "))) { tm("send-keys", "-t", `${S}:1`, "Escape"); await sleep(800); }   // 한도 창 등
+  tm("send-keys", "-t", `${S}:1`, "-l", "/exit");   // 입력창에 글이 있으면 연결부가 스스로 바꾸기 시작하지 않음
+  await sleep(800);
+  tm("set-option", "-w", "-t", `${S}:1`, "@ai_account_pin", "personal");
+  writeFileSync(LEFT, JSON.stringify({ want: "personal", account: "personal2", args: ARGS, cwd: DIR, docPath: doc, transcript: before ? tfile(before.sid) : "/tmp/none.jsonl", reason: "앱에서 개인 계정을 골라", at: Date.now() }));
+  tm("send-keys", "-t", `${S}:1`, "Enter");
+  // 앞 세션이 예약 작업을 다시 걸었으면 끄기 창이 뜸 → 맥에서 직접 '끄고 멈추기'
+  if (await waitFor(() => exitWorkShown(scr(1)), 6000)) tm("send-keys", "-t", `${S}:1`, "-l", "1");
+  return { before, after: await waitFor(() => { const q = proc(1); return q && q.pid !== before?.pid ? q : null; }, 90000) };
+};
 const ev4 = since();
-const p4 = proc(1);
-tm("send-keys", "-t", `${S}:1`, "-l", "/exit");   // 입력창에 글이 있으면 연결부가 스스로 바꾸기 시작하지 않음
-await sleep(800);
-tm("set-option", "-w", "-t", `${S}:1`, "@ai_account_pin", "personal");
-writeFileSync(LEFT, JSON.stringify({ want: "personal", account: "personal2", args: ARGS, cwd: DIR, docPath: FAKE_DOC, transcript: "/tmp/none.jsonl", reason: "앱에서 개인 계정을 골라", at: Date.now() }));
-tm("send-keys", "-t", `${S}:1`, "Enter");
-// 3)의 새 세션이 예약 작업을 다시 걸었으면 끄기 창이 뜸 → 맥에서 직접 '끄고 멈추기'
-if (await waitFor(() => exitWorkDialog(scr(1)), 6000)) tm("send-keys", "-t", `${S}:1`, "-l", "1");
-const p4b = await waitFor(() => { const q = proc(1); return q && q.pid !== p4?.pid ? q : null; }, 90000);
+const { after: p4b } = await exitToPersonal(FAKE_DOC);
 ok(p4b?.account === "personal", `4) 맥에서 끈 뒤 바꾸려던 개인 계정으로 켬(${p4b?.account})`);
 ok(Boolean(p4b) && Boolean(await waitFor(() => userSaid(p4b.sid, "fake-left.md 를 먼저 읽으세요"), 30000)), "4) 새 세션에 남은 문서를 읽으라는 글");
 ok(Boolean(await notice(ev4, /맥에서 끈 뒤 바꾸려던 개인 계정으로 다시 켰어요\(인수인계 문서로 이어 감\)/)), "4) 폰에 안내");
@@ -225,6 +256,52 @@ ok(p5b?.account === "personal2", `5) 추가 개인으로 다시 켬(${p5b?.accou
 const doc5 = handoffs().find((f) => !before5.has(f));
 ok(Boolean(doc5) && readFileSync(doc5, "utf8").includes(`## 앞 인수인계 문서(연결부가 덧붙임)\n\n계정 전환이 중간에 멈춰 이 대화를 한 번 비웠습니다. 그 전의 일은 ${EARLIER} 에 있으니`), "5) 새 문서 끝에 앞 문서를 덧붙임");
 ok(!existsSync(LEFT), "5) 켰으니 남은 전환 없음");
+
+// 6) 맥에서 끄기 창을 닫음 → 고른 계정 그대로·남은 전환을 남김 → 연결부를 끈 채 맥에서 끔 → 훅이 연결부를 띄워 고른 계정으로 다시 켬
+// 떠나는 쪽이 개인이어야 함(예약 작업·문서·이어 가기 답): 4)와 같은 방법으로 먼저 개인으로 돌아옴
+await settle(1);
+const FAKE_DOC6 = `${DIR}/.work/handoff/fake-left6.md`;
+writeFileSync(FAKE_DOC6, "# 인수인계\n\n- 시험용 문서(6단계 준비)\n");
+const { after: p6a } = await exitToPersonal(FAKE_DOC6);
+ok(p6a?.account === "personal", `6) (시험 준비) 개인으로 돌아옴(${p6a?.account})`);
+await settle(1);
+const p6 = proc(1);
+await ask(1, "/loop 30m reply with the single word tock");
+await waitFor(() => p6 && rows(p6.sid).filter((r) => JSON.stringify(r).includes("CronCreate")).length > 0 && !/esc to interrupt/i.test(scr(1)), 90000);
+await settle(1);
+const ev6 = since();
+ws.send(JSON.stringify({ type: "set-account", account: "personal2" }));
+const q6 = await exitCard(ev6);
+ok(Boolean(q6), "6) 추가 개인을 고르면 끄기 창 카드");
+tm("send-keys", "-t", `${S}:1`, "Escape");   // 맥에서 창을 닫음
+ok(Boolean(await waitFor(() => /끄기 창 답 mac-stay/.test(hooksLog()), 15000)), "6) 맥에서 닫은 것을 알아봄(mac-stay)");
+ok(Boolean(await notice(ev6, /맥에서 끄기 창을 닫아 지금은 개인 계정 그대로예요\. 고른 추가 개인 계정은 그대로 두고 30분 뒤 다시 바꿔 볼게요/)), "6) 폰에 안내(고른 계정 그대로, 30분 뒤 다시)");
+ok(tabOpt("@ai_account_pin") === "personal2" && existsSync(LEFT) && JSON.parse(readFileSync(LEFT, "utf8")).stay === true, `6) 고른 계정을 되돌리지 않고(${tabOpt("@ai_account_pin")}) 남은 전환을 남김`);
+const sid6 = proc(1)?.sid;
+ok(Boolean(sid6) && Boolean(await waitFor(() => userSaid(sid6, "[계정 전환 취소]"), 30000)), "6) 비운 대화에 문서를 읽고 이어 가라는 글");
+await settle(1);
+await waitFor(() => rows(sid6).some((r) => r.type === "assistant"), 60000);
+// 연결부를 끔(굳거나 죽은 때): 훅이 대화 끝을 받아 연결부를 새로 띄워야 함. 폰이 이 탭을 보고 있으면 브리지가 설치본 연결부로
+// 되살려 버리므로(feed-revive) 먼저 폰 화면을 셸 탭(0번)으로 옮김
+ws.send(JSON.stringify({ type: "select-window", index: 0 }));
+await sleep(1500);
+execFileSync("sh", [`${REPO}/claude-remote/test/stop-test-feeds.sh`, S], { stdio: "ignore" });
+await sleep(3000);
+ok(!existsSync(`${FEED}.sock`), "6) (시험 준비) 연결부가 꺼진 채(브리지가 되살리지 않음)");
+await sleep(1000);
+const evPin = tabOpt("@ai_account_pin");
+tm("send-keys", "-t", `${S}:1`, "-l", "/exit");
+await sleep(600);
+tm("send-keys", "-t", `${S}:1`, "Enter");
+if (await waitFor(() => exitWorkShown(scr(1)), 10000)) tm("send-keys", "-t", `${S}:1`, "-l", "1");   // 맥에서 '끄고 멈추기'
+const p6b = await waitFor(() => { const q = proc(1); return q && q.pid !== p6?.pid ? q : null; }, 120000);
+if (!p6b) dump(1, 20);
+ok(p6b?.account === "personal2", `6) 훅이 연결부를 띄워 고른 추가 개인 계정으로 다시 켬(${p6b?.account}, 고른 계정 ${evPin})`);
+let miss6 = "";
+try { miss6 = readFileSync(`${FEED}.hook-miss.log`, "utf8"); } catch {}
+ok(/SessionEnd 남은 계정 전환이 있어 연결부를 띄워 넘김/.test(miss6), "6) 훅 기록: 남은 전환이 있어 연결부를 띄움");
+ok(Boolean(p6b) && Boolean(await waitFor(() => userSaid(p6b.sid, "를 먼저 읽으세요") && userSaid(p6b.sid, `문서를 남긴 뒤에도 대화가 이어졌으니 그 기록 `) && userSaid(p6b.sid, `${sid6}.jsonl`), 30000)), "6) 새 세션에 문서와 그 뒤 대화 기록을 넘김");
+ok(!existsSync(LEFT), "6) 켰으니 남은 전환 없음");
 
 console.log("받은 폰 안내:\n" + ev.filter((e) => e.t === "notice").map((e) => `   - ${e.text.slice(0, 160)}`).join("\n"));
 ws.close();
