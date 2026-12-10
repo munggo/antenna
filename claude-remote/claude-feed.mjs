@@ -1371,9 +1371,9 @@ const COMMANDS = [
   { name: "bgtab", description: tr("새 탭에서 백그라운드로 실행: /bgtab <할 일>", "Run in the background in a new tab: /bgtab <task>") },
 ].map((c) => ({ ...c, source: "claude" }));
 
-/** 같은 칸의 예전 연결부를 끄고 끝날 때까지(최대 3초) 기다림. 훅이 바쁜 연결부에 못 붙어 새로 띄우면 둘이 같이 돌며
- *  소켓을 빼앗긴 쪽이 '작업 중'에 갇힌 채 탭 상태를 덮어씀(사용자 보고 11-12) */
-export function stopOtherFeeds(pane) {
+/** 같은 칸의 예전 연결부를 끄고 끝날 때까지(최대 3초) 기다림. 그래도 남으면 SIGKILL(onKill 로 알림). 훅이 바쁜 연결부에 못 붙어 새로 띄우면
+ *  둘이 같이 돌며 소켓을 빼앗긴 쪽이 '작업 중'에 갇힌 채 탭 상태를 덮어씀(사용자 보고 11-12) */
+export function stopOtherFeeds(pane, onKill = () => {}) {
   let pids = [];
   try {
     // -a: 이 프로세스를 띄운 쪽(부모·조부모)도 찾는다. 새 판으로 자리를 넘길 때는 옛 연결부가 새 연결부를 띄우므로,
@@ -1391,22 +1391,96 @@ export function stopOtherFeeds(pane) {
     }
   }
   const wait = new Int32Array(new SharedArrayBuffer(4));
-  for (let i = 0; i < 30 && pids.some((p) => { try { process.kill(p, 0); return true; } catch { return false; } }); i++) Atomics.wait(wait, 0, 0, 100);
+  const alive = (p) => {
+    try {
+      process.kill(p, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  for (let i = 0; i < 30 && pids.some(alive); i++) Atomics.wait(wait, 0, 0, 100);
+  // 3초 뒤에도 남았으면 굳은 연결부(이벤트 루프가 멈춰 SIGTERM 처리기가 돌지 못함, 12-10 lsof 에 1시간 넘게 멈춤) → SIGKILL.
+  // 그냥 두면 둘이 같이 돌다 굳은 쪽이 풀릴 때 탭 상태를 덮어쓴다
+  const left = pids.filter(alive);
+  for (const p of left) {
+    try {
+      process.kill(p, "SIGKILL");
+      onKill(p);
+    } catch {
+      /* 그새 끝남 */
+    }
+  }
+  for (let i = 0; i < 10 && left.some(alive); i++) Atomics.wait(wait, 0, 0, 100);
   return pids.length;
+}
+
+/** 오래 걸릴 수 있는 바깥 명령(lsof·pgrep·ps)을 이벤트 루프를 막지 않고 부르는 함수를 만든다: run(cmd, args, opts) → 출력 글, 모르면 null.
+ *  12-10: 아이폰 연결 드라이브(Xcode 의 CoreDevice DeviceFS)가 멈추자 lsof 가 끊을 수 없는 대기(U 상태)에 빠졌다. execFileSync 는 시간이 지나
+ *  신호를 보내도 그 프로세스가 끝나기를 기다려 연결부 전체가 1시간 넘게 멈췄다(끝난 탭이 '작업 중'으로 남고, 15초 뒤 바로잡기도 돌지 못함).
+ *  ms 가 지나면 기다리지 않고 null 을 돌려준다. 안 끝난 프로세스에는 SIGKILL 만 보내 두고(U 상태는 그래도 안 죽음), 그것이 남아 있는 동안
+ *  같은 명령은 새로 부르지 않는다(멈춘 드라이브에 lsof 가 쌓이지 않게). 같은 명령 줄이 도는 중이면 그 결과를 같이 기다린다.
+ *  lsof -b(막힐 수 있는 stat 을 피함)는 +D·파일 이름과 함께 쓰면 오류로 끝나 못 쓴다(12-10 확인). exec 는 시험용(가짜 프로세스) */
+export function slowRunner({ ms, log = () => {}, exec = execFile }) {
+  const left = new Map();   // 명령 이름 → 시간이 지나도 안 끝난 프로세스 수
+  const flying = new Map();
+  return (cmd, args, opts = {}) => {
+    if (left.get(cmd)) return Promise.resolve(null);
+    const key = [cmd, ...args].join("\0");
+    if (flying.has(key)) return flying.get(key);
+    let done = null;
+    const p = new Promise((res) => (done = res));
+    let timer = null;
+    const end = (out) => {
+      if (!timer) return;   // 이미 끝냄(시간이 지난 뒤 늦게 끝난 경우)
+      clearTimeout(timer);
+      timer = null;
+      if (flying.get(key) === p) flying.delete(key);
+      done(out);
+    };
+    let child;
+    try {
+      // lsof·pgrep 은 찾은 것이 없으면 1 로 끝남 → 오류여도 나온 글은 씀
+      child = exec(cmd, args, { encoding: "utf8", maxBuffer: 16 << 20, ...opts }, (err, out) => end(String(out ?? "")));
+    } catch {
+      return Promise.resolve(null);
+    }
+    timer = setTimeout(() => {
+      if (child.exitCode === null && child.signalCode === null) {
+        left.set(cmd, (left.get(cmd) ?? 0) + 1);
+        child.once("exit", () => left.set(cmd, Math.max(0, (left.get(cmd) ?? 1) - 1)));
+        try {
+          child.kill("SIGKILL");
+        } catch {
+          /* 이미 끝남 */
+        }
+        log(`바깥 명령이 ${ms / 1000}초 안에 끝나지 않아 기다리지 않음(끝날 때까지 다시 부르지 않음): ${cmd} ${args.join(" ").slice(0, 160)} (pid ${child.pid})`);
+      }
+      end(null);
+    }, ms);
+    flying.set(key, p);
+    return p;
+  };
 }
 
 export function runFeed(pane) {
   const dir = `${HOME}/.cache/pi-remote/feed`;
   const sockPath = `${dir}/${pane.replace(/\W/g, "")}.sock`;
   const revPath = `${dir}/${pane.replace(/\W/g, "")}.rev`;
+  // 살아 있음 표시: 이 연결부 pid 를 적고 5초마다 다시 씀. 훅은 붙었는데 답이 없을 때 이것이 오래됐으면 굳은 것으로 보고 끈 뒤 새로 띄운다(12-10)
+  const alivePath = `${dir}/${pane.replace(/\W/g, "")}.alive`;
+  /** 끝날 때 이 칸의 판·살아 있음 표시를 지움 */
   const dropRev = () => {
-    try {
-      unlinkSync(revPath);
-    } catch {
-      /* 이미 없음 */
+    for (const f of [revPath, alivePath]) {
+      try {
+        unlinkSync(f);
+      } catch {
+        /* 이미 없음 */
+      }
     }
   };
-  stopOtherFeeds(pane);
+  const killedOld = [];   // SIGTERM 에 꺼지지 않아 SIGKILL 로 끈 예전 연결부(아래 logHook 이 생긴 뒤 기록)
+  stopOtherFeeds(pane, (p) => killedOld.push(p));
   let transcript = null;
   let offset = 0;
   let rest = "";
@@ -2265,16 +2339,26 @@ export function runFeed(pane) {
   // 눌러서 보는 목록(jobList: 실제로 도는 것만)과 똑같이 센다(사용자 11-24 '백그라운드 작업은 정확하게'). 화면 모드 줄의 수는 쓰지 않는다:
   // Claude Code 는 이미 끝난 셸을 기다린다는 에이전트까지 세어(쓰던 탭 '2 background tasks', 실제로 도는 것은 셸 1) 목록과 어긋났다.
   // 처음 한 번은 꼭 적거나 지움(예전 연결부가 남긴 값이 있을 수 있어서)
+  // 목록은 바깥 명령을 비동기로 불러 만든다(runSlow). 앞 차례가 아직 안 끝났으면 이번 차례는 건너뜀
   let jobsShown = null;
-  setInterval(() => {
-    if (switching) return;
-    const list = jobList();
-    const n = (k) => list.filter((j) => j.kind === k).length;
-    const jobs = jobsText(new Map([[tr("셸", "shell"), n("shell")], [tr("에이전트", "agent"), n("agent")], [tr("감시", "monitor"), n("monitor")]]));
-    if (jobs === jobsShown) return;
-    jobsShown = jobs;
-    if (jobs) tmux("set-option", "-w", "-t", pane, "@ai_jobs", jobs);
-    else tmux("set-option", "-w", "-u", "-t", pane, "@ai_jobs");
+  let jobsTicking = false;
+  setInterval(async () => {
+    if (switching || jobsTicking) return;
+    jobsTicking = true;
+    try {
+      const list = await jobList();
+      if (switching) return;
+      const n = (k) => list.filter((j) => j.kind === k).length;
+      const jobs = jobsText(new Map([[tr("셸", "shell"), n("shell")], [tr("에이전트", "agent"), n("agent")], [tr("감시", "monitor"), n("monitor")]]));
+      if (jobs === jobsShown) return;
+      jobsShown = jobs;
+      if (jobs) tmux("set-option", "-w", "-t", pane, "@ai_jobs", jobs);
+      else tmux("set-option", "-w", "-u", "-t", pane, "@ai_jobs");
+    } catch {
+      /* 다음 차례에 다시 */
+    } finally {
+      jobsTicking = false;
+    }
   }, Number(process.env.PI_REMOTE_JOBS_TICK_MS ?? 5000));
 
   // 이 탭이 시킨 백그라운드 일의 결과: 쉬는 동안(작업·확인 창·카드 없음, 입력창 빔) 대화에 넣음
@@ -2289,20 +2373,15 @@ export function runFeed(pane) {
   }, Number(process.env.PI_REMOTE_BG_TICK_MS ?? 3000));
 
   // ── 뒤에서 도는 작업 목록·종료(앱 서랍의 '백그라운드 작업 N') ──
-  const run = (cmd, args) => {
-    try {
-      return execFileSync(cmd, args, { encoding: "utf8", timeout: 3000, stdio: ["ignore", "pipe", "ignore"], maxBuffer: 8 << 20 });
-    } catch (e) {
-      return String(e?.stdout ?? "");   // lsof·pgrep 은 찾은 것이 없으면 1 로 끝남
-    }
-  };
+  // lsof·pgrep·ps 는 이벤트 루프를 막지 않게 비동기로(slowRunner, 12-10 lsof 에 1시간 넘게 멈춤)
+  const runSlow = slowRunner({ ms: Number(process.env.PI_REMOTE_SLOW_CMD_MS ?? 10_000), log: logHook });
   /** 그 파일을 열고 있는 프로세스 번호들 */
-  const openers = (path) => (path ? run("lsof", ["-t", path]).split("\n").map(Number).filter(Boolean) : []);
+  const openers = async (path) => (path ? String((await runSlow("lsof", ["-t", path])) ?? "").split("\n").map(Number).filter(Boolean) : []);
   /** 이 칸 Claude Code 를 켠 때(ms, 세션 파일). 그 전에 시작한 에이전트·감시는 Claude Code 와 함께 끝났다 */
-  const claudeStartedAt = () => {
+  const claudeStartedAt = async () => {
     const shell = String(tmux("display", "-p", "-t", pane, "#{pane_pid}") ?? "").trim();
     if (!shell) return 0;
-    for (const pid of [shell, ...run("pgrep", ["-P", shell]).split("\n").filter(Boolean)]) {
+    for (const pid of [shell, ...String((await runSlow("pgrep", ["-P", shell])) ?? "").split("\n").filter(Boolean)]) {
       try {
         const s = JSON.parse(readFileSync(`${HOME}/.claude/sessions/${pid}.json`, "utf8"));
         if (s.startedAt) return Number(s.startedAt);
@@ -2330,26 +2409,23 @@ export function runFeed(pane) {
     }
   };
   /** 프로세스 표: pid → { pid, ppid, pgid, at(시작 ms), command }. 시작 시각 글이 맥 언어에 따라 바뀌지 않게 LC_ALL=C */
-  const procTable = () => {
+  const procTable = async () => {
     const table = new Map();
-    let text = "";
-    try {
-      text = execFileSync("ps", ["-axo", "pid=,ppid=,pgid=,lstart=,command="], { encoding: "utf8", timeout: 3000, stdio: ["ignore", "pipe", "ignore"], maxBuffer: 16 << 20, env: { ...process.env, LC_ALL: "C" } });
-    } catch {
-      return table;
-    }
+    const text = (await runSlow("ps", ["-axo", "pid=,ppid=,pgid=,lstart=,command="], { env: { ...process.env, LC_ALL: "C" } })) ?? "";
     for (const l of text.split("\n")) {
       const m = l.trim().match(/^(\d+)\s+(\d+)\s+(\d+)\s+(\w{3}\s+\w{3}\s+\d+\s+[\d:]+\s+\d{4})\s+(.*)$/);
       if (m) table.set(Number(m[1]), { pid: Number(m[1]), ppid: Number(m[2]), pgid: Number(m[3]), at: Date.parse(m[4]) || 0, command: m[5] });
     }
     return table;
   };
-  /** 그 폴더들 아래 파일을 연 프로세스(실제 경로 → Set(pid)). 한 번의 lsof 로 */
-  const openedUnder = (dirs) => {
+  /** 그 폴더들 아래 파일을 연 프로세스(실제 경로 → Set(pid)). 한 번의 lsof 로. lsof 가 답하지 않으면 null */
+  const openedUnder = async (dirs) => {
     const map = new Map();
     if (!dirs.length) return map;
+    const text = await runSlow("lsof", ["-F", "pn", ...dirs.flatMap((d) => ["+D", d])]);
+    if (text === null) return null;
     let pid = 0;
-    for (const l of run("lsof", ["-F", "pn", ...dirs.flatMap((d) => ["+D", d])]).split("\n")) {
+    for (const l of text.split("\n")) {
       if (l[0] === "p") pid = Number(l.slice(1));
       else if (l[0] === "n" && pid) {
         const s = map.get(l.slice(1)) ?? new Set();
@@ -2372,14 +2448,28 @@ export function runFeed(pane) {
    *  2) 그것으로 못 찾으면, 그 작업을 시작한 때(±20초)에 Claude Code 바로 아래 생긴 자기 묶음 가운데 가장 가까운 하나:
    *     'exec 명령 >> 다른 파일' 처럼 셸이 자기를 그 명령으로 바꾸고 출력을 돌리면 출력 파일을 아무도 열지 않는다(11-24 사용자 보고:
    *     개발 서버가 맥 화면에는 '1 shell' 인데 서랍 목록은 비어 있었다). MCP 서버 등은 Claude Code 와 같은 묶음이라 빠지고,
-   *     다른 작업 파일을 연 묶음(지금 도는 보통 명령도 작업 파일을 연다, 11-24 확인)도 뺀다. 묶음 하나는 한 작업에만 붙인다 */
-  const shellLive = () => {
+   *     다른 작업 파일을 연 묶음(지금 도는 보통 명령도 작업 파일을 연다, 11-24 확인)도 뺀다. 묶음 하나는 한 작업에만 붙인다
+   *  lsof 가 답하지 않으면(runSlow) 1) 대신 지난번에 찾은 묶음 가운데 아직 있는 것을 쓰고, ps 도 답하지 않으면 지난번 것 가운데 살아 있는 묶음만 */
+  let lastLive = new Map();
+  const groupAlive = (g) => {
+    try {
+      process.kill(-g, 0);
+      return true;
+    } catch (e) {
+      return e?.code === "EPERM";
+    }
+  };
+  const shellLive = async () => {
     const shells = [...bgJobs.values()].filter((j) => j.kind === "shell");
     const res = new Map();
     if (!shells.length) return res;
     const outs = new Map(shells.map((j) => [j.id, j.output ? realOf(j.output) : ""]));
-    const opened = openedUnder([...new Set([...outs.values()].filter(Boolean).map((p) => dirname(p)))]);
-    const table = procTable();
+    const opened = await openedUnder([...new Set([...outs.values()].filter(Boolean).map((p) => dirname(p)))]);
+    const table = await procTable();
+    if (!table.size) {
+      for (const j of shells) res.set(j.id, new Set([...(lastLive.get(j.id) ?? [])].filter(groupAlive)));
+      return res;
+    }
     const panePid = Number(String(tmux("display", "-p", "-t", pane, "#{pane_pid}") ?? "").trim());
     const inPane = (pid) => {
       for (let p = pid, i = 0; p > 1 && i < 16; i++) {
@@ -2395,17 +2485,20 @@ export function runFeed(pane) {
     const used = new Set();
     for (const j of shells) {
       const groups = new Set();
-      for (const p of opened.get(outs.get(j.id)) ?? []) {
-        const g = table.get(p)?.pgid;
-        if (g && shellLeader(table.get(g))) groups.add(g);
-      }
+      if (opened) {
+        for (const p of opened.get(outs.get(j.id)) ?? []) {
+          const g = table.get(p)?.pgid;
+          if (g && shellLeader(table.get(g))) groups.add(g);
+        }
+      } else for (const g of lastLive.get(j.id) ?? []) if (shellLeader(table.get(g))) groups.add(g);
       res.set(j.id, groups);
       for (const g of groups) used.add(g);
     }
+    lastLive = res;
     const missing = shells.filter((j) => !res.get(j.id).size);
     if (!missing.length || !cc) return res;
     const holding = new Set();   // Claude Code 작업 파일(*.output)을 연 묶음: 다른 셸이거나 지금 도는 보통 명령
-    for (const [path, pids] of opened) if (path.endsWith(".output")) for (const p of pids) if (table.get(p)) holding.add(table.get(p).pgid);
+    for (const [path, pids] of opened ?? []) if (path.endsWith(".output")) for (const p of pids) if (table.get(p)) holding.add(table.get(p).pgid);
     const cands = [...table.values()].filter((p) => p.ppid === cc && p.pgid === p.pid && p.at && !holding.has(p.pid));
     for (const j of missing) {
       const best = cands.filter((s) => !used.has(s.pid) && Math.abs(s.at - j.startedAt) <= 20_000)
@@ -2459,10 +2552,9 @@ export function runFeed(pane) {
   const expired = (j) => Boolean(j.expiresAt) && Date.now() > j.expiresAt;
   /** 지금 도는 작업(시작 순). 셸은 이 칸 Claude Code 가 띄운 셸이 출력 파일을 열고 있어야, 에이전트·감시는 Claude Code 를 켠 뒤에 시작했어야
    *  (감시는 시간 제한도 남아 있어야) */
-  const jobList = () => {
+  const jobList = async () => {
     readAgentLogs();
-    const since = claudeStartedAt();
-    const live = shellLive();
+    const [since, live] = await Promise.all([claudeStartedAt(), shellLive()]);
     const out = [];
     for (const j of bgJobs.values()) {
       if (j.kind === "shell" ? !live.get(j.id)?.size : (since && j.startedAt < since) || expired(j)) continue;
@@ -2472,10 +2564,10 @@ export function runFeed(pane) {
     return out.sort((a, b) => a.startedAt - b.startedAt);
   };
   /** 뒤에서 도는 하위 에이전트(jobList 와 같은 조건) → 맥 화면 한 줄에 쓸 [{ type, model, thinking }] */
-  const runningAgents = () => {
+  const runningAgents = async () => {
     const agents = [...bgJobs.values()].filter((j) => j.kind === "agent");
     if (!agents.length) return [];
-    const since = claudeStartedAt();
+    const since = await claudeStartedAt();
     return agents.filter((j) => !(since && j.startedAt < since)).map((j) => {
       const a = agentInfo(j);
       return { type: a.agentType, model: a.model, thinking: a.thinking };
@@ -2484,20 +2576,33 @@ export function runFeed(pane) {
   // 맥 화면 상태 줄 아래 한 줄: 이 탭이 맡긴 백그라운드 탭과 뒤에서 도는 하위 에이전트의 모델·생각 깊이, 셸 수(사용자 결정 11-16).
   // 칸 옵션 @ai_bg_line 에 적으면 상태 줄 스크립트(~/.claude/statusline.py 등)가 붙인다. 바뀔 때만 적고, 처음 한 번은 꼭 적거나 지움
   let bgLineShown = null;
-  setInterval(() => {
-    if (switching) return;
-    const line = bgLine({ tabs: bgTabsFrom(pane), agents: runningAgents(), jobs: jobsShown ?? "" });
-    if (line === bgLineShown) return;
-    bgLineShown = line;
-    if (line) tmux("set-option", "-w", "-t", pane, "@ai_bg_line", line);
-    else tmux("set-option", "-w", "-u", "-t", pane, "@ai_bg_line");
+  let bgLineTicking = false;
+  setInterval(async () => {
+    if (switching || bgLineTicking) return;
+    bgLineTicking = true;
+    try {
+      const agents = await runningAgents();
+      if (switching) return;
+      const line = bgLine({ tabs: bgTabsFrom(pane), agents, jobs: jobsShown ?? "" });
+      if (line === bgLineShown) return;
+      bgLineShown = line;
+      if (line) tmux("set-option", "-w", "-t", pane, "@ai_bg_line", line);
+      else tmux("set-option", "-w", "-u", "-t", pane, "@ai_bg_line");
+    } catch {
+      /* 다음 차례에 다시 */
+    } finally {
+      bgLineTicking = false;
+    }
   }, Number(process.env.PI_REMOTE_JOBS_TICK_MS ?? 5000));
   /** 앱에 보낼 목록(어느 탭의 목록인지 창 번호를 실음: 탭을 바꾸는 사이 들어온 다른 탭의 목록은 앱이 버림) */
-  const jobsReply = () => ({ t: "bg-jobs", window: Number(tmux("display", "-p", "-t", pane, "#{window_index}") ?? -1), jobs: jobList() });
+  const jobsReply = async () => {
+    const window = Number(tmux("display", "-p", "-t", pane, "#{window_index}") ?? -1);
+    return { t: "bg-jobs", window, jobs: await jobList() };
+  };
   /** 셸 작업 종료: 그 셸의 프로세스 묶음만(셸과 그 안에서 돌던 명령까지) 종료한다. 못 하면 그 까닭 */
   const killShell = async (j) => {
-    const groups = shellLive().get(j.id) ?? new Set();
-    if (!groups.size) return openers(j.output).length ? tr("이 탭의 Claude Code 가 띄운 셸을 찾지 못해 종료하지 않았어요", "Couldn't find the shell this tab's Claude Code started, so it wasn't stopped") : tr("이미 끝난 작업이에요", "That task has already finished");
+    const groups = (await shellLive()).get(j.id) ?? new Set();
+    if (!groups.size) return (await openers(j.output)).length ? tr("이 탭의 Claude Code 가 띄운 셸을 찾지 못해 종료하지 않았어요", "Couldn't find the shell this tab's Claude Code started, so it wasn't stopped") : tr("이미 끝난 작업이에요", "That task has already finished");
     for (const g of groups) {
       try {
         process.kill(-g, "SIGTERM");
@@ -2530,7 +2635,7 @@ export function runFeed(pane) {
       write(sock, { t: "notice", text: ok ? tr(`Claude 에게 ${what} 작업을 종료해 달라고 보냈어요`, `Asked Claude to stop the ${what}`) : tr("맥 Claude Code 에 보내지 못했어요", "Couldn't send it to Claude Code on the Mac") });
       logHook(`뒤에서 도는 ${what} 종료 부탁 ${j.id}: ${ok ? "보냄" : "보내지 못함"}`);
     }
-    write(sock, jobsReply());
+    write(sock, await jobsReply());
   };
 
   const onCommand = (o, sock) => {
@@ -2543,8 +2648,8 @@ export function runFeed(pane) {
     switch (o?.cmd) {
       case "hook": return onHook(o.event);
       case "set-account": return pickAccount(String(o.account ?? ""), sock);
-      case "bg-jobs": return void write(sock, jobsReply());
-      case "bg-job-kill": return void killJob(o.id, sock);
+      case "bg-jobs": return void jobsReply().then((r) => write(sock, r), () => {});
+      case "bg-job-kill": return void killJob(o.id, sock).catch(() => {});
       case "bg-result": {
         bgResults.push(o);
         broadcast({ t: "notice", text: tr(`맡긴 일 '${String(o.name ?? "")}'(탭 ${o.window})이 끝났어요. 쉴 때 결과를 대화에 넣을게요`, `Delegated task '${String(o.name ?? "")}' (tab ${o.window}) finished. The result goes into the conversation when it's idle`) });
@@ -2730,6 +2835,16 @@ export function runFeed(pane) {
   } catch {
     /* 적지 못해도 동작은 그대로 */
   }
+  if (killedOld.length) logHook(`예전 연결부 ${killedOld.join(", ")} 가 SIGTERM 에 3초 안에 꺼지지 않아 SIGKILL 로 끔(굳어 있었음)`);
+  const markAlive = () => {
+    try {
+      writeFileSync(alivePath, `${process.pid}\n`);
+    } catch {
+      /* 적지 못하면 훅이 굳었는지 판단하지 않음(예전처럼) */
+    }
+  };
+  markAlive();
+  setInterval(markAlive, Number(process.env.PI_REMOTE_ALIVE_TICK_MS ?? 5000));
   // 처리 못 한 오류로 꺼질 때 까닭을 칸별 파일에 남김(연결부는 출력이 버려져 이것이 없으면 왜 꺼졌는지 모름. 11-22)
   process.on("uncaughtException", (e) => {
     try {

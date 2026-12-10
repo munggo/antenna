@@ -10,7 +10,7 @@
  */
 import { createConnection } from "node:net";
 import { execFileSync, spawn } from "node:child_process";
-import { appendFileSync, existsSync, readdirSync, readFileSync, statSync, unlinkSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, openSync, readdirSync, readFileSync, statSync, unlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -89,7 +89,8 @@ const childClaude = () => {
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** 연결부에 한 줄을 넘긴다. 보내고 바로 닫지 않고 연결부가 무엇이든 한 줄 답할 때까지(새 판은 '받았음', 옛 판은 대화 전체) 최대 1.5초 기다린다.
- *  바쁜 연결부가 연결을 늦게 받으면 닫힌 소켓에 쓰다 오류가 나 이 줄까지 버렸다(11-14). 연결이 열려 있으면 그런 일이 없다 */
+ *  바쁜 연결부가 연결을 늦게 받으면 닫힌 소켓에 쓰다 오류가 나 이 줄까지 버렸다(11-14). 연결이 열려 있으면 그런 일이 없다.
+ *  'ok'(답함), 'silent'(넘겼지만 답이 없음), false(붙지 못함) */
 const send = (line) =>
   new Promise((res) => {
     const c = createConnection(feedFile("sock"));
@@ -101,8 +102,9 @@ const send = (line) =>
       finished = true;
       clearTimeout(wait);
       if (!answered) miss(String(JSON.parse(line)?.event?.hook_event_name ?? "?"), "넘겼지만 연결부가 1.5초 안에 답하지 않음");
-      c.end(() => res(true));
-      setTimeout(() => { c.destroy(); res(true); }, 300).unref();
+      const r = answered ? "ok" : "silent";
+      c.end(() => res(r));
+      setTimeout(() => { c.destroy(); res(r); }, 300).unref();
     };
     c.on("error", () => { clearTimeout(t); clearTimeout(wait); res(false); });
     c.on("connect", () => {
@@ -117,6 +119,51 @@ const send = (line) =>
       });
     });
   });
+// 굳은 연결부 알아보기(12-10): lsof 가 끊을 수 없는 대기에 빠지자 연결부의 이벤트 루프가 1시간 넘게 멈췄다. 소켓은 커널이 받아 주므로
+// 붙기는 되는데 답이 없어 훅은 기록만 남기고 넘어갔고, 끝난 탭이 '작업 중'으로 남았다. 연결부는 살아 있음 표시(<칸>.alive: pid)를
+// 5초마다 다시 쓴다. 답이 없을 때 그 표시가 STUCK_MS 넘게 그대로이면 굳은 것으로 본다(잠깐 바쁜 연결부는 표시가 새로워 그대로 둔다)
+const STUCK_MS = Number(process.env.PI_REMOTE_STUCK_SEC ?? 30) * 1000;
+/** 굳은 연결부면 { pid, age }. 표시가 없거나(예전 판 연결부) 새롭거나, 그 pid 가 이 칸의 연결부가 아니면(이미 끝남·번호 재사용) null */
+const stuckFeed = () => {
+  try {
+    const f = feedFile("alive");
+    const age = Date.now() - statSync(f).mtimeMs;
+    if (age < STUCK_MS) return null;
+    const pid = Number(readFileSync(f, "utf8").trim());
+    if (!(pid > 1)) return null;
+    const cmd = execFileSync("ps", ["-ww", "-o", "command=", "-p", String(pid)], { encoding: "utf8", timeout: 2000 }).trim();
+    return cmd.endsWith(`claude-feed.mjs ${pane}`) ? { pid, age } : null;
+  } catch {
+    return null;
+  }
+};
+/** 다른 훅이 굳은 연결부를 끄고 새로 띄우는 중인지(잠금 파일이 20초 안의 것) */
+const reviving = () => {
+  try {
+    return Date.now() - statSync(feedFile("revive")).mtimeMs < 20_000;
+  } catch {
+    return false;
+  }
+};
+/** 여러 훅이 같이 굳은 것을 보면 하나만 끄고 띄움(20초 동안). 못 잡은 훅은 새 연결부에 보내기만.
+ *  잠금을 먼저 만들어 보고 이미 있을 때만 오래됐는지 본다(먼저 지우면 다른 훅이 막 잡은 잠금을 지워 둘이 띄우고, 거의 같이 뜬 연결부 둘이 서로를 끈다) */
+const takeRevive = () => {
+  const f = feedFile("revive");
+  for (let i = 0; i < 2; i++) {
+    try {
+      closeSync(openSync(f, "wx"));
+      return true;
+    } catch {
+      if (reviving()) return false;
+      try {
+        unlinkSync(f);   // 20초 넘은 잠금(띄우다 멈춘 훅의 것)
+      } catch {
+        /* 그새 지워짐 */
+      }
+    }
+  }
+  return false;
+};
 
 let input = "";
 process.stdin.setEncoding("utf8");
@@ -187,21 +234,58 @@ process.stdin.on("end", async () => {
       }
     }
     const line = `${JSON.stringify({ cmd: "hook", once: true, event: ev })}\n`;   // once: 보내고 닫는 연결(연결부가 대화를 보내지 않고 '받았음'만 답함)
-    if (await send(line)) return process.exit(0);
-    if (ev.hook_event_name === "SessionEnd") return process.exit(0);
-    // 피드가 없으면 띄우고(토큰은 넘기지 않음) 소켓이 생기면 보냄
-    miss(ev.hook_event_name, existsSync(feedFile("sock")) ? "연결부에 붙지 못해 새로 띄움" : "연결부가 없어 띄움");
-    const env = { ...process.env };
-    delete env.CLAUDE_CODE_OAUTH_TOKEN;
-    delete env.PI_CLAUDE_ACCOUNT;   // 계정 표시도 넘기지 않음(연결부가 띄우는 다른 프로그램이 이 탭 계정을 물려받지 않게)
-    delete env.CLAUDE_CONFIG_DIR;   // 직접 로그인으로 켠 추가 계정의 설정 폴더도(11-25)
-    spawn(process.execPath, [FEED, pane], { detached: true, stdio: "ignore", env }).unref();
+    const r = await send(line);
+    if (r === "ok") return process.exit(0);
+    // 붙었는데 답이 없음: 바쁠 뿐이면 줄은 소켓에 들어갔으니 연결부가 곧 읽는다(예전처럼 끝냄). 굳었으면 끄고 새로 띄움
+    const stuck = stuckFeed();
+    if (r === "silent" && !stuck) return process.exit(0);
+    let launch = true;   // 새 연결부를 띄울지(다른 훅이 이미 띄우는 중이면 보내기만)
+    if (stuck) {
+      launch = takeRevive();
+      if (launch) {
+        try {
+          process.kill(stuck.pid, "SIGKILL");   // 이벤트 루프가 멈춰 SIGTERM 처리기가 돌지 못함
+        } catch {
+          /* 그새 끝남 */
+        }
+        miss(ev.hook_event_name, `연결부가 굳음(살아 있음 표시가 ${Math.round(stuck.age / 1000)}초째 그대로) → ${stuck.pid} 를 SIGKILL 로 끄고 새로 띄움`);
+      } else miss(ev.hook_event_name, "연결부가 굳어 다른 훅이 다시 띄우는 중 → 새 연결부에 보냄");
+    } else if (reviving()) {
+      // 다른 훅이 굳은 연결부를 막 끈 뒤라 붙지 못함: 또 띄우지 않고 그 훅이 띄운 연결부에 보냄
+      launch = false;
+      miss(ev.hook_event_name, "다른 훅이 연결부를 다시 띄우는 중 → 새 연결부에 보냄");
+    }
+    // 다 했으면 되살리기 잠금을 풂(새 연결부가 또 굳으면 다음 훅이 바로 되살리게)
+    const unlock = () => {
+      if (!stuck || !launch) return;
+      try {
+        unlinkSync(feedFile("revive"));
+      } catch {
+        /* 이미 없음 */
+      }
+    };
+    if (ev.hook_event_name === "SessionEnd") {
+      unlock();   // 대화가 끝남: 굳은 연결부만 끄고 새로 띄우지 않음
+      return process.exit(0);
+    }
+    if (launch) {
+      // 피드가 없으면 띄우고(토큰은 넘기지 않음) 소켓이 생기면 보냄
+      if (!stuck) miss(ev.hook_event_name, existsSync(feedFile("sock")) ? "연결부에 붙지 못해 새로 띄움" : "연결부가 없어 띄움");
+      const env = { ...process.env };
+      delete env.CLAUDE_CODE_OAUTH_TOKEN;
+      delete env.PI_CLAUDE_ACCOUNT;   // 계정 표시도 넘기지 않음(연결부가 띄우는 다른 프로그램이 이 탭 계정을 물려받지 않게)
+      delete env.CLAUDE_CONFIG_DIR;   // 직접 로그인으로 켠 추가 계정의 설정 폴더도(11-25)
+      spawn(process.execPath, [FEED, pane], { detached: true, stdio: "ignore", env }).unref();
+    }
+    // 새 연결부가 소켓을 열 때까지(최대 6초) 다시 보냄. 답이 없어도 굳은 연결부가 아니면 넘긴 것으로 봄(예전처럼)
     let sent = false;
-    for (let i = 0; i < 25 && !sent; i++) {
+    for (const until = Date.now() + 6000; !sent && Date.now() < until;) {
       await sleep(100);
-      sent = await send(line);
+      const again = await send(line);
+      sent = again === "ok" || (again === "silent" && !stuckFeed());
     }
     if (!sent) miss(ev.hook_event_name, "새로 띄운 연결부에도 넘기지 못함");
+    unlock();
   } catch (e) {
     /* 훅 실패는 Claude Code 에 영향 없게 */
     miss("?", `훅 처리 중 오류(${String(e?.message ?? e).slice(0, 80)})`);
