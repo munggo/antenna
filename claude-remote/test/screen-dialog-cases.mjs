@@ -195,5 +195,26 @@ ok(sameScreenDialog(trustCard, trustTiny), "더 낮아져 본문 끝만 보여�
 ok(JSON.stringify(dialogCard(screenDialog(trustLow)).press.get("Yes, I trust this folder")) === JSON.stringify(dialogCard(trustD).press.get("Yes, I trust this folder")), "밀려난 창에서도 '예' 키(↓ Enter)를 같게 셈");
 ok(!sameScreenDialog(askCard, trustLow) && !sameScreenDialog(trustCard, askTiny), "밀려나거나 잘린 다른 창은 다른 창");
 
+// 끄기 창(12-10 실제 Claude Code 2.1.341, 폭 50에서 높이를 줄여 찍음): 키 안내가 소문자('enter to confirm · esc to cancel')이고,
+// 낮아지면 제목·첫 작업 줄이 사라지고 '… +1 item' 만 남는다. 카드가 뜨면 폰 터미널이 줄어 이렇게 되어, 전에는 카드가 3초마다 닫혔다 열렸다
+const { dialogOpen, ESC_CANCEL } = await import(new URL("../claude-feed.mjs", import.meta.url).pathname);
+const exitFull = "❯ /clear\n\n" + "▔".repeat(50) + "\n  Background work is running\n  The following will stop when you exit:\n\n" +
+  "  scheduled     · runs once in 1m · 수시\n  task         확인(매일 08:00~20:00, 5~25분\n               임의 간격): `/…\n" +
+  "  scheduled   · runs once in 3m · 스크럼 발표\n  task       메모 아티팩트 다시 올리기: Artifact\n              r…\n\n" +
+  "  ❯ 1. Exit and stop tasks\n    2. Move to background and exit\n    3. Stay\n\n  enter to confirm · esc to cancel\n";
+const exit10 = "  scheduled     · runs once in 1m · 수시\n  task         확인(매일 08:00~20:00, 5~25분\n               임의 간격): `/…\n  … +1 item\n\n" +
+  "  ❯ 1. Exit and stop tasks\n  ↓ 2. Move to background and exit\n\n  enter to confirm · esc to cancel\n";
+const exit8 = "  task         확인(매일 08:00~20:00, 5~25분\n               임의 간격): `/…\n  … +1 item\n\n  ❯ 1. Exit and stop tasks\n\n  enter to confirm · esc to cancel\n";
+const exit6 = "  … +1 item\n\n  ❯ 1. Exit and stop tasks\n\n  enter to confirm · esc to cancel\n";
+const exit5 = "  ❯ 1. Exit and stop tasks\n\n  enter to confirm · esc to cancel\n";
+const exitD = screenDialog(exitFull);
+const exitCard = { title: exitD?.title, lines: exitD?.lines };
+ok(ESC_CANCEL.test(exitFull) && dialogOpen(exitFull), "소문자 키 안내('esc to cancel')도 창 안내로 읽음");
+ok(exitD?.title === "Background work is running", `끄기 창 제목(${exitD?.title})`);
+ok(dialogCut(exit10) && dialogCut(exit8) && dialogCut(exit6) && !dialogCut(exitFull), "'… +1 item' 도 잘림 표시로 알아봄");
+for (const [h, s] of [[10, exit10], [8, exit8], [6, exit6], [5, exit5]]) ok(sameScreenDialog(exitCard, s), `${h}줄로 잘린 끄기 창도 같은 창`);
+ok(!sameScreenDialog(exitCard, exit6.replace("Exit and stop tasks", "Copy to clipboard")), "한 줄만 보여도 처음 창에 없는 줄이면 다른 창");
+ok(!sameScreenDialog(askCard, exit6) && !sameScreenDialog(exitCard, askTiny), "다른 창의 잘린 모양과 헷갈리지 않음");
+
 console.log(`전체 ${total}개 중 틀림 ${bad}개`);
 process.exit(bad ? 1 : 0);

@@ -384,8 +384,10 @@ export function agentPanel(screen) {
 }
 
 /** 맥 확인·질문 창의 안내 'Esc to cancel'. 폰에서 터미널을 보면 맥 탭이 폰 폭으로 좁아져 Claude Code 가 'Esc' 와 'to cancel' 을
- *  두 줄로 접는다(11-21: 그래서 질문 창이 떠 있는데도 '맥 창이 닫혔다'고 보고 3초 만에 폰 카드를 닫았다) → 빈칸이든 줄바꿈이든 */
-export const ESC_CANCEL = /Esc\s+to\s+cancel/;
+ *  두 줄로 접는다(11-21: 그래서 질문 창이 떠 있는데도 '맥 창이 닫혔다'고 보고 3초 만에 폰 카드를 닫았다) → 빈칸이든 줄바꿈이든.
+ *  대소문자는 가리지 않는다: 2.1.341 부터 'enter to confirm · esc to cancel' 처럼 소문자로 써서(12-10 한 탭: 창이 떠 있는지
+ *  판단이 꺼져 잘린 끄기 창을 '닫혔다'고 보고 카드를 3초마다 닫았다 열었다) */
+export const ESC_CANCEL = /esc\s+to\s+cancel/i;
 
 /** Claude Code 가 일하는 중인지(화면 아래 12줄): 'esc to interrupt'(일부 모드의 모드 줄) 또는 진행 줄
  *  '✶ Whisking… (56m 34s · …)'. 끝나면 '✻ Sautéed for 7m 38s · done 8:36 PM' 처럼 바뀜. 자동 모드에 백그라운드 표시(⧉)가 있으면
@@ -429,9 +431,12 @@ export function dialogOpen(screen) {
 }
 
 /** 창이 잘려 그려졌는지: 터미널이 낮으면(폰에 카드가 떠 폰 터미널이 줄어든 때 등) Claude Code 가 목록 일부만 그리고
- *  '↑ 2 more lines' 줄이나 항목 앞 '↓'·'↑' 표시를 붙인다. 이때는 제목이 밀려나 다른 줄이 제목으로 읽힐 수 있다 */
+ *  '↑ 2 more lines' 줄이나 항목 앞 '↓'·'↑' 표시, 끄기 창의 작업 목록은 '… +1 item'(2.1.341, 12-10)을 붙인다.
+ *  이때는 제목이 밀려나 다른 줄이 제목으로 읽힐 수 있다 */
+const CUT_ITEMS = /^\s*…\s*\+\d+\s+(?:more\s+)?items?$/;
 export function dialogCut(screen) {
-  return /^\s*[↑↓]\s*\d+\s+more\s+lines?\b/m.test(String(screen ?? "")) || /^\s*[↑↓]\s+\d+\.\s/m.test(String(screen ?? ""));
+  const s = String(screen ?? "");
+  return /^\s*[↑↓]\s*\d+\s+more\s+lines?\b/m.test(s) || /^\s*[↑↓]\s+\d+\.\s/m.test(s) || s.split("\n").some((l) => CUT_ITEMS.test(l.trimEnd()));
 }
 
 /** 화면 맨 아래 줄이 키 안내인지(창이 살아 있으면 안내 줄이 맨 아래). 좁은 폭에서 'Esc to' / 'cancel' 처럼 짧은 끝 조각으로
@@ -442,16 +447,17 @@ function guideAtBottom(screen) {
   return !!parseGuide(last) || (last.length <= 12 && !!(parseGuide(`${prev} ${last}`) || parseGuide(prev + last)));
 }
 
-/** 창 글 한 줄을 견줄 모양으로: 커서·잘림 표시(❯ ↑ ↓)와 체크 칸([ ]·[✔])을 떼고, 'Submit'·'↑ 2 more lines' 같은 흔한 줄은 빈 글 */
+/** 창 글 한 줄을 견줄 모양으로: 커서·잘림 표시(❯ ↑ ↓)와 체크 칸([ ]·[✔])을 떼고, 'Submit'·'↑ 2 more lines'·'… +1 item' 같은 흔한 줄은 빈 글 */
 const dialogLineKey = (l) => {
   const t = String(l).replace(/^[\s❯↑↓]+/, "").replace(/\[[ ✔✓x]\]\s*/g, "").trim();
-  return /^(Submit|Next|\d+\s+more\s+lines?)$/i.test(t) || t.length < 2 ? "" : t;
+  return /^(Submit|Next|\d+\s+more\s+lines?)$/i.test(t) || CUT_ITEMS.test(t) || t.length < 2 ? "" : t;
 };
 
 /** 폰 카드로 띄운 화면 창(card: 띄울 때의 제목 title·창 글 lines)이 아직 맥에 떠 있는지. 체크·커서가 바뀌어 서명이 달라졌거나,
  *  잘려 그려져 제목을 못 읽어도 같은 창으로 본다(12-09 사용자 보고: 카드가 뜨면 폰 터미널이 줄어 창이 잘리거나(질문 창 '↑ 2 more lines')
  *  윗부분이 화면 위로 밀려나(폴더 신뢰 창) 제목이 달라지고, 그걸 다른 창으로 읽어 카드가 6~7초마다 닫혔다 열림).
- *  잘리거나 밀려난 창은 보이는 글 줄의 60% 이상(둘 이상)이 처음 창 글에 들어 있을 때만(그사이 뜬 다른 창에 옛 키를 누르지 않게).
+ *  잘리거나 밀려난 창은 보이는 글 줄의 60% 이상(둘 이상, 한 줄만 보이면 그 줄)이 처음 창 글에 들어 있을 때만(그사이 뜬 다른 창에
+ *  옛 키를 누르지 않게). 아주 낮으면 '❯ 1. Exit and stop tasks' 한 줄만 남는다(12-10 끄기 창).
  *  폭이 바뀌어 줄이 달리 접혀도 맞게 처음 창 글을 이어 붙인 글 속에서 찾는다 */
 export function sameScreenDialog(card, screen) {
   if (!dialogOpen(screen) || !guideAtBottom(screen)) return false;
@@ -465,7 +471,7 @@ export function sameScreenDialog(card, screen) {
   const known = ` ${squash((card.lines ?? []).map(dialogLineKey).filter(Boolean).join(" "))} `;
   const vis = d.lines.map(dialogLineKey).filter(Boolean);
   const hit = vis.filter((k) => known.includes(squash(k))).length;
-  return hit >= 2 && hit >= vis.length * 0.6;
+  return hit >= Math.min(2, vis.length) && hit >= 1 && hit >= vis.length * 0.6;
 }
 
 /** 글자 하나가 터미널에서 차지하는 칸(대략): 한글·한자·가나·전각 글자와 그림 문자는 두 칸, 결합용 글자는 0 칸 */
@@ -2066,6 +2072,12 @@ export function runFeed(pane) {
       return;
     }
     const d = busy ? null : screenDialog(scr);
+    // 카드로 띄운 창을 잘려서 못 읽어도 맨 아래에 창 안내(esc to cancel)가 남아 있으면 닫지 않음(12-10 끄기 창: 닫으면 폰 터미널이 커져
+    // 창이 다시 온전히 보이고 또 카드를 띄우는 되풀이). 누르기 전에는 같은 창인지 다시 보므로 다른 창에 옛 키가 들어가지 않는다
+    if (!d && !busy && screenAsk && dialogOpen(scr)) {
+      dlgMiss = 0;
+      return;
+    }
     if (!d) {
       if (!busy) {
         dlgDismissed = null;

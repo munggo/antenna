@@ -51,6 +51,34 @@ process.stdout.on("resize", draw);
 draw();
 `);
 
+// 가짜 끄기 창(12-10 한 탭, Claude Code 2.1.341 실제 화면을 높이별로 찍은 모양): 키 안내가 소문자('esc to cancel')이고,
+// 14줄 이하면 제목·첫 작업 줄이 잘려 '… +1 item' 과 '↓ 2. Stay', 8줄 이하면 '… +1 item' 과 1번만 남음. 1 이면 'exit', Esc 면 'stay' 를 적고 끝남
+const EXIT = `${ROOT}/exit.mjs`, EXIT_STATE = `${ROOT}/exit-state`;
+writeFileSync(EXIT, `import { writeFileSync } from "node:fs";
+const t1 = "scheduled task · runs once in 5m · 스크럼 발표 메모 아티팩트 다시 올리기: Artifact r…";
+const t2 = "scheduled task · runs once in 1m · 수시 확인(매일 08:00~20:00, 5~25분 임의 간격): \`/…";
+const guide = "  enter to confirm · esc to cancel";
+const draw = () => {
+  const rows = process.stdout.rows ?? 30;
+  const full = ["❯ /clear", "", "▔".repeat(90), "  Background work is running", "  The following will stop when you exit:", "", "  " + t1, "  " + t2, "",
+    "  ❯ 1. Exit and stop tasks", "    2. Stay", "", guide];
+  const mid = ["  " + t2, "  … +1 item", "", "  ❯ 1. Exit and stop tasks", "  ↓ 2. Stay", "", guide];
+  const low = ["  … +1 item", "", "  ❯ 1. Exit and stop tasks", "", guide];
+  process.stdout.write("\\x1b[2J\\x1b[H" + (rows > 14 ? full : rows > 8 ? mid : low).join("\\r\\n"));
+};
+process.stdin.setRawMode(true);
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", (k) => {
+  const r = k === "1" ? "exit" : k === "\\x1b" ? "stay" : "";
+  if (!r) return;
+  writeFileSync(${JSON.stringify(EXIT_STATE)}, r);
+  process.stdout.write("\\x1b[2J\\x1b[H");
+  process.exit(0);
+});
+process.stdout.on("resize", draw);
+draw();
+`);
+
 tm("kill-session", "-t", `=${S}`);
 tm("new-session", "-d", "-s", S, "-x", "100", "-y", "30", "-c", "/tmp");
 tm("resize-window", "-t", `${S}:`, "-x", "100", "-y", "30");   // 크기를 손으로 정해 둠(쓰는 사람의 화면 폭·높이에 따라가지 않게)
@@ -118,6 +146,27 @@ try {
   const first = (q?.options ?? []).find((o) => /^1\. /.test(o.label))?.label;
   cmd({ cmd: "question-answer", id: q?.id, answers: [first] });
   ok(await waitFor(() => existsSync(STATE) && readFileSync(STATE, "utf8") === "1100", 5000), `잘린 창에서도 폰에서 고른 1번이 맥 창에 체크됨(${existsSync(STATE) ? readFileSync(STATE, "utf8") : "-"})`);
+
+  // 4) 2.1.341 끄기 창(12-10 한 탭: 카드가 뜨면 폰 터미널이 줄어 창이 잘리고, 소문자 키 안내를 못 읽어 '같은 창' 판단이 꺼져
+  //    카드가 3초마다 닫혔다 열렸고 폰에서 누른 답이 버려졌다). 낮아져도(12줄·6줄) 카드는 그대로, 잘린 창에서 고른 1번이 맥 창에 들어감
+  height(30);
+  tm("send-keys", "-t", pane, "Escape");   // 앞 창을 끝냄
+  await sleep(1500);
+  const n0 = cards.length, d0 = done.length;
+  tm("send-keys", "-t", pane, "-l", `clear; ${RUN} ${EXIT}`);
+  tm("send-keys", "-t", pane, "Enter");
+  const x = await waitFor(() => cards.length > n0 && cards.at(-1), 30000);
+  ok(/^맥 화면: Background work is running/.test(x?.question ?? ""), `끄기 창이 카드로(${String(x?.question ?? "").split("\n")[0]})`);
+  for (const y of [12, 6]) {
+    height(y);
+    await sleep(1000);
+    ok(/… \+1 item/.test(tm("capture-pane", "-p", "-t", pane) ?? ""), `${y}줄: 창이 잘려 그려짐(시험 준비)`);
+    await sleep(6000);
+    ok(!done.includes(x?.id) && cards.length === n0 + 1, `${y}줄로 잘려도 카드를 닫지 않고 새로 열지도 않음(닫힘 ${done.length - d0}번, 새 카드 ${cards.length - n0}개)`);
+  }
+  const stop = (x?.options ?? []).find((o) => /Exit and stop tasks/.test(o.label))?.label;
+  cmd({ cmd: "question-answer", id: x?.id, answers: [stop] });
+  ok(await waitFor(() => existsSync(EXIT_STATE) && readFileSync(EXIT_STATE, "utf8") === "exit", 5000), `잘린 끄기 창에서 폰에서 고른 '${stop}' 이 맥 창에 들어감(${existsSync(EXIT_STATE) ? readFileSync(EXIT_STATE, "utf8") : "-"})`);
 } finally {
   // 실패하면 시험용 연결부의 기록(카드를 언제 열고 닫았는지)을 보여 줌
   if (fail) try { console.log(readFileSync(`${HOME}/.cache/pi-remote/feed/${tag}.hooks.log`, "utf8")); } catch { /* 기록 없음 */ }
