@@ -149,7 +149,7 @@ const open = await new Promise((res) => {
 });
 if (!lc && open) note("자동 실행에 등록하지 않고 직접 실행 중(로그인하면 저절로 켜지게 하려면 sh deploy/install-agents.sh)");
 else if (!lc) bad("자동 실행에 등록돼 있지 않아요", "sh deploy/install-agents.sh");
-else if (!bridgePid) bad("등록은 돼 있지만 돌고 있지 않아요", `launchctl kickstart gui/${uid}/${BRIDGE_LABEL} · 기록: /tmp/pi-remote.err`);
+else if (!bridgePid) bad("등록은 돼 있지만 돌고 있지 않아요", `launchctl kickstart gui/${uid}/${BRIDGE_LABEL} · 기록: ~/Library/Logs/pi-remote.err`);
 else good(`돌고 있음(프로세스 ${bridgePid})`);
 if (open) good(`포트 ${PORT} 열림`);
 else bad(`포트 ${PORT} 가 열려 있지 않아요`);

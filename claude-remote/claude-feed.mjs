@@ -2230,12 +2230,13 @@ export function runFeed(pane) {
 
   // 같은 훅이 두 군데(전역 설정·플러그인 등)에 걸려 같은 이벤트가 두 번 오면 한 번만
   const seenHooks = new Map();
-  // 받은 훅 기록(원인 찾기용, 칸마다 최근 300줄): 시각 이벤트 도구 대화번호앞 출처
+  // 받은 훅 기록(원인 찾기용, 칸마다 최근 300줄): 날짜 시각 이벤트 도구 대화번호앞 출처
   const hookLog = `${dir}/${pane.replace(/\W/g, "")}.hooks.log`;
   let hookLogLines = 0;
   const logHook = (line) => {
     try {
-      appendFileSync(hookLog, `${new Date().toLocaleTimeString("en-GB")} ${line}\n`);
+      const d = new Date();
+      appendFileSync(hookLog, `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${d.toLocaleTimeString("en-GB")} ${line}\n`);
       if (++hookLogLines % 50 === 0) {
         const ls = readFileSync(hookLog, "utf8").split("\n").filter(Boolean);
         if (ls.length > 400) writeFileSync(hookLog, `${ls.slice(-300).join("\n")}\n`);

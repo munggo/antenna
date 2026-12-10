@@ -44,6 +44,8 @@ import { createVideoUploads, isVideoPath } from "./video-upload.mjs";
 import { createFileUploads } from "./file-upload.mjs";
 import { createVoice } from "./voice.mjs";
 import { tr } from "../pi-extension/lib/lang.mjs";   // 폰에 보내는 글의 언어(PI_REMOTE_LANG)
+import { pruneTabLogs, rotateLog, stampConsole } from "./log-file.mjs";
+stampConsole();   // 브리지 기록 줄마다 날짜·시각(가져온 모듈은 맨 위에서 찍지 않아 여기서 붙여도 빠지는 줄이 없다)
 
 // launchd 로 실행되면 언어 설정이 없어 tmux 가 한글(창 이름 등)을 "_" 로 바꿔 출력한다 → UTF-8 지정.
 // (이 프로세스에서 실행하는 tmux 명령들이 이 환경을 물려받는다)
@@ -739,6 +741,17 @@ function makeThumb(path, size) {
 }
 cleanupImages();
 setInterval(cleanupImages, 6 * 3600_000).unref();
+
+// 브리지 기록(launchd 가 이어 준 ~/Library/Logs/pi-remote.out·.err, deploy/com.munggo.pi-remote.plist)이 5MB 를 넘으면 .1 로 옮겨 적고 비우고,
+// 끝난 탭이 남긴 연결부 기록은 7일 넘게 안 쓰면 지운다
+function cleanupLogs() {
+  rotateLog(1, `${process.env.HOME}/Library/Logs/pi-remote.out`);
+  rotateLog(2, `${process.env.HOME}/Library/Logs/pi-remote.err`);
+  const n = pruneTabLogs(FEED_DIR);
+  if (n) console.log(`[pi-remote] 7일 넘게 안 쓴 탭 기록 ${n}개 정리`);
+}
+cleanupLogs();
+setInterval(cleanupLogs, 6 * 3600_000).unref();
 
 // --- 폰 알림은 맥이 잠겼거나 10분 넘게 맥을 안 만졌을 때만 보냄(사용자 결정 11-12) ---
 // 맥을 쓰는 중(안 잠김 + 10분 안에 키보드·마우스) = 보내지 않음. 상태를 읽지 못하면 보냄(알림을 놓치지 않게).

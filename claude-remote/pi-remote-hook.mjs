@@ -41,7 +41,8 @@ const miss = (event, why) => {
   try {
     const f = feedFile("hook-miss.log");
     if (existsSync(f) && statSync(f).size > 64 * 1024) unlinkSync(f);
-    appendFileSync(f, `${new Date().toLocaleTimeString("en-GB")} ${event} ${why}\n`);
+    const d = new Date();
+    appendFileSync(f, `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${d.toLocaleTimeString("en-GB")} ${event} ${why}\n`);
   } catch {
     /* 기록 실패는 무시 */
   }

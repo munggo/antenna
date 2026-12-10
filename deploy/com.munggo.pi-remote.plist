@@ -16,9 +16,9 @@
 	<key>KeepAlive</key>
 	<true/>
 	<key>StandardOutPath</key>
-	<string>/tmp/pi-remote.out</string>
+	<string>__HOME__/Library/Logs/pi-remote.out</string>
 	<key>StandardErrorPath</key>
-	<string>/tmp/pi-remote.err</string>
+	<string>__HOME__/Library/Logs/pi-remote.err</string>
 	<key>WorkingDirectory</key>
 	<string>__ANTENNA_DIR__/server</string>
 </dict>
