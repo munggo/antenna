@@ -113,6 +113,7 @@ run tool-tab "🔐sudo·🔐암호 탭을 채팅 모양으로 그릴 것 읽기:
 run screen "맥 화면: 켜는 설정·앱 명령 거르기·장면 흐름·도우미 컴파일, 진짜 도우미와 끝까지(맥에 넣지 않음)" "$NODE" server/test/screen.test.mjs
 run voice "음성 입력: uv 찾기·힌트 문장·받아쓰기 프로그램 관리(한 번만 띄우기·죽으면 다시·시간 초과·안 쓰면 끄기·묶음째 끄기)·녹음 파일 지우기" "$NODE" server/test/voice.test.mjs
 run video-upload "영상 첨부: 조각으로 받아 크기가 맞을 때만 저장, 크기 한도·넘치거나 모자란 조각·끊긴 연결(받던 것 지움)·영상 경로 확인" "$NODE" server/test/video-upload.test.mjs
+run file-upload "파일 첨부: 원래 이름으로 file-<시각>/ 폴더에 저장, 이름 다듬기·빈 파일·같은 이름, 크기 한도·넘치거나 모자란 조각·끊긴 연결(폴더째 지움)" "$NODE" server/test/file-upload.test.mjs
 run mac-screen-tool "Claude 의 맥 화면 도구: 동작 글 → 명령(사진 픽셀 → 0~1)·키 이름·폰 알림(맥 화면을 누르지 않음)" "$NODE" claude-remote/test/mac-screen.test.mjs
 run assistant "비서 탭 지침: 비서 탭에서만, 대화 시작 때는 늘·메시지 때는 그 대화에 처음만, 사용자 지침 파일 붙이기, 훅이 실제로 냄" "$NODE" claude-remote/test/assistant.test.mjs
 run bg-cli "뒤 탭 명령줄: 인자 풀기, 부른 탭의 세션에 새 탭(시킨 칸·시킨 쪽 ai), 잘못된 부름은 탭을 열지 않음" "$NODE" claude-remote/test/bg-cli.test.mjs

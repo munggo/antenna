@@ -104,32 +104,45 @@ extension TerminalSession {
         return path
     }
 
-    /// 영상 파일을 조각으로 맥에 올리고 저장한 경로를 받는다. 맥이 중간에 실패로 답하면 남은 조각은 보내지 않는다
+    /// 영상 파일을 조각으로 맥에 올리고 저장한 경로를 받는다
     @MainActor
     func uploadVideoFile(_ file: URL, progress: @escaping @MainActor (Double) -> Void) async throws -> String {
-        let size = (try FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.intValue ?? 0
-        guard size > 0 else { throw VideoPrep.Failure.noVideo }
+        guard Self.fileSize(file) > 0 else { throw VideoPrep.Failure.noVideo }
+        return try await uploadChunked(file, kind: "video", failText: String(localized: "영상을 올리지 못했어요"), progress: progress)
+    }
+
+    /// 파일을 조각으로 맥에 올리고 저장한 경로를 받는다(kind: video | file → '<kind>-start'·'-chunk'·'-end', 맥의 답은 '<kind>-saved').
+    /// extra 는 시작 메시지에 더할 값(파일의 원래 이름 등). 맥이 중간에 실패로 답하면 남은 조각은 보내지 않는다
+    @MainActor
+    func uploadChunked(_ file: URL, kind: String, extra: [String: Any] = [:], failText: String,
+                       progress: @escaping @MainActor (Double) -> Void) async throws -> String {
+        let size = Self.fileSize(file)
         let id = UUID().uuidString
         // 느린 망(VPN)도 견디게: 2분 + 초당 100KB 기준
         let r = try await exchange(id: id, timeout: 120 + Double(size) / 100_000) {
-            try await self.sendNow(["type": "video-start", "id": id, "size": size])
+            try await self.sendNow(extra.merging(["type": "\(kind)-start", "id": id, "size": size]) { _, mine in mine })
             let h = try FileHandle(forReadingFrom: file)
             defer { try? h.close() }
             var sent = 0
             while sent < size, self.replyPending(id) {
                 try Task.checkCancellation()
                 guard let chunk = try h.read(upToCount: Self.chunkBytes), !chunk.isEmpty else { break }
-                try await self.sendNow(["type": "video-chunk", "id": id, "data": chunk.base64EncodedString()])
+                try await self.sendNow(["type": "\(kind)-chunk", "id": id, "data": chunk.base64EncodedString()])
                 sent += chunk.count
                 progress(Double(sent) / Double(size))
             }
             // 늘 끝을 알린다: 다 보냈으면 저장, 칸을 빼 그만뒀으면 크기가 모자라 맥이 받던 파일을 바로 지움(그때 오는 실패 답은 기다리는 이가 없어 버려짐)
-            try await self.sendNow(["type": "video-end", "id": id])
+            try await self.sendNow(["type": "\(kind)-end", "id": id])
         }
         guard let path = r["path"] as? String else {
-            throw VideoPrep.Failure.failed(r["error"] as? String ?? String(localized: "영상을 올리지 못했어요"))
+            throw VideoPrep.Failure.failed(r["error"] as? String ?? failText)
         }
         return path
+    }
+
+    /// 파일 크기(바이트). 읽지 못하면 0
+    nonisolated static func fileSize(_ url: URL) -> Int {
+        ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber)?.intValue ?? 0
     }
 
     /// 맥에 올린 영상의 소리를 받아쓴다(맥의 Whisper, 앱 언어 힌트)

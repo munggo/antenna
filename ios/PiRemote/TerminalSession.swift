@@ -655,7 +655,7 @@ final class TerminalSession: NSObject, ObservableObject {
         videoTasks.removeValue(forKey: id)?.cancel()   // 준비 중인 영상이면 줄이기·올리기를 멈춤
     }
 
-    /// 준비 중인 영상(첨부 칸 id → 작업). 칸을 빼면 멈춘다
+    /// 준비 중인 영상·파일(첨부 칸 id → 작업). 칸을 빼면 멈춘다
     var videoTasks: [String: Task<Void, Never>] = [:]
 
     // MARK: 맥의 답을 id 로 기다리기(영상의 장면 사진·영상 조각·영상 받아쓰기, 12-08)
@@ -1136,7 +1136,7 @@ final class TerminalSession: NSObject, ObservableObject {
             }
             return true
         }
-        if type == "video-saved" || type == "video-text" {
+        if type == "video-saved" || type == "video-text" || type == "file-saved" {
             let id = obj["id"] as? String ?? ""
             DispatchQueue.main.async { self.finishReply(id, .success(obj)) }
             return true

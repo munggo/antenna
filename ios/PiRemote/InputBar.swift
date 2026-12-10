@@ -43,6 +43,7 @@ struct InputBar: View {
     @State private var picked: Set<Int> = []
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var showPhotos = false
+    @State private var showFiles = false   // 폰: 파일 앱에서 고르기(12-10)
     /// 확인 창을 띄운 계정 고르기(auto | personal | personal2 | work). nil 이면 창 없음
     @State private var accountAsk: String? = nil
     /// 클립보드에 새로 복사된 사진이 있으면 "복사한 사진 붙이기" 제안(같은 클립보드는 한 번만)
@@ -273,6 +274,11 @@ struct InputBar: View {
             Text(accountAskMessage)
         }
         .photosPicker(isPresented: $showPhotos, selection: $photoItems, maxSelectionCount: 8, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current)
+        #if os(iOS)
+        .fileImporter(isPresented: $showFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result { session.addPickedFiles(urls) }
+        }
+        #endif
         .onChange(of: photoItems) { items in
             guard !items.isEmpty else { return }
             let picked = items
@@ -622,12 +628,26 @@ struct InputBar: View {
 
     // MARK: - 아랫줄 버튼들
 
-    /// + : 사진 보관함 / 복사한 사진 붙여넣기
+    /// + : 맥 파일 / (폰) 파일 앱 / 사진 보관함 / 복사한 사진 붙여넣기
     private var photoButton: some View {
         Menu {
             Button { startFileMention() } label: {
                 Label("맥 파일 첨부", systemImage: "doc.badge.plus")
             }
+            #if os(iOS)
+            // 폰: 파일 앱(아이폰·iCloud Drive 등)에서 골라 맥에 올려 붙임(12-10 사용자)
+            Button {
+                #if DEBUG
+                if ProcessInfo.processInfo.environment["PI_REMOTE_TEST"] == "attach-file" {
+                    session.addPickedFiles([FileAttach.testFile()])   // 화면 시험: 고르기 창 대신 시험 파일
+                    return
+                }
+                #endif
+                showFiles = true
+            } label: {
+                Label("파일 첨부", systemImage: "paperclip")
+            }
+            #endif
             #if os(macOS)
             // 맥: 사진 파일을 골라 붙임(창에 끌어다 놓거나 ⌘V 로 붙여도 됨)
             Button { MacAttach.pickFiles(to: session) } label: {
@@ -1568,8 +1588,8 @@ struct AttachmentChip: View {
                 case .preparing, .uploading:
                     ZStack {
                         RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.black.opacity(0.35))
-                        if let v = attachment.video, v.progress > 0 {
-                            Text(verbatim: "\(Int(v.progress * 100))%")
+                        if progress > 0 {
+                            Text(verbatim: "\(Int(progress * 100))%")
                                 .font(.system(size: 13, weight: .semibold).monospacedDigit())
                                 .foregroundColor(.white)
                         } else {
@@ -1630,6 +1650,9 @@ struct AttachmentChip: View {
         .padding(.top, 4)
         .padding(.trailing, 4)
     }
+
+    /// 올리는 진행(영상은 줄이기까지 함께, 파일은 올리기만)
+    private var progress: Double { attachment.video?.progress ?? attachment.progress }
 
     private var stateName: String {
         switch attachment.state {

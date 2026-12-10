@@ -18,8 +18,11 @@ struct Attachment: Identifiable, Equatable {
     /// 영상이면 그 정보(12-08). 준비가 끝나면 state 의 경로는 맥에 저장한 영상
     var video: VideoInfo?
     /// 사진·영상이 아닌 맥 파일·폴더의 경로(맥 앱에서 끌어다 놓은 것, 12-09). 맥에 이미 있어 올리지 않고, 보낼 때 경로 글로 들어간다.
-    /// preview 는 그 파일의 Quick Look 섬네일이나 아이콘
+    /// preview 는 그 파일의 Quick Look 섬네일이나 아이콘.
+    /// 폰의 파일 앱에서 고른 것(12-10)은 올리는 동안 원래 이름, 맥에 올라가면 맥에 저장된 경로(FileAttach.swift)
     var file: String? = nil
+    /// 폰에서 고른 파일을 맥에 올리는 진행(0~1, 칸에 % 로 보임)
+    var progress: Double = 0
 
     var path: String? { if case .ready(let p) = state { return p } else { return nil } }
     /// 함께 넣을 사진 경로: 사진은 자기, 영상은 장면 사진들, 파일 칩은 없음

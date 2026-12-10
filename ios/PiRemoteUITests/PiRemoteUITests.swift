@@ -3490,6 +3490,67 @@ final class PiRemoteUITests: XCTestCase {
         shot("aal-done")
     }
 
+    /// AAQ. 파일 첨부(12-10): + 메뉴 '파일 첨부'로 파일 앱 고르기 창이 뜨고(취소로 닫음), 시험 모드에서는 고른 셈 치는 시험 파일
+    ///      (이름에 빈칸·한글, 조각 셋이 되는 약 1.1MB)이 이름이 붙은 파일 칩으로 떠서 맥에 올라가 '준비됨'.
+    ///      보내면 맥(가짜 대화 탭)에 '"맥에 저장된 경로" 본문'이 가고, 맥의 파일은 원래 이름·첫 줄·크기가 같아야 한다
+    func testAAQ_FileAttach() throws {
+        guard let wins = try? String(contentsOfFile: "/tmp/ptest/cache-wins", encoding: .utf8),
+              let win = wins.split(separator: " ").compactMap({ Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) }).last
+        else { throw XCTSkip("가짜 대화 탭 준비 안 됨") }
+        // ① 진짜 고르기 창이 뜨는지만 보고 닫음
+        openTab(win)
+        let plus = el("plusMenu")
+        XCTAssertTrue(plus.waitForExistence(timeout: 20), "+ 단추가 보여야 함")
+        plus.tap()
+        XCTAssertTrue(app.buttons["파일 첨부"].waitForExistence(timeout: 5), "+ 메뉴에 파일 첨부가 있어야 함")
+        app.buttons["파일 첨부"].tap()
+        let cancel = app.buttons["취소"]
+        guard cancel.waitForExistence(timeout: 15) else {
+            print("[AAQ] 고르기 창 화면 트리:\n\(app.debugDescription)")
+            XCTFail("파일 고르기 창이 떠야 함")
+            return
+        }
+        shot("aaq-picker")
+        cancel.tap()
+
+        // ② 시험 파일을 고른 셈 치고 올리기 → 보내기
+        relaunch(test: "attach-file")
+        let sent = "/tmp/ptest/cache2-sent"
+        try? FileManager.default.removeItem(atPath: sent)
+        openTab(win)
+        XCTAssertTrue(plus.waitForExistence(timeout: 20), "+ 단추가 보여야 함")
+        plus.tap()
+        XCTAssertTrue(app.buttons["파일 첨부"].waitForExistence(timeout: 5), "+ 메뉴에 파일 첨부가 있어야 함")
+        app.buttons["파일 첨부"].tap()
+        let chip = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'attachmentThumb' AND label == '시험 보고서.txt'")).firstMatch
+        XCTAssertTrue(chip.waitForExistence(timeout: 10), "파일 이름이 붙은 칩이 입력창에 떠야 함")
+        let t0 = Date()
+        let ready = expectation(for: NSPredicate(format: "value == 'ready'"), evaluatedWith: chip)
+        XCTAssertEqual(XCTWaiter().wait(for: [ready], timeout: 60), .completed, "파일이 맥에 올라가 '준비됨'이 돼야 함(현재: \(chip.value ?? "-"))")
+        print(String(format: "[AAQ] 파일 올리기 %.1f초", Date().timeIntervalSince(t0)))
+        shot("aaq-chip")
+
+        let input = el("composerInput")
+        input.tap()
+        input.typeText("파일 시험")
+        el("sendButton").tap()
+        let got = expectation(for: NSPredicate { _, _ in FileManager.default.fileExists(atPath: sent) }, evaluatedWith: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [got], timeout: 10), .completed, "맥의 탭이 메시지를 받아야 함")
+        let line = (try? String(contentsOfFile: sent, encoding: .utf8)) ?? ""
+        let text = ((try? JSONSerialization.jsonObject(with: Data((line.split(separator: "\n").last ?? "").utf8))) as? [String: Any])?["text"] as? String ?? ""
+        guard let m = text.range(of: #"^"(/\S+/\.cache/pi-remote/file-\d+/시험 보고서\.txt)" 파일 시험$"#, options: .regularExpression) else {
+            XCTFail("'\"맥 경로\" 본문' 모양으로 가야 함(받은 글: \(text.prefix(300)))")
+            return
+        }
+        let path = String(text[m].dropFirst().prefix { $0 != "\"" })
+        let saved = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
+        XCTAssertTrue(saved.hasPrefix("antenna 파일 첨부 시험\n"), "맥에 저장된 파일의 첫 줄이 같아야 함(\(path))")
+        XCTAssertTrue(saved.utf8.count >= 1_100_000 && saved.utf8.count < 1_100_100 && saved.hasSuffix("\n"), "맥의 파일 크기가 같아야 함(현재 \(saved.utf8.count))")
+        let dir = (path as NSString).deletingLastPathComponent
+        XCTAssertEqual((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? [], ["시험 보고서.txt"], "폴더에 받던 조각(.part)이 남지 않아야 함")
+        try? FileManager.default.removeItem(atPath: dir)   // 정리: 맥에 올린 시험 파일
+    }
+
     /// AAK. 영상 첨부(12-08): 사진 보관함에서 영상을 고르면 칸에 ▶·길이와 진행률이 보이고, 줄여 맥에 올리고 소리까지 받아쓴 뒤 '준비됨'.
     ///      보내면 말풍선에 영상 칸(장면 그림·받아쓴 말)이 뜨고, 맥(가짜 대화 탭)에는 영상 묶음 글(영상 경로·장면 사진 '@경로'·받아쓴 말)과 본문이 간다.
     ///      맥에 저장한 영상은 1280px 이하로 줄어 있어야 한다. 시험 영상은 test/app.sh 가 시뮬레이터 사진 보관함에 한 번 넣어 둔다(ffmpeg 필요)

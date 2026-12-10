@@ -13,7 +13,7 @@ import pty from "node-pty";
 import { execSync, execFile, execFileSync } from "node:child_process";
 import { dirname } from "node:path";
 import { createConnection } from "node:net";
-import { closeSync, existsSync, openSync, readSync, writeFileSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, unlinkSync } from "node:fs";
+import { closeSync, existsSync, openSync, readSync, writeFileSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, unlinkSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { userInfo } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -41,6 +41,7 @@ import { loadPiAuth, PI_AUTH_FILE, USAGE_AUTH_FILE, usageToken } from "./usage-a
 import { acceptFolderTrust } from "./folder-trust.mjs";
 import { ensureHelper, handleScreen, screenEnabled } from "./screen.mjs";
 import { createVideoUploads, isVideoPath } from "./video-upload.mjs";
+import { createFileUploads } from "./file-upload.mjs";
 import { createVoice } from "./voice.mjs";
 import { tr } from "../pi-extension/lib/lang.mjs";   // 폰에 보내는 글의 언어(PI_REMOTE_LANG)
 
@@ -650,11 +651,13 @@ function cleanupImages() {
   for (const dir of [IMG_DIR, THUMB_DIR]) {
     try {
       for (const f of readdirSync(dir)) {
-        // 폰에서 올린 사진·영상과 그 썸네일(img-…·vid-…), 답 속 경로로 본 맥 그림의 사본(mac-…)
-        if (!f.startsWith("img-") && !(dir === IMG_DIR && f.startsWith("vid-")) && !(dir === THUMB_DIR && f.startsWith("mac-"))) continue;
+        // 폰에서 올린 사진·영상·파일과 그 썸네일(img-…·vid-…·file-… 폴더), 답 속 경로로 본 맥 그림의 사본(mac-…)
+        const file = dir === IMG_DIR && f.startsWith("file-");
+        if (!f.startsWith("img-") && !(dir === IMG_DIR && f.startsWith("vid-")) && !file && !(dir === THUMB_DIR && f.startsWith("mac-"))) continue;
         const p = `${dir}/${f}`;
         if (Date.now() - statSync(p).mtimeMs > IMG_KEEP_MS) {
-          unlinkSync(p);
+          if (file) rmSync(p, { recursive: true, force: true });
+          else unlinkSync(p);
           n++;
         }
       }
@@ -1371,6 +1374,7 @@ wss.on("connection", (ws, req) => {
 
   const winTimer = setInterval(pushWindows, 1000);
   const videoUploads = createVideoUploads({ dir: IMG_DIR, log: (m) => console.log(`[pi-remote] ${m}`) });
+  const fileUploads = createFileUploads({ dir: IMG_DIR, log: (m) => console.log(`[pi-remote] ${m}`) });
   pushWindows();
 
   // tmux 종료(세션 없음/detach) → 소켓 닫기
@@ -1725,6 +1729,20 @@ wss.on("connection", (ws, req) => {
           }
           return;
         }
+        // 파일(12-10): 폰의 파일 앱에서 고른 것을 영상처럼 조각으로 받아 원래 이름으로 저장한다(file-upload.mjs → file-saved).
+        // 보낼 때 앱이 그 경로를 글로 넣는다(맥 앱의 파일 칩과 같은 모양)
+        if (msg.type === "file-start" || msg.type === "file-chunk" || msg.type === "file-end") {
+          const id = typeof msg.id === "string" ? msg.id : "";
+          try {
+            if (msg.type === "file-start") fileUploads.start(id, msg.size, msg.name);
+            else if (msg.type === "file-chunk") fileUploads.chunk(id, msg.data);
+            else ws.send(JSON.stringify({ type: "file-saved", id, path: fileUploads.end(id) }));
+          } catch (e) {
+            console.warn(`[pi-remote] 파일 받기 실패: ${e.message}`);
+            if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: "file-saved", id, error: e.message }));
+          }
+          return;
+        }
         if (msg.type === "video-text") {
           const id = typeof msg.id === "string" ? msg.id : "";
           const reply = (o) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: "video-text", id, ...o })); };
@@ -1921,6 +1939,7 @@ wss.on("connection", (ws, req) => {
     usageApps.delete(sendUsage);
     clearInterval(winTimer);
     videoUploads.abortAll();   // 받다 만 영상은 지움(앱은 끊기면 실패로 보이고 다시 올림)
+    fileUploads.abortAll();    // 받다 만 파일도
     closeFeed();
     try {
       term.kill();
