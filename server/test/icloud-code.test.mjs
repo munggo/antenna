@@ -17,6 +17,9 @@ ok(codeWindows([helper(), { owner: "Google Chrome", w: 1400, h: 900 }]).length =
 ok(codeWindows([helper("Passwords Extension Helper")]).length === 1 && codeWindows([helper("PasswordManagerBrowserExtensionHelper")]).length === 1, "영어·프로그램 이름도 찾음");
 ok(codeWindows([helper(undefined, 30, 20)]).length === 0, "작은 표시는 창으로 보지 않음");
 ok(codeWindows([{ owner: "Passwords", w: 800, h: 600 }, null, "x"]).length === 0 && codeWindows(null).length === 0, "다른 프로그램·이상한 값은 무시");
+// 12-10 실제 맥: 창 목록에 이름이 빠져 번호로 채운 이름은 '암호 확장 보조 프로그램(Google Chrome)' 이었다
+ok(codeWindows([{ owner: "암호 확장 보조 프로그램(Google Chrome)", bundle: "com.apple.PasswordManagerBrowserExtensionHelper", w: 480, h: 228 }]).length === 1, "이름이 빠져 번들 ID 로 채운 창도 찾음");
+ok(codeWindows([{ bundle: "com.apple.Passwords", w: 480, h: 228 }]).length === 0, "다른 번들 ID 는 무시");
 
 // 2. 코드 찾기
 const texts = (code) => ["Chrome에서 암호 자동 완성 활성화", "암호 자동 완성을 활성화하려면 이 확인 코드를 Chrome 확장 프로그램에 입력하십시오.", code, "확인 코드", "완료"];

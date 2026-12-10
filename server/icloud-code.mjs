@@ -18,9 +18,9 @@ export const CHROME_ID = "com.google.Chrome";
 /** 화면 파일의 자리 표시('1 2 3   4 5 6'): 아직 코드가 채워지지 않은 것 */
 const PLACEHOLDER = "123456";
 
-/** 창 목록 중 확인 코드 창(작은 표시가 아닌 것) */
+/** 창 목록 중 확인 코드 창(작은 표시가 아닌 것). 12-10 실제 맥: 이 창은 목록에 프로그램 이름이 빠져 있어 번들 ID 로 찾는다(mac-prompts JXA 가 채움) */
 export function codeWindows(list) {
-  return (Array.isArray(list) ? list : []).filter((w) => HELPER_OWNERS.has(w?.owner) && w.w >= 200 && w.h >= 100);
+  return (Array.isArray(list) ? list : []).filter((w) => (HELPER_OWNERS.has(w?.owner) || w?.bundle === HELPER_ID) && w.w >= 200 && w.h >= 100);
 }
 
 /** 창의 글들 → 확인 코드(숫자 6자리) | null. 빈칸을 빼고 숫자 6자리뿐인 글이 딱 하나일 때만 */

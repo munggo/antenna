@@ -16,9 +16,18 @@ import { tr } from "../pi-extension/lib/lang.mjs";   // 폰에 보내는 글의 
 const OWNER = "UserNotificationCenter";
 /** 비밀번호를 묻는 창의 프로그램(12-09 사용자 요청): 관리자 권한·키체인 창(SecurityAgent), 앱이 띄우는 Touch ID·암호 창(coreautha) */
 const PASSWORD_OWNERS = new Set(["SecurityAgent", "coreautha"]);
+// 창 목록에 프로그램 이름이 빠진 창(12-10 실제 맥: iCloud 암호 확장의 확인 코드 창)은 프로그램 번호로 이름과 번들 ID 를 채운다
 const JXA = `ObjC.import("CoreGraphics");
+ObjC.import("AppKit");
 const ws = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly | $.kCGWindowListExcludeDesktopElements, $.kCGNullWindowID))) || [];
-JSON.stringify(ws.map((w) => ({ owner: w.kCGWindowOwnerName, w: Math.round(w.kCGWindowBounds.Width), h: Math.round(w.kCGWindowBounds.Height) })));`;
+JSON.stringify(ws.map((w) => {
+  const o = { owner: w.kCGWindowOwnerName, w: Math.round(w.kCGWindowBounds.Width), h: Math.round(w.kCGWindowBounds.Height) };
+  if (!o.owner && w.kCGWindowOwnerPID) {
+    const a = $.NSRunningApplication.runningApplicationWithProcessIdentifier(w.kCGWindowOwnerPID);
+    if (!a.isNil()) { o.owner = ObjC.unwrap(a.localizedName); o.bundle = ObjC.unwrap(a.bundleIdentifier); }
+  }
+  return o;
+}));`;
 
 /** 권한 기록에서 늘 나오지만 창을 띄우지 않는 확인(osascript 가 켜질 때마다 하는 입력 감시 확인, 묻지 않는 전체 디스크 확인) */
 const NOISE = new Set(["kTCCServiceListenEvent", "kTCCServiceSystemPolicyAllFiles", "kTCCServiceDeveloperTool"]);
