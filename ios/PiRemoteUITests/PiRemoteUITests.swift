@@ -3551,6 +3551,65 @@ final class PiRemoteUITests: XCTestCase {
         try? FileManager.default.removeItem(atPath: dir)   // 정리: 맥에 올린 시험 파일
     }
 
+    /// AAR. 로그인이 풀린 Claude Code 탭(12-10 사용자 보고: 'Login expired · Please run /login' 과 이어서 친 /login 창이 맥 터미널에만 보였다).
+    ///      가짜 Claude Code 탭(셸도는탭)에 로그인 만료 오류 답을 적게 하면(신호 파일 expire):
+    ///      ① 대화 보기에 '로그인이 풀려' 카드  ② 터미널 보기에서도 같은 카드  ③ '다시 로그인'을 누르면 맥 탭에 /login 이 들어가고,
+    ///      뜬 로그인 창(키 안내가 소문자인 2.1.341 모양)이 '맥 화면: Login' 카드로(터미널 보기·대화 보기 모두)
+    ///      ④ 카드에서 1번 → 주소와 코드 칸 카드 → 입력창에 코드를 써 보내면 맥 칸에 들어가 로그인됨(가짜가 받은 코드를 파일에 적음)
+    func testAAR_LoginCards() throws {
+        guard let text = try? String(contentsOfFile: "/tmp/ptest/bg-wins", encoding: .utf8) else { throw XCTSkip("가짜 Claude Code 탭 준비 안 됨") }
+        let n = text.split(separator: " ").compactMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        let fk = "/tmp/antenna-app-test/fake"
+        guard n.count == 4, FileManager.default.fileExists(atPath: fk) else { throw XCTSkip("가짜 Claude Code 탭 준비가 이상함: \(text)") }
+        let codeFile = "\(fk)/login-code"
+        try? FileManager.default.removeItem(atPath: codeFile)
+        relaunch(test: "")
+        openTab(n[3])   // 가짜 Claude Code 가 도는 탭
+        XCTAssertTrue(el("composerInput").waitForExistence(timeout: 15), "가짜 Claude Code 탭이 열려야 함")
+        let card = el("questionCard"), qtext = el("questionText"), toggle = el("viewToggle")
+        let says = { (part: String) in NSPredicate(format: "label CONTAINS %@", part) }
+        let setView = { (mode: String) in
+            if (toggle.value as? String) != mode { toggle.tap() }
+            let to = self.expectation(for: NSPredicate(format: "value == %@", mode), evaluatedWith: toggle)
+            XCTAssertEqual(XCTWaiter().wait(for: [to], timeout: 5), .completed, "\(mode) 보기로 바뀌어야 함")
+        }
+        setView("chat")
+
+        // ① 로그인 만료 → 대화 보기에 카드
+        XCTAssertTrue(FileManager.default.createFile(atPath: "\(fk)/expire", contents: Data()), "로그인 만료 신호를 만들 수 있어야 함")
+        let expired = expectation(for: says("로그인이 풀려"), evaluatedWith: qtext)
+        XCTAssertEqual(XCTWaiter().wait(for: [expired], timeout: 20), .completed, "로그인이 풀리면 대화 보기에 카드가 떠야 함")
+        XCTAssertTrue(el("questionOption-0").label.contains("다시 로그인"), "첫 선택지는 '다시 로그인'(현재: \(el("questionOption-0").label))")
+        shot("aar-login-expired-chat")
+        // ② 터미널 보기에서도 같은 카드
+        setView("terminal")
+        XCTAssertTrue(card.exists && qtext.label.contains("로그인이 풀려"), "터미널 보기에서도 카드가 보여야 함")
+        XCTAssertTrue(el("questionOption-0").isHittable, "터미널 보기에서도 카드의 선택지를 누를 수 있어야 함")
+        shot("aar-login-expired-terminal")
+
+        // ③ 다시 로그인 → 맥에 /login, 뜬 로그인 창이 카드로(터미널 보기에서 먼저 봄)
+        el("questionOption-0").tap()
+        let loginWin = expectation(for: says("맥 화면: Login"), evaluatedWith: qtext)
+        XCTAssertEqual(XCTWaiter().wait(for: [loginWin], timeout: 20), .completed, "/login 으로 뜬 로그인 창이 터미널 보기에서도 카드로 보여야 함(현재: \(qtext.label.prefix(80)))")
+        shot("aar-login-window-terminal")
+        setView("chat")
+        XCTAssertTrue(card.exists && qtext.label.contains("맥 화면: Login"), "대화 보기에서도 로그인 창 카드가 보여야 함")
+        shot("aar-login-window-chat")
+
+        // ④ 1번(구독 계정) → 주소와 코드 칸 카드 → 입력창으로 코드를 보냄
+        let sub = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'questionOption-' AND label CONTAINS 'Claude account'")).firstMatch
+        XCTAssertTrue(sub.waitForExistence(timeout: 5), "로그인 창 카드에 '1. Claude account …' 선택지가 있어야 함")
+        sub.tap()
+        let codeCard = expectation(for: says("oauth/authorize"), evaluatedWith: qtext)
+        XCTAssertEqual(XCTWaiter().wait(for: [codeCard], timeout: 20), .completed, "주소와 코드 칸 카드가 떠야 함(현재: \(qtext.label.prefix(80)))")
+        shot("aar-login-code")
+        send("code-aar-123")
+        let deadline = Date().addingTimeInterval(10)
+        while Date() < deadline, ((try? String(contentsOfFile: codeFile, encoding: .utf8)) ?? "") != "code-aar-123" { usleep(300_000) }
+        XCTAssertEqual((try? String(contentsOfFile: codeFile, encoding: .utf8)) ?? "", "code-aar-123", "입력창에 쓴 코드가 맥 로그인 칸에 들어가야 함")
+        XCTAssertTrue(waitGone(card, 10), "로그인되면 카드가 사라져야 함")
+    }
+
     /// AAK. 영상 첨부(12-08): 사진 보관함에서 영상을 고르면 칸에 ▶·길이와 진행률이 보이고, 줄여 맥에 올리고 소리까지 받아쓴 뒤 '준비됨'.
     ///      보내면 말풍선에 영상 칸(장면 그림·받아쓴 말)이 뜨고, 맥(가짜 대화 탭)에는 영상 묶음 글(영상 경로·장면 사진 '@경로'·받아쓴 말)과 본문이 간다.
     ///      맥에 저장한 영상은 1280px 이하로 줄어 있어야 한다. 시험 영상은 test/app.sh 가 시뮬레이터 사진 보관함에 한 번 넣어 둔다(ffmpeg 필요)

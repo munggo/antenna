@@ -43,9 +43,55 @@ if (a1 === "--feed") {
   // 모드 줄의 '· 1 shell · 2 local agents' 는 연결부가 읽어 탭에 '셸 1개 · 에이전트 2개'로 적는다(앱 서랍의 '백그라운드 작업 3')
   const MODE = "  ⏵⏵ auto mode on · 1 shell · 2 local agents";
   process.stdout.write(`⏺ 답\n${"─".repeat(60)}\n❯ \n${"─".repeat(60)}\n${MODE}`);
+  // 로그인(12-10 실제 Claude Code 2.1.341 모양): <폴더>/expire 가 생기면 '로그인 만료' 오류 답을 기록에 적고 화면에 그 줄을 보임.
+  // 입력창에 /login 이 들어오면 로그인 방법 창(키 안내가 소문자) → 1 이나 Enter 면 주소와 코드 칸 → 코드를 치고 Enter 면 코드를 <폴더>/login-code 에
+  // 적고 '로그인 성공' 줄을 보인 뒤 이 칸의 연결부에 auth_success 알림 훅을 보냄. Esc 면 창을 닫음
+  let loginNote = "";           // 대화 아래에 보이는 줄('∷ Login expired …' 이나 '⎿  Login successful')
+  let login = null;             // null | "method" | "url"
+  let typedLogin = false;       // 입력창에 /login 이 들어옴(Enter 를 기다림)
+  let code = "";
+  const URL = "https://claude.ai/oauth/authorize?code=true&client_id=00000000-1111-2222-3333-444444444444&response_type=code&state=st4te";
   // 입력창에 /compact 가 들어오면 진짜처럼 압축한다(실제 Claude Code 2.1.326 에서 본 순서): 진행 줄 '✽ Compacting conversation… (Ns · …)' 을 8초 보이고,
   // 대화 기록에 압축이 끝났다는 줄과 요약 줄을 적은 뒤 끝난 화면으로. 앱의 '대화를 압축하는 중' 표시를 시험한다(앱 화면 시험 XX)
-  const draw = (progress) => process.stdout.write(`\x1b[H${["⏺ 답", progress, "─".repeat(60), "❯ ", "─".repeat(60), MODE].map((r) => `${r}\x1b[K`).join("\r\n")}\x1b[J`);
+  const draw = (progress) => {
+    const box = "─".repeat(44);
+    const rows = login === "method"
+      ? ["❯ /login", "", "─".repeat(60), "  Login", "", "  Claude Code can be used with your Claude subscription or billed based on API usage through your Console account.", "",
+        "  Select login method:", "", "  ❯ 1. Claude account with subscription · Individual, Team, or Enterprise", "    2. Anthropic Console account · API usage billing",
+        "    3. 3rd-party platform · Bedrock, Microsoft Foundry, Google Vertex AI", "", "  esc to cancel"]
+      : login === "url"
+        ? ["❯ /login", "", "─".repeat(60), "  Login", "", "  Browser didn't open? Use the url below to sign in (c to copy)", "", URL, "",
+          "  Paste code here if prompted", "  ╭" + box + "╮", "  │ " + code.padEnd(42) + " │", "  ╰" + box + "╯", "", "  esc to cancel"]
+        : ["⏺ 답", ...(loginNote ? [loginNote] : []), progress, "─".repeat(60), "❯ ", "─".repeat(60), MODE];
+    process.stdout.write(`\x1b[H${rows.map((r) => `${r ?? ""}\x1b[K`).join("\r\n")}\x1b[J`);
+  };
+  const authHook = () => {
+    const sock = `${process.env.HOME}/.cache/pi-remote/feed/${String(process.env.TMUX_PANE ?? "").replace(/\W/g, "")}.sock`;
+    if (!existsSync(sock)) return;
+    const c = createConnection(sock);
+    c.on("error", () => {});
+    c.on("connect", () => c.end(`${JSON.stringify({ cmd: "hook", event: { hook_event_name: "Notification", notification_type: "auth_success", message: "Login successful" } })}\n`));
+  };
+  const closeLogin = () => {
+    login = null;
+    if (process.stdin.isTTY) process.stdin.setRawMode(false);
+  };
+  const loginKey = (k) => {
+    if (k === "\x1b") { closeLogin(); return draw(""); }
+    if (login === "method") {
+      if (k === "1" || k === "\r") { login = "url"; code = ""; }
+      return draw("");
+    }
+    if (k === "\r") {
+      writeFileSync(`${dir}/login-code`, code);
+      closeLogin();
+      loginNote = "  ⎿  Login successful";
+      draw("");
+      return authHook();
+    }
+    code += k.replace(/[\r\n]/g, "");
+    draw("");
+  };
   let compacting = null;
   const compact = () => {
     if (compacting) return;
@@ -65,8 +111,31 @@ if (a1 === "--feed") {
   };
   process.stdin.on("data", (d) => {
     appendFileSync(`${dir}/typed.txt`, d);
+    if (login) return loginKey(String(d));
     if (String(d).includes("/compact")) compact();
+    if (String(d).includes("/login")) typedLogin = true;
+    // 진짜처럼 /login 을 친 뒤 Enter 에서 창을 엶(붙여 넣기와 Enter 가 따로 들어와도 Enter 가 1번 고르기로 먹지 않게).
+    // 창이 떠 있는 동안만 키를 바로 받음(줄 단위면 1·Esc 같은 한 글자 키가 Enter 전까지 오지 않음. 늘 바로 받으면 뒤 작업 시험이 깨짐)
+    if (typedLogin && /[\r\n]/.test(String(d))) {
+      typedLogin = false;
+      login = "method";
+      if (process.stdin.isTTY) process.stdin.setRawMode(true);
+      draw("");
+    }
   });
+  setInterval(() => {
+    if (!existsSync(`${dir}/expire`)) return;
+    unlinkSync(`${dir}/expire`);
+    // 실제 2.1.341 이 남기는 모양: 사람 글 다음에 모델 이름이 '<synthetic>' 인 오류 답(isApiErrorMessage, error authentication_failed)
+    const at = new Date().toISOString(), n = Date.now();
+    appendFileSync(`${dir}/t.jsonl`, [
+      { type: "user", uuid: `ue${n}`, timestamp: at, message: { role: "user", content: "여행 일정 정리해 줘" } },
+      { type: "assistant", uuid: `ae${n}`, timestamp: at, isApiErrorMessage: true, error: "authentication_failed", apiErrorParams: { login_expired: true },
+        message: { id: `me${n}`, model: "<synthetic>", role: "assistant", type: "message", stop_reason: "stop_sequence", content: [{ type: "text", text: "Login expired · Please run /login" }] } },
+    ].map((o) => `${JSON.stringify(o)}\n`).join(""));
+    loginNote = "∷ Login expired · Please run /login";
+    draw("");
+  }, 200);
   setInterval(() => {
     const f = `${dir}/cmd`;
     if (!existsSync(f)) return;

@@ -54,6 +54,27 @@ export const CLOUDFLARE_BLOCK = /\b403\b[\s\S]*Attention Required!?\s*\|\s*Cloud
 /** Claude Code 가 멈춤(Esc·승인 거부·질문 취소)을 사람 글처럼 남기는 줄: '[Request interrupted by user]', 도구 중이면 '… for tool use]' */
 export const INTERRUPT_TEXT = /^\[Request interrupted by user[^\]]*\]$/;
 export const CLOUDFLARE_NOTE = tr("⚠️ 로그인 문제가 아니에요. Anthropic 앞단(Cloudflare)이 이 맥에서 보낸 요청을 잠깐 막은 거예요. /login 하지 말고 몇 분 뒤 다시 보내 주세요. (로그인은 이 맥의 탭들이 같이 써서, 다른 계정으로 로그인하면 다른 탭까지 그 계정으로 바뀌어요)", "⚠️ This is not a login problem. Anthropic's front end (Cloudflare) briefly blocked requests from this Mac. Don't run /login; send it again in a few minutes. (Tabs on this Mac share one login, so logging in with another account switches the other tabs to it too)");
+/** 로그인이 풀려 멈춘 답인지: 'Login expired · Please run /login'·'Not logged in · Please run /login' 같은 오류 답(2.1.341).
+ *  Cloudflare 가 잠깐 막은 403 도 같은 글을 붙이지만 로그인 문제가 아니라 뺀다(CLOUDFLARE_NOTE) */
+export const loginNeeded = (err) => /Please run \/login/i.test(String(err ?? "")) && !CLOUDFLARE_BLOCK.test(String(err ?? ""));
+export const LOGIN_AGAIN = tr("다시 로그인", "Log in again");
+export const LOGIN_LATER = tr("나중에", "Later");
+/** 로그인이 풀렸을 때 폰 카드(12-10 사용자 요청: 맥 터미널에만 보여 늦게 알았다). token: 이 탭이 따로 받은 장기 토큰으로 켜짐
+ *  (그런 탭에서 /login 하면 토큰 대신 이 맥의 공용 로그인을 쓰게 되어 계정이 섞인다) → 알리기만 */
+export function loginCard(err, { token = false } = {}) {
+  const head = tr("로그인이 풀려 이 탭이 멈췄어요", "Login expired, so this tab stopped");
+  const said = String(err ?? "").trim();
+  if (token) {
+    return {
+      question: `${head}\n${said}\n${tr("이 탭은 따로 받은 장기 토큰으로 켜져 있어 /login 을 하면 안 돼요(토큰 대신 이 맥의 다른 로그인을 쓰게 돼요). 맥에서 토큰을 새로 받아 주세요.", "This tab runs on its own long-lived token, so don't fix it with /login (it would switch to this Mac's shared login). Get a new token on the Mac.")}`,
+      options: [{ label: tr("알겠어요", "OK"), description: "" }],
+    };
+  }
+  return {
+    question: `${head}\n${said}\n${tr("'다시 로그인'을 누르면 이 탭에 /login 을 넣고, 이어서 뜨는 로그인 창도 카드로 보여 드려요. 같은 로그인을 쓰는 다른 탭도 함께 다시 쓸 수 있게 돼요. 이 탭의 계정으로 승인해 주세요.", "Log in again types /login in this tab and shows the login prompt that follows as a card too. Other tabs using the same login get fixed too. Approve with this tab's account.")}`,
+    options: [{ label: LOGIN_AGAIN, description: tr("이 탭에 /login 을 넣어요", "Types /login in this tab") }, { label: LOGIN_LATER, description: tr("카드만 닫아요", "Just closes the card") }],
+  };
+}
 const HOME = process.env.HOME ?? "";
 const TMUX = ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux"].find((p) => existsSync(p)) ?? "tmux";
 const QUESTION_END = /([?？]|까요|나요|습니까)[.!)\s"'」』]*$/;
@@ -1532,6 +1553,7 @@ export function runFeed(pane) {
   const questions = new Map();   // 질문 창: id → {item, qs}
   let screenAsk = null;          // 훅 없이 묻는 맥 화면 창(피드백 초안 종료 안내 등) → 폰 질문 카드 하나: {id, sig, item, press}
   let limitAsk = null;           // 모델 전용 한도(예: Fable)에 걸려 멈춤 → 다른 모델로 이어 갈지 묻는 폰 카드: {id, errId, lim, item}
+  let loginAsk = null;           // 로그인이 풀려 멈춤 → 다시 로그인할지 묻는 폰 카드: {id, errId, token, item}
   let accountAsk = null;         // 계정 사용량 95% 넘음·한도 멈춤 → 그대로 쓸지·바꿀지 묻는 폰 카드(accountCard)
   let exitAsk = null;            // 계정 전환의 /exit 에 '끄면 멈추는 작업' 창이 뜸 → 멈추고 바꿀지 묻는 폰 카드(exitWorkCard, 12-01)
   let parkAsk = null;            // 대화가 뒤 작업으로 넘어감 → 탭으로 되돌릴지 묻는 폰 카드(parkedCard, 12-02): {id, sid, job, item}
@@ -1552,9 +1574,9 @@ export function runFeed(pane) {
   const broadcast = (o) => {
     for (const c of clients) write(c, o);
   };
-  /** 폰에 떠 있어야 할 질문 카드(고르는 질문·화면 창·계정·한도·끄기·뒤 작업). 처음 대화와 카드 다시 보내기가 함께 씀 */
+  /** 폰에 떠 있어야 할 질문 카드(고르는 질문·화면 창·계정·한도·로그인·끄기·뒤 작업). 처음 대화와 카드 다시 보내기가 함께 씀 */
   const cardQuestions = () => [...[...questions.values()].map((q) => q.item), ...(screenAsk ? [screenAsk.item] : []), ...(accountAsk?.item ? [accountAsk.item] : []),
-    ...(limitAsk ? [limitAsk.item] : []), ...(exitAsk ? [exitAsk.item] : []), ...(parkAsk ? [parkAsk.item] : [])];
+    ...(limitAsk ? [limitAsk.item] : []), ...(loginAsk ? [loginAsk.item] : []), ...(exitAsk ? [exitAsk.item] : []), ...(parkAsk ? [parkAsk.item] : [])];
   /** 열린 카드를 다시 보냄(sock 을 주면 그 연결에만). 보낸 카드 수를 돌려줌. 앱은 같은 번호의 카드를 한 번만 그리므로 잃은 카드만 되살아난다
    *  (12-08 사용자 보고: 아티팩트 지우기 확인 창이 맥에 21분 떠 있었는데 폰에는 카드가 없었다. 앱은 탭을 옮길 때 카드를 지우고 그 탭의
    *  처음 대화로 다시 받는데, 그것이 오지 않는 길이 있다. 연결부는 카드가 떠 있다고 여겨 화면 창 카드도 띄우지 않았다) */
@@ -1991,7 +2013,14 @@ export function runFeed(pane) {
     limitAsk = null;
     if (!approvals.size && !questions.size && !screenAsk && tmux("show-options", "-w", "-v", "-t", pane, "@pi_status") === "asking") setStatus(working ? "working" : viewing() ? "" : "yourturn");
   };
+  const loginAskDone = () => {
+    if (!loginAsk) return;
+    broadcast({ t: "question-done", id: loginAsk.id });
+    loginAsk = null;
+    if (!approvals.size && !questions.size && !screenAsk && !limitAsk && tmux("show-options", "-w", "-v", "-t", pane, "@pi_status") === "asking") setStatus(working ? "working" : viewing() ? "" : "yourturn");
+  };
   const openScreenAsk = (d, { now = false } = {}) => {
+    if (/^Login\b/i.test(d.title)) loginAskDone();   // 로그인 창이 떴으면(폰 카드로 고른 것이든 맥에서 친 것이든) 그 창 카드로 이어 감
     const quiet = now || flowNotified;
     const card = dialogCard(d);
     const id = `cc-s-${Date.now()}`;
@@ -2271,6 +2300,8 @@ export function runFeed(pane) {
     } else if (name === "Notification") {
       const type = String(ev.notification_type ?? "");
       if (type === "idle_prompt") return;   // 입력을 기다린다는 알림은 '끝남'으로 이미 표시
+      // 다시 로그인됨: 묻는 일이 아니다(12-10 전에는 이 알림에도 '물어봐요'로 보라 점·알림을 냈다). 로그인 카드는 닫음
+      if (type === "auth_success") return void loginAskDone();
       if (parkedJob) return;   // 대화가 뒤 작업으로 넘어간 동안: 되돌릴지 묻는 카드가 따로 있음(12-02 넘어간 뒤 보라가 남았다)
       setStatus("asking");
       // 폰에 질문·승인 카드가 떠 있으면 그 카드를 열 때 이미 알렸다. Claude Code 는 창이 뜨고 6~7초 뒤 같은 일로 이 알림을 또 보내서
@@ -2770,6 +2801,7 @@ export function runFeed(pane) {
         const id = String(o.id ?? "");
         if (screenAsk?.id === id) return void answerScreenAsk(o);
         if (limitAsk?.id === id) return void answerLimitAsk(o);
+        if (loginAsk?.id === id) return void answerLoginAsk(o);
         if (accountAsk?.id === id) return void answerAccountAsk(o);
         if (exitAsk?.id === id) return void answerExitAsk(o);
         if (parkAsk?.id === id) return void answerParkAsk(o);
@@ -4022,6 +4054,65 @@ export function runFeed(pane) {
     logHook(`모델 한도 카드: ${lim.family} 한도`);
     askNotify("choice", tr(`${lim.family} 한도에 걸렸어요`, `Hit the ${lim.family} limit`), tr("다른 모델로 바꿔 이어 할지 골라 주세요", "Choose whether to switch models and continue"));
   }, Number(process.env.PI_REMOTE_LIMIT_TICK_MS ?? 3000));
+
+  // ── 로그인이 풀려 멈추면 폰 카드·알림(12-10 사용자 요청: 'Login expired · Please run /login' 이 맥 터미널에만 보여 늦게 알았다) ──
+  // 마지막 답이 그 오류이면 한 번 연다(같은 오류 답에는 한 번만, '나중에'를 골라도 다시 열지 않음). 연결부가 켜질 때 이미 있던 오류 답과
+  // 화면에 그 뒤로 'Login successful' 이 보이는 것은 열지 않는다(다시 로그인한 뒤 새 글을 보내기 전에 연결부가 다시 켜진 때).
+  // 다시 로그인되면(auth_success 알림)·새 글이 들어가면·로그인 창이 뜨면(그 창 카드로 이어 감) 닫는다
+  let loginBase;                // 연결부가 대화 기록을 처음 읽었을 때의 마지막 답 번호
+  let loginAskedFor = null;     // 카드를 연 오류 답의 번호
+  /** 이 탭이 따로 받은 장기 토큰으로 켜졌는지(값은 보지 않고 있는지만) */
+  const tabOnToken = () => {
+    try {
+      const p = claudeProc();
+      return !!p && /(^|\s)CLAUDE_CODE_OAUTH_TOKEN=\S/.test(sh("ps", ["eww", "-o", "command=", "-p", p.pid]));
+    } catch {
+      return false;
+    }
+  };
+  // 기록은 여기서 읽지 않는다(이미 읽힌 것만 봄): 따로 읽으면 훅·작업 중 바로잡기가 기록을 읽는 때와 엇갈렸다(작업 중 바로잡기 시험).
+  // 오류 답으로 멈춘 뒤에는 화면이 쉬고 있어 모델 한도 감시가 3초마다 읽어 준다
+  setInterval(() => {
+    if (switching || switchQueued || !transcript) return;
+    const errId = conv.lastAnswerId();
+    const err = conv.lastAnswerError();
+    if (loginBase === undefined) return void (loginBase = errId);
+    const need = !!errId && loginNeeded(err);
+    if (loginAsk && (!need || loginAsk.errId !== errId)) loginAskDone();   // 새 글이 들어감
+    if (!need || errId === loginBase || loginAskedFor === errId || loginAsk || approvals.size || questions.size) return;
+    const scr = screenNow();
+    loginAskedFor = errId;
+    if (scr.lastIndexOf("Login successful") > scr.lastIndexOf("Please run /login")) return;   // 맥에서 이미 다시 로그인함
+    // 오류 답으로 끝난 차례는 끝 훅이 오지 않아 '작업 중'으로 남는다(30초 뒤 바로잡기 전까지 앱에 작업 중). 화면이 쉬고 있으면 지금 내려놓음
+    if (working && !screenBusy(scr)) {
+      working = false;
+      workSince = null;
+      broadcast({ t: "working", value: false });
+    }
+    const token = tabOnToken();
+    const card = loginCard(err, { token });
+    const id = `cc-g-${Date.now()}`;
+    loginAsk = { id, errId, token, item: { id, question: card.question, options: card.options, multiSelect: false, since: Date.now() } };
+    broadcast({ t: "question", question: loginAsk.item });
+    setStatus("asking");
+    logHook(`로그인 카드: ${String(err).slice(0, 60)}${token ? "(장기 토큰 탭이라 알리기만)" : ""}`);
+    askNotify("choice", tr("로그인이 풀려 멈췄어요", "Login expired and the tab stopped"), token ? tr("이 탭은 장기 토큰을 새로 받아야 해요", "This tab needs a new long-lived token") : tr("다시 로그인할지 골라 주세요", "Choose whether to log in again"));
+  }, Number(process.env.PI_REMOTE_LIMIT_TICK_MS ?? 3000));
+  /** 로그인 카드의 답: '다시 로그인'이면 입력창이 비어 있을 때 /login 을 넣는다(이어서 뜨는 로그인 창은 화면 창 카드가 맡음) */
+  const answerLoginAsk = (o) => {
+    const a = loginAsk;
+    if (!a) return;
+    loginAskDone();
+    const pick = String((Array.isArray(o.answers) ? o.answers : [])[0] ?? "");
+    if (o.cancel === true || a.token || pick !== LOGIN_AGAIN) return;
+    // 일하는 중인지는 화면으로 본다: 오류 답으로 끝난 차례는 끝 훅이 오지 않아 연결부가 한동안 '작업 중'으로 안다(12-10 0번 탭 기록: 30초 뒤 바로잡음)
+    const scr = screenNow();
+    if (screenBusy(scr) || !inputEmpty(scr)) {
+      return void broadcast({ t: "notice", text: tr("맥 입력창에 쓰던 글이 있거나 일하는 중이라 /login 을 넣지 않았어요", "There's text in the Mac input box or it's working, so /login wasn't typed") });
+    }
+    logHook("로그인 카드: 폰에서 다시 로그인 → /login");
+    paste("/login");
+  };
   /** 한도 카드의 답: 모델을 고르면 한도 창·대기를 닫고 그 모델로 바꾼 뒤 멈춘 요청을 이어 가라는 글을 넣음. 기다리기·취소는 그대로 */
   const answerLimitAsk = (o) => {
     const a = limitAsk;
@@ -4150,7 +4241,8 @@ export function runFeed(pane) {
   let failedRev = "";
   let failedAt = 0;
   setInterval(() => {
-    if (handingOver || switching || working || compactSince || approvals.size || questions.size || screenAsk || accountAsk || conv.queue().length) return;
+    // 로그인 카드가 떠 있으면 미룸: 새 연결부는 켜질 때 이미 있던 오류 답에 카드를 다시 열지 않아 폰에서 카드가 사라진다
+    if (handingOver || switching || working || compactSince || approvals.size || questions.size || screenAsk || accountAsk || loginAsk || conv.queue().length) return;
     if (Date.now() - lastActivity < REV_IDLE_MS) return;
     const now = codeRev();
     if (!now || now === CODE_REV) return;

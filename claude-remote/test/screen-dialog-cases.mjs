@@ -216,5 +216,15 @@ for (const [h, s] of [[10, exit10], [8, exit8], [6, exit6], [5, exit5]]) ok(same
 ok(!sameScreenDialog(exitCard, exit6.replace("Exit and stop tasks", "Copy to clipboard")), "한 줄만 보여도 처음 창에 없는 줄이면 다른 창");
 ok(!sameScreenDialog(askCard, exit6) && !sameScreenDialog(exitCard, askTiny), "다른 창의 잘린 모양과 헷갈리지 않음");
 
+// 로그인이 풀려 멈춘 답 → 폰 카드(12-10 실제 Claude Code 2.1.341 의 오류 답 글)
+const { loginNeeded, loginCard, LOGIN_AGAIN } = await import(new URL("../claude-feed.mjs", import.meta.url).pathname);
+ok(loginNeeded("Login expired · Please run /login") && loginNeeded("Not logged in · Please run /login"), "로그인 만료·로그인 안 됨 오류 답을 알아봄");
+ok(!loginNeeded("Please run /login · API Error: 403 <html><title>Attention Required! | Cloudflare</title>"), "Cloudflare 가 막은 403 은 로그인 문제가 아님");
+ok(!loginNeeded("API Error: 529 Overloaded") && !loginNeeded(null) && !loginNeeded(""), "다른 오류·빈 글은 아님");
+const lc = loginCard("Login expired · Please run /login");
+ok(lc.options.map((x) => x.label).join("|") === `${LOGIN_AGAIN}|나중에` && lc.question.includes("Login expired"), `로그인 카드: 오류 글과 '다시 로그인'·'나중에'(${lc.options.map((x) => x.label).join(", ")})`);
+const lt = loginCard("Login expired · Please run /login", { token: true });
+ok(lt.options.length === 1 && !lt.options.some((x) => x.label === LOGIN_AGAIN) && /장기 토큰/.test(lt.question), "장기 토큰 탭은 /login 을 권하지 않고 알리기만");
+
 console.log(`전체 ${total}개 중 틀림 ${bad}개`);
 process.exit(bad ? 1 : 0);
