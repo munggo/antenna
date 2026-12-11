@@ -91,7 +91,8 @@ for (const a of ["p2", "w"]) {
 writeFileSync(join(D, "fake-as.sh"), `#!/bin/sh\nIFS="$(printf '\\t')"\nprintf '%s\\n' "$*" >> '${AS_LOG}'\nexec sleep 30\n`);
 chmodSync(join(D, "fake-as.sh"), 0o755);
 writeFileSync(USAGE, "{}");
-const ACC_ENV = { PI_ACCOUNTS_CACHE: USAGE, PI_REMOTE_WORK_DIRS_FILE: join(D, "work-dirs"), PI_PERSONAL2_CONFIG_DIR: join(D, "p2"), PI_WORK_CONFIG_DIR: join(D, "w"), PI_BG_CLAUDE_AS: join(D, "fake-as.sh") };
+// CLAUDECODE 비움: 맡기는 쪽 계정을 모름(12-11 따라가기 전 규칙). 이 시험을 어느 계정 탭에서 돌려도 같은 결과가 나오게. 따라가기는 아래에서 따로
+const ACC_ENV = { CLAUDECODE: "", PI_CLAUDE_ACCOUNT: "", PI_ACCOUNTS_CACHE: USAGE, PI_REMOTE_WORK_DIRS_FILE: join(D, "work-dirs"), PI_PERSONAL2_CONFIG_DIR: join(D, "p2"), PI_WORK_CONFIG_DIR: join(D, "w"), PI_BG_CLAUDE_AS: join(D, "fake-as.sh") };
 const run = (args, input, env = {}) => spawnSync(process.execPath, [CLI, ...args], { input, encoding: "utf8", env: { ...process.env, PI_BG_CLAUDE_CMD: "true", PI_BG_PI_CMD: "true", ...ACC_ENV, ...env } });
 const indexes = () => (tm("list-windows", "-t", `=${S}`, "-F", "#{window_index}") ?? "").split("\n").filter(Boolean).map(Number);
 const count = () => indexes().length;
@@ -194,6 +195,30 @@ if (!tm("-V")) {
     ok(a10.status === 0 && count() === n1 + 1, `pi 탭은 사용량과 상관없이 예전처럼 엶(그 확장이 요청마다 물음): ${a10.stdout.trim() || a10.stderr.trim()}`);
     const a11 = run(["--cwd", D], "   ", { TMUX_PANE: pane });
     ok(a11.status === 1 && /할 일을 적어/.test(a11.stderr), "95%를 넘어도 빈 할 일은 묻기 전에 오류");
+    writeFileSync(USAGE, "{}");
+
+    // ── 맡기는 탭의 계정 따라가기(사용자 결정 12-11: 폴더와 상관없이) ──
+    const asP2 = { TMUX_PANE: pane, CLAUDECODE: "1", PI_CLAUDE_ACCOUNT: "personal2" };
+    const f1 = run(["--cwd", D, "--name", "따라가기 개인 폴더"], "추가 개인 따라가기 개인 폴더", asP2);
+    const wf1 = winOf(f1.stdout);
+    ok(f1.status === 0 && /\(추가 개인 계정: 맡긴 탭과 같은 계정\)/.test(f1.stdout) && optsOf(wf1) === "personal2||" && waitLog(/^personal2\t추가 개인 따라가기 개인 폴더$/m),
+      `추가 개인 탭이 개인 폴더 일을 맡김 → 추가 개인으로 켜고 고른 계정으로 적음(${f1.stdout.trim() || f1.stderr.trim()} / ${optsOf(wf1)})`);
+    const f2 = run(["--cwd", WORK, "--name", "따라가기 회사 폴더"], "추가 개인 따라가기 회사 폴더", asP2);
+    ok(f2.status === 0 && optsOf(winOf(f2.stdout)) === "personal2||" && waitLog(/^personal2\t추가 개인 따라가기 회사 폴더$/m),
+      `추가 개인 탭이 회사 폴더 일을 맡김 → 추가 개인(${f2.stdout.trim() || f2.stderr.trim()})`);
+    const f3 = run(["--cwd", D, "--name", "회사 탭이 맡김"], "회사 탭 따라가기", { TMUX_PANE: pane, CLAUDECODE: "1", PI_CLAUDE_ACCOUNT: "work" });
+    ok(f3.status === 0 && /\(회사 계정: 맡긴 탭과 같은 계정\)/.test(f3.stdout) && optsOf(winOf(f3.stdout)) === "work||" && waitLog(/^work\t회사 탭 따라가기$/m),
+      `회사 탭이 개인 폴더 일을 맡김 → 회사(${f3.stdout.trim() || f3.stderr.trim()})`);
+    const f4 = run(["--cwd", D, "--name", "개인 탭이 맡김"], "개인 탭 따라가기", { TMUX_PANE: pane, CLAUDECODE: "1" });
+    ok(f4.status === 0 && optsOf(winOf(f4.stdout)) === "||" && waitLog(/^personal\t개인 탭 따라가기$/m),
+      `개인 탭(표시 없음)이 개인 폴더 일 → 개인, 계정 옵션 없음(${f4.stdout.trim() || f4.stderr.trim()})`);
+    usage({ anthropic: 0.2, "anthropic-personal2": 0.96, "anthropic-work": 0.1 });
+    const nf = count();
+    const f5 = run(["--cwd", D, "--name", "따라간 계정 참"], "따라간 계정이 96%", asP2);
+    ok(f5.status === 3 && count() === nf && /이 일을 맡을 추가 개인 계정의 전체 사용량\(5시간·주간\)이 96%예요/.test(f5.stdout) && /개인\(personal\): 20% ← 추천/.test(f5.stdout),
+      `따라간 계정(추가 개인)이 96% → 탭을 열지 않고 묻기, 추천 개인\n${f5.stdout}`);
+    const f6 = run(["--cwd", D, "--name", "고른 계정 우선", "--account", "personal"], "고른 계정이 앞섬", asP2);
+    ok(f6.status === 0 && optsOf(winOf(f6.stdout)) === "personal||" && waitLog(/^personal\t고른 계정이 앞섬$/m), `--account 가 따라가기보다 앞섬(${f6.stdout.trim() || f6.stderr.trim()})`);
     writeFileSync(USAGE, "{}");
 
     // ── 생각 깊이·모델(12-11): 새 탭에서 켜는 명령이 받은 인자를 가짜 claude 가 cc.log 에 적음 ──

@@ -19,7 +19,7 @@ fi
 
 if [ "${1:-}" != "--remove" ]; then
   mkdir -p "$DEST"
-  cp "$HERE/claude-feed.mjs" "$HERE/pi-remote-hook.mjs" "$HERE/claude-account.mjs" "$HERE/artifact-relay.mjs" "$HERE/bg-launch.mjs" "$HERE/assistant.mjs" "$HERE/journal.mjs" "$HERE/sudo-check.mjs" "$HERE/memory-write.mjs" "$HERE/sudo-run.mjs" "$HERE/claude-as.sh" \
+  cp "$HERE/claude-feed.mjs" "$HERE/pi-remote-hook.mjs" "$HERE/claude-account.mjs" "$HERE/artifact-relay.mjs" "$HERE/bg-launch.mjs" "$HERE/assistant.mjs" "$HERE/journal.mjs" "$HERE/sudo-check.mjs" "$HERE/memory-write.mjs" "$HERE/ask-guard.mjs" "$HERE/sudo-run.mjs" "$HERE/claude-as.sh" \
     "$HERE/password-run.mjs" "$HERE/password-tab.sh" "$HERE/secret-clip.js" "$HERE/login-dir.mjs" "$HERE/statusline.mjs" "$DEST/"
   # 계정을 바꿔 다시 켤 때 연결부가 셸에 치는 실행 파일(정한 계정으로 claude 를 켬)
   chmod +x "$DEST/claude-as.sh"
@@ -62,7 +62,7 @@ MDEOF
     rm -f "$DEST/mac-screen" "$HOME/.claude/skills/mac-screen/SKILL.md"
     rmdir "$HOME/.claude/skills/mac-screen" 2>/dev/null || true
   fi
-  echo "설치: $DEST/{claude-feed.mjs,pi-remote-hook.mjs,claude-account.mjs,artifact-relay.mjs,bg-launch.mjs,assistant.mjs,journal.mjs,sudo-check.mjs,memory-write.mjs,sudo-run.mjs,claude-as.sh,password-run.mjs,password-tab.sh,secret-clip.js,sudo-tab.sh,statusline.mjs,folder-trust.mjs}, ~/.claude/commands/bgtab.md"
+  echo "설치: $DEST/{claude-feed.mjs,pi-remote-hook.mjs,claude-account.mjs,artifact-relay.mjs,bg-launch.mjs,assistant.mjs,journal.mjs,sudo-check.mjs,memory-write.mjs,ask-guard.mjs,sudo-run.mjs,claude-as.sh,password-run.mjs,password-tab.sh,secret-clip.js,sudo-tab.sh,statusline.mjs,folder-trust.mjs}, ~/.claude/commands/bgtab.md"
 else
   rm -f "$HOME/.claude/commands/bgtab.md" "$DEST/mac-screen" "$HOME/.claude/skills/mac-screen/SKILL.md"
   rmdir "$HOME/.claude/skills/mac-screen" 2>/dev/null || true

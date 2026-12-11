@@ -162,7 +162,7 @@ try {
   ok(r.status === 0 && HOOK_EVENTS.every((e) => ours(e).length === 1), "Claude Code 가 있으면 훅 8가지를 하나씩 검");
   ok(s.model === "opus" && JSON.stringify(s.hooks?.Stop ?? "").includes("echo mine"), "원래 있던 설정·훅은 그대로");
   ok(ours("Stop")[0]?.command === `"${cc.bin}/node" "${cc.home}/.claude/pi-remote/pi-remote-hook.mjs"`, "훅은 설치할 때 고른 node 로 돎");
-  ok(["claude-feed.mjs", "pi-remote-hook.mjs", "claude-account.mjs", "bg-launch.mjs", "sudo-check.mjs", "memory-write.mjs", "sudo-run.mjs", "sudo-tab.sh", "sudo-rules.mjs", "lang.mjs", "claude-account"].every((f) => existsSync(`${cc.home}/.claude/pi-remote/${f}`)) && existsSync(`${cc.home}/.claude/commands/bgtab.md`),
+  ok(["claude-feed.mjs", "pi-remote-hook.mjs", "claude-account.mjs", "bg-launch.mjs", "sudo-check.mjs", "memory-write.mjs", "ask-guard.mjs", "sudo-run.mjs", "sudo-tab.sh", "sudo-rules.mjs", "lang.mjs", "claude-account"].every((f) => existsSync(`${cc.home}/.claude/pi-remote/${f}`)) && existsSync(`${cc.home}/.claude/commands/bgtab.md`),
     "연결부·훅 파일과 백그라운드 탭 명령을 설치함");
   const bgMd = existsSync(`${cc.home}/.claude/commands/bgtab.md`) ? readFileSync(`${cc.home}/.claude/commands/bgtab.md`, "utf8") : "";
   ok(bgMd.includes(`"${cc.bin}/node" "${cc.home}/.claude/pi-remote/bg-launch.mjs" --cwd "<folder>" --name "<short name>" <<'EOF'`) && bgMd.includes("Task: $ARGUMENTS")

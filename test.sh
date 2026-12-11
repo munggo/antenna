@@ -116,6 +116,7 @@ run video-upload "영상 첨부: 조각으로 받아 크기가 맞을 때만 저
 run file-upload "파일 첨부: 원래 이름으로 file-<시각>/ 폴더에 저장, 이름 다듬기·빈 파일·같은 이름, 크기 한도·넘치거나 모자란 조각·끊긴 연결(폴더째 지움)" "$NODE" server/test/file-upload.test.mjs
 run mac-screen-tool "Claude 의 맥 화면 도구: 동작 글 → 명령(사진 픽셀 → 0~1)·키 이름·폰 알림(맥 화면을 누르지 않음)" "$NODE" claude-remote/test/mac-screen.test.mjs
 run memory-write "추가 계정 탭의 자기 메모 쓰기: 바로가기 탓에 뜨는 승인 창을 그 대화 자신의 메모 .md Edit·Write 만 허용(다른 것은 그대로 물음)" "$NODE" claude-remote/test/memory-write.test.mjs
+run ask-guard "글로만 물은 답 잡기: 답이 물음표로 끝나고 질문 도구를 안 썼으면 앱 탭에서 한 번 이어 가 질문 도구로 다시 묻게 함(연결부에는 넘기지 않음)" "$NODE" claude-remote/test/ask-guard.test.mjs
 run assistant "비서 탭 지침: 비서 탭에서만, 대화 시작 때는 늘·메시지 때는 그 대화에 처음만, 사용자 지침 파일 붙이기, 훅이 실제로 냄" "$NODE" claude-remote/test/assistant.test.mjs
 run bg-cli "뒤 탭 명령줄: 인자 풀기, 부른 탭의 세션에 새 탭(시킨 칸·시킨 쪽 ai), 잘못된 부름은 탭을 열지 않음" "$NODE" claude-remote/test/bg-cli.test.mjs
 run relay "알림 중계: 본문은 폰만 풀게 잠그고, 중계가 알림 모양을 직접 만들고(받은 글은 싣지 않음), 작업 표시는 상태만" "$NODE" server/test/relay.test.mjs

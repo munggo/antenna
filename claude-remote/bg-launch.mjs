@@ -248,7 +248,8 @@ export function bgLine({ tabs = [], agents = [], jobs = "" } = {}) {
  *   새 계정의 claude-as.sh 가 붙이는 계정 깊이·모델보다 앞선다(이 일에 고른 값이라)
  * 시킨 칸은 이 명령을 부른 탭(TMUX_PANE), 시킨 쪽은 ai: 끝나면 그 탭에 결과 요약이, 폰에 알림이 간다(서랍에는 'AI가 시킴')
  * 계정은 탭을 열기 전에 정한다(사용자 결정 12-09 '켜기 전 묻기 + 이어받기', claude-account.mjs 의 bgAccountPlan):
- *   시킨 탭이 95%를 넘어 다른 계정으로 바꿔 두었으면(@ai_account_away) 같은 기본 계정의 폴더는 그 계정으로 켜고,
+ *   --account 가 없으면 이 명령을 부른 Claude Code 탭의 계정을 폴더와 상관없이 따라간다(사용자 결정 12-11, 환경의 PI_CLAUDE_ACCOUNT).
+ *   부른 쪽을 모르면(Claude Code 밖) 폴더 기본 계정이고, 시킨 탭이 95%를 넘어 다른 계정으로 바꿔 두었으면(@ai_account_away) 같은 기본 계정의 폴더는 그 계정으로 켜고,
  *   정한 계정이 95% 이상이면 탭을 열지 않고 세 계정의 사용량과 추천 계정을 출력한 뒤 종료 코드 3(EXIT_ASK_ACCOUNT)으로 끝난다.
  *   부른 AI 는 사용자에게 물은 뒤 --account 를 붙여 다시 실행한다. 폰 '백그라운드로 보내기'·단축어로 연 탭은 지금처럼 켜진 뒤 연결부가 묻는다
  * 종료 코드: 0 탭을 엶, 1 오류(탭을 열지 않음), 3 계정을 물어야 함(탭을 열지 않음)
@@ -325,7 +326,8 @@ if (isMain) {
       const acc = await import("./claude-account.mjs");
       const seen = new Map();
       const usable = (a) => (seen.has(a) ? seen.get(a) : (seen.set(a, acc.hasToken(a)), seen.get(a)));
-      plan = acc.bgAccountPlan({ cwd: o.cwd, usage: acc.readUsage(), account: o.account, originAway: tabOption(pane, "@ai_account_away"), usable });
+      // 맡기는 탭의 계정(12-11): 이 명령을 부른 Claude Code 의 환경에서(callerAccount). 모르면 예전처럼 폴더 기본
+      plan = acc.bgAccountPlan({ cwd: o.cwd, usage: acc.readUsage(), account: o.account, originAccount: acc.callerAccount(process.env), originAway: tabOption(pane, "@ai_account_away"), usable });
       if (plan.error) throw new Error(tr(`이 맥에서 ${accountName(o.account)} 계정으로 켤 수 없어요(로그인·토큰이 없음)`, `Can't start the ${accountName(o.account)} account on this Mac (no login or token)`));
     }
     if (plan?.ask) {
@@ -333,11 +335,12 @@ if (isMain) {
       console.log(accountAskText(plan.ask));
       process.exitCode = EXIT_ASK_ACCOUNT;
     } else {
-      // 고른 계정·이어받은 계정만 claude-as.sh 로 정해 켬. 그 밖에는 예전처럼 셸 함수 claude() 가 폴더로 고름(같은 결과)
-      const account = plan && (o.account || plan.inherited) ? plan.account : "";
+      // 고른 계정·따라간 계정·이어받은 계정은 claude-as.sh 로 정해 켬. 그 밖에는 예전처럼 셸 함수 claude() 가 폴더로 고름(같은 결과)
+      const account = plan && (o.account || plan.inherited || plan.followed) ? plan.account : "";
       const r = launchBackground({ agent: o.agent, cwd: o.cwd, task, name: o.name, originPane: pane, by: "ai", account, tabOptions: plan?.opts ?? {}, effort: o.effort, model: o.model });
       const how = !account ? ""
         : plan.inherited ? tr(`(${accountName(account)} 계정: 시킨 탭이 ${accountName(plan.opts["@ai_account_away"])} 계정 95%를 넘어 바꿔 둔 대로)`, ` (${accountName(account)} account, as this tab switched away from ${accountName(plan.opts["@ai_account_away"])} past 95%)`)
+        : plan.followed ? tr(`(${accountName(account)} 계정: 맡긴 탭과 같은 계정)`, ` (${accountName(account)} account, same as this tab)`)
         : tr(`(${accountName(account)} 계정)`, ` (${accountName(account)} account)`);
       console.log(tr(`뒤 탭 ${r.window}(${r.name})에서 시작했어요${how}. 끝나면 결과 요약이 이 탭으로 오고 폰에 알림이 가요.`,
         `Started in background tab ${r.window} (${r.name})${how}. When it's done, a summary comes back to this tab and the phone gets a notification.`));

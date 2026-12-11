@@ -7,6 +7,8 @@
  * - 예외: 비밀번호가 필요한 sudo 명령은 새 탭(🔐sudo)에서 사용자가 확인하고 실행하게 명령을 바꿔 줌(sudo-run.mjs). pi 의 send-guard 와 같은 방식
  * - 예외: 비서 탭(@assistant)이면 대화 시작·첫 메시지 때 비서 지침을 대화에 넣음(assistant.mjs, 12-08)
  * - 예외: 추가 계정 탭이 자기 메모를 Edit·Write 할 때의 승인 창은 허용으로 답함(memory-write.mjs, 12-11)
+ * - 메모에 민감한 값이 새로 들어가려 하면(PreToolUse) 받은함 소식 카드로 알림, 막지 않음(memory-write.mjs, 12-11)
+ * - 예외: 답을 글로 된 질문으로 끝내고 질문 도구를 쓰지 않았으면(Stop) 한 번 이어 가 질문 도구로 다시 묻게 함(ask-guard.mjs, 12-11)
  * 작성: 서문교
  */
 import { createConnection } from "node:net";
@@ -183,6 +185,23 @@ process.stdin.on("data", (d) => (input += d));
 process.stdin.on("end", async () => {
   try {
     const ev = JSON.parse(input);
+    // 메모에 민감한 값(생년월일·카드·계좌·비밀번호 등)이 새로 들어가려 하면 받은함 소식 카드로 알림(막지 않음, 값은 옮기지 않음. memory-write.mjs, 12-11)
+    if (ev.hook_event_name === "PreToolUse" && /^(Edit|Write|MultiEdit)$/.test(String(ev.tool_name ?? ""))) {
+      try {
+        const { memoryNotice, noticeCard, sendNotice } = await import("./memory-write.mjs");
+        const n = memoryNotice(ev);
+        if (n) {
+          const t = (...a) => { try { return execFileSync(TMUX, a, { encoding: "utf8", timeout: 2000, stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return ""; } };
+          const session = pane ? t("display", "-p", "-t", pane, "#{session_name}") : "";
+          const rows = t("list-windows", "-t", `=${session || process.env.PI_TMUX_SESSION || "antenna"}`, "-F", "#{window_index}:::#{@assistant}:::#{window_name}").split("\n").map((l) => l.split(":::"));
+          const win = rows.find((r) => r[1] === "1") ?? rows.find((r) => r[2] === "Home");   // 알림을 누르면 열 탭: 비서 탭 → 'Home'
+          const sent = await sendNotice(noticeCard(n), { session, window: win ? Number(win[0]) : 0 });
+          if (pane) miss("PreToolUse", `메모 민감한 값 알림 ${sent ? "보냄" : "못 보냄(알림 소켓 없음)"}: ${n.kinds.join("·")} · ${n.file.split("/").pop()}`);
+        }
+      } catch {
+        /* 알림을 못 해도 쓰기는 그대로 */
+      }
+    }
     // 추가 계정 탭이 자기 메모를 쓸 때 바로가기 탓에 뜨는 승인 창: 메인 계정처럼 묻지 않고 허용하고 폰 카드도 띄우지 않음(memory-write.mjs)
     if (ev.hook_event_name === "PermissionRequest") {
       try {
@@ -247,6 +266,21 @@ process.stdin.on("end", async () => {
     if (childClaude()) {
       if (/^Session(Start|End)$/.test(ev.hook_event_name)) miss(ev.hook_event_name, `그 칸 Claude Code 가 낳은 별도 실행(${String(ev.session_id ?? "").slice(0, 8)})이라 넘기지 않음`);
       return process.exit(0);
+    }
+    // 답을 글로 된 질문으로 끝내고 질문 도구를 쓰지 않음: 폰에 질문 창이 없으니 한 번 이어 가 질문 도구로 다시 묻게 함(ask-guard.mjs, 12-11).
+    // 이어 가므로 연결부에는 넘기지 않음(넘기면 일이 끝난 것으로 보고 '질문이 있어요' 알림이 질문 창 알림보다 먼저 감)
+    if (ev.hook_event_name === "Stop") {
+      try {
+        const { textQuestion, askNudge } = await import("./ask-guard.mjs");
+        if (textQuestion(ev)) {
+          const { tr } = await langMod();
+          process.stdout.write(askNudge(tr));
+          miss("Stop", "글로만 물은 답이라 질문 도구로 다시 묻게 함");
+          return process.exit(0);
+        }
+      } catch {
+        /* 판정을 못 하면 원래대로 끝냄 */
+      }
     }
     // 비서 탭이면 비서 지침을 넣음(대화 시작 때는 늘, 메시지 때는 그 대화에 아직 넣지 않았을 때만)
     if (ev.hook_event_name === "SessionStart" || ev.hook_event_name === "UserPromptSubmit") {

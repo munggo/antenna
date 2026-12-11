@@ -126,6 +126,47 @@ ok(d(P, {}, { pin: "personal2" }) === "personal2" && d(P, {}, { pin: "personal2"
   ok(r.account === "work" && !r.inherited && j(r.opts) === j({ "@ai_account_pin": "work" }), "--account 가 있으면 이어받기보다 앞섬");
   ok(p(P, {}, { account: "work", usable: (a) => a !== "work" }).error === "unusable:work" && p(P, {}, { account: "nope" }).error === "unknown:nope",
     "쓸 수 없는 계정·모르는 계정을 고르면 오류");
+  // 맡기는 탭의 계정 따라가기(사용자 결정 12-11: 폴더와 상관없이)
+  r = p(P, { anthropic: { "7d": c(0.88) }, "anthropic-personal2": { "7d": c(0.3) } }, { originAccount: "personal2" });
+  ok(r.account === "personal2" && r.followed && !r.inherited && j(r.opts) === j({ "@ai_account_pin": "personal2" }) && !r.ask,
+    `비서(추가 개인)가 개인 폴더 일을 맡김 → 추가 개인, 고른 계정으로 적음(연결부가 폴더 기본으로 되돌리지 않게)(${j(r)})`);
+  r = p(W, {}, { originAccount: "personal2" });
+  ok(r.account === "personal2" && r.followed && j(r.opts) === j({ "@ai_account_pin": "personal2" }), "비서(추가 개인)가 회사 폴더 일을 맡김 → 추가 개인");
+  r = p(P, {}, { originAccount: "work" });
+  ok(r.account === "work" && r.followed && j(r.opts) === j({ "@ai_account_pin": "work" }), "회사 탭이 개인 폴더 일을 맡김 → 회사");
+  r = p(W, {}, { originAccount: "work" });
+  ok(r.account === "work" && r.followed && j(r.opts) === "{}", "회사 탭이 회사 폴더 일을 맡김 → 회사(폴더 기본과 같아 고른 계정은 적지 않음)");
+  r = p(W, {}, { originAccount: "personal" });
+  ok(r.account === "personal" && r.followed && j(r.opts) === j({ "@ai_account_pin": "personal" }), "개인 탭이 회사 폴더 일을 맡김 → 개인");
+  r = p(P, {}, { originAccount: "personal" });
+  ok(r.account === "personal" && r.followed && j(r.opts) === "{}", "개인 탭이 개인 폴더 일 → 개인, 옵션 없음(예전과 같음)");
+  r = p(P, {}, { originAccount: "" });
+  ok(r.account === "personal" && !r.followed && j(r.opts) === "{}", "맡기는 쪽을 모르면 폴더 기본(개인 폴더 → 개인)");
+  r = p(W, {}, { originAccount: "" });
+  ok(r.account === "work" && !r.followed, "맡기는 쪽을 모르면 폴더 기본(회사 폴더 → 회사)");
+  r = p(P, {}, { originAccount: "bogus" });
+  ok(r.account === "personal" && !r.followed, "모르는 계정 값이면 따라가지 않고 폴더 기본");
+  r = p(P, { "anthropic-personal2": { "7d": c(0.96) }, anthropic: { "7d": c(0.4) } }, { originAccount: "personal2" });
+  ok(r.account === "personal2" && r.followed && r.ask?.account === "personal2" && r.ask.recommend === "personal",
+    `따라간 계정(추가 개인)이 96% → 켜지 않고 묻기, 추천은 개인(${j(r.ask)})`);
+  r = p(P, { "anthropic-personal2": { "7d": c(0.96) } }, { originAccount: "personal2", account: "personal" });
+  ok(r.account === "personal" && !r.followed && j(r.opts) === j({ "@ai_account_pin": "personal" }) && !r.ask, "--account 가 따라가기보다 앞섬");
+  r = p(P, {}, { originAccount: "personal2", usable: (a) => a !== "personal2" });
+  ok(r.account === "personal" && j(r.opts) === "{}", "따라갈 계정을 이 맥에서 쓸 수 없으면 개인, 고른 계정은 적지 않음");
+  r = p(W, { anthropic: { "7d": c(0.97) }, "anthropic-personal2": { "7d": c(0.2) } }, { originAccount: "personal2", originAway: "personal" });
+  ok(r.account === "personal2" && r.followed && r.inherited && j(r.opts) === j({ "@ai_account_pin": "personal", "@ai_account_away": "personal" }) && !r.ask,
+    `개인 탭이 95%를 넘어 추가 개인으로 가 있는 중 회사 폴더 일 → 추가 개인, 원래 계정(개인)·떠난 계정을 함께 적어 풀리면 같이 돌아옴(${j(r.opts)})`);
+  r = p(W, { anthropic: { "7d": c(0.5) } }, { originAccount: "personal2", originAway: "personal" });
+  ok(r.account === "personal" && !r.inherited && j(r.opts) === j({ "@ai_account_pin": "personal" }), "떠난 개인이 이미 풀렸으면(50%) 개인으로, 떠난 계정은 적지 않음");
+  r = p(P, { "anthropic-work": { "7d": c(0.97) } }, { originAccount: "personal2", originAway: "work" });
+  ok(r.account === "personal2" && !r.inherited && j(r.opts) === j({ "@ai_account_pin": "personal2" }), "떠난 계정(회사)의 바꿀 곳이 지금 계정이 아니면 떠난 기록은 무시하고 지금 계정을 따라감");
+}
+{
+  const { callerAccount } = await import(SCRIPT);
+  ok(callerAccount({ CLAUDECODE: "1", PI_CLAUDE_ACCOUNT: "personal2", CLAUDE_CONFIG_DIR: "/x" }) === "personal2" && callerAccount({ CLAUDECODE: "1", PI_CLAUDE_ACCOUNT: "work" }) === "work",
+    "Claude Code 명령 안: 표시(PI_CLAUDE_ACCOUNT)로 추가 개인·회사(회사 토큰은 명령 환경에 넘어오지 않아 표시만 봄)");
+  ok(callerAccount({ CLAUDECODE: "1" }) === "personal" && callerAccount({ CLAUDECODE: "1", PI_CLAUDE_ACCOUNT: "bogus" }) === "personal", "표시가 없거나 모르는 값이면 개인");
+  ok(callerAccount({ PI_CLAUDE_ACCOUNT: "work" }) === "" && callerAccount({}) === "" && callerAccount({ CLAUDECODE: "" }) === "", "Claude Code 밖이면 모름(빈 값)");
 }
 // 그 계정의 모델 전용 한도가 풀리는 정확한 때(카드에 날짜로 적음. 11-22)
 {

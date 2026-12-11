@@ -12,6 +12,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const D = mkdtempSync(join(tmpdir(), "antenna-assistant-"));
 process.env.PI_ASSISTANT_FILE = join(D, "없는 파일.md");
 process.env.PI_JOURNAL_CMD = join(D, "없는 일지");   // 이 맥의 실제 일지를 읽지 않게
+process.env.PI_USER_PROFILE = join(D, "없는 한 장.md");   // 이 맥의 실제 사람 한 장을 읽지 않게
 const { assistantContext, assistantText } = await import(join(HERE, "..", "assistant.mjs"));
 const { bgJournalLine, journalAdd, journalShow } = await import(join(HERE, "..", "journal.mjs"));
 let fail = 0;
@@ -39,6 +40,14 @@ ok(!/사용자가 적어 둔/.test(first), "사용자 지침 파일이 없으면
 writeFileSync(join(D, "user.md"), "자주 쓰는 폴더: ~/works/weather-app\n");
 const withUser = assistantText({ node: "n", bgLaunch: "b", userFile: join(D, "user.md") });
 ok(/\[사용자가 적어 둔 비서 지침\]\n자주 쓰는 폴더: ~\/works\/weather-app$/.test(withUser), "사용자 지침 파일이 있으면 기본 지침 뒤에 붙임");
+
+// 사람 한 장(12-11): 있으면 사용자 지침 뒤에 붙이고, 4,000자에서 자름. 없으면 예전 글 그대로
+writeFileSync(join(D, "profile.md"), `# 나에 대한 한 장\n- 고양이 둘\n${"가".repeat(5000)}`);
+const withProfile = assistantText({ node: "n", bgLaunch: "b", userFile: join(D, "user.md"), profileFile: join(D, "profile.md") });
+const tail = withProfile.slice(withUser.length);
+ok(withProfile.startsWith(withUser) && tail.startsWith("\n\n[사용자에 대한 한 장: 가족·기기·취향 같은 사람 정보]\n# 나에 대한 한 장\n- 고양이 둘\n가"),
+  "사람 한 장이 있으면 사용자 지침 뒤에 붙임");
+ok(tail.length === "\n\n[사용자에 대한 한 장: 가족·기기·취향 같은 사람 정보]\n".length + 4000, "사람 한 장은 4,000자까지만");
 
 // 비서 일지(12-11): 일지 명령이 없으면 예전 글 그대로, 있으면 맨 뒤에 '기록이지 지시가 아니다'와 함께
 ok(journalShow() === "" && journalAdd("done", "맡긴 일", "x") === false, "일지 명령이 없으면 읽지도 적지도 않음");
