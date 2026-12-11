@@ -3,6 +3,8 @@
 // 탭 이름('⚙️ ' + --name 또는 할 일 앞부분, 옛 'bg ' 이름 읽기)과 번호(50부터 빈 번호, 동시에 열어도 겹치지 않음, 12-08)
 // 계정을 켜기 전에 정하기(12-09): 가짜 사용량 파일(PI_ACCOUNTS_CACHE)로 95%를 넘으면 탭을 열지 않고 종료 코드 3과 세 계정 사용량·추천을 내는지,
 // --account 로 켜면 그 계정으로 켜고 탭 옵션(고른 계정·그대로 쓰기)을 적는지, 시킨 탭이 떠난 계정을 이어받는지(회사 폴더는 이어받지 않음)
+// 생각 깊이·모델(12-11): --effort·--model 값 확인(틀리면·pi 면 탭을 열지 않음), 새 탭에 'claude --effort 값 --model 이름 "<할 일>"' 로 넘기고
+// @ai_thinking 에 적는지, 옵션이 없으면 예전 그대로인지, 계정을 바꿔 다시 켤 때(relaunchArgs → 새 계정 claude-as.sh) 고른 깊이·모델이 따라가는지
 // 시험 세션(bgclitest)만 만들고 끝나면 지운다. 새 탭에서는 진짜 도구 대신 바로 끝나는 명령(PI_BG_CLAUDE_CMD=true)을,
 // 계정을 정해 켤 때는 받은 계정만 적고 기다리는 가짜 실행 파일(PI_BG_CLAUDE_AS)을 켠다. 이 맥의 사용량·회사 폴더·로그인과 상관없게 모두 시험용 값.
 // 실행: node claude-remote/test/bg-cli.test.mjs
@@ -13,7 +15,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "bg-launch.mjs");
-const { parseCliArgs, shortName, stripBgMark, freeBgIndex } = await import(CLI);
+const { parseCliArgs, shortName, stripBgMark, freeBgIndex, shellScript, launchBackground, EFFORTS, CLAUDE_AS } = await import(CLI);
 const S = "bgclitest";
 const D = mkdtempSync(join(tmpdir(), "antenna-bgcli-"));
 let fail = 0;
@@ -48,6 +50,34 @@ for (const [got, want, what] of names) ok(got === want, `${what}: «${got}»`);
 ok(freeBgIndex(["0", "1", "50", "51", "53"]) === 52 && freeBgIndex([0, 9]) === 50 && freeBgIndex([50, 51, 52, 53, 54, 55, 56, 57, 58, 59]) === 60,
   "번호: 50부터 비어 있는 가장 작은 번호, 50번대가 차면 60부터");
 
+// 생각 깊이·모델(12-11)
+const err = (args) => { try { parseCliArgs(args, "/h"); return ""; } catch (e) { return e.message; } };
+const ae = parseCliArgs(["--cwd", "/tmp", "--effort", "xhigh", "--model", "claude-opus-5-5"], "/h");
+const none = parseCliArgs(["--cwd", "/tmp"], "/h");
+ok(ae.effort === "xhigh" && ae.model === "claude-opus-5-5" && none.effort === "" && none.model === "", `--effort·--model 을 받고, 없으면 빈 값(${JSON.stringify(ae)})`);
+ok(EFFORTS.join() === "low,medium,high,xhigh,max" && EFFORTS.every((e) => parseCliArgs(["--effort", e], "/h").effort === e), "깊이 low·medium·high·xhigh·max 를 모두 받음");
+const badEffort = [["--effort", "auto"], ["--effort", "HIGH"], ["--effort", "ultracode"], ["--effort", ""], ["--effort"]].map(err);
+ok(badEffort.every((m) => /^--effort 는 low·medium·high·xhigh·max 가운데 하나예요/.test(m)), `틀린 깊이(auto·대문자·ultracode·빈 값·값 없음)는 오류\n  ${badEffort.join("\n  ")}`);
+const goodModels = ["fable", "opus", "sonnet", "haiku", "default", "best", "opusplan", "claude-opus-5-5", "claude-fable-5-2", "claude-haiku-4-5-20251001"];
+ok(goodModels.every((m) => parseCliArgs(["--model", m], "/h").model === m), `모델 별칭·전체 이름을 받음(${goodModels.join(", ")})`);
+const badModels = [["--model", "opsu"], ["--model", "opus[1m]"], ["--model", "Opus"], ["--model", "claude-"], ["--model", "claude-opus 5"], ["--model", "claude-opus-5-5;ls"], ["--model", ""], ["--model"]].map(err);
+ok(badModels.every((m) => /^--model 은 별칭/.test(m)), `틀린 모델(오타·[1m]·대문자·빈칸·셸 글자·빈 값·값 없음)은 오류\n  ${badModels.join("\n  ")}`);
+const piE = err(["--agent", "pi", "--effort", "high"]), piM = err(["--model", "opus", "--agent", "pi"]);
+ok(/^--effort·--model 은 Claude Code\(--agent claude\)에만 써요/.test(piE) && /^--effort·--model 은 Claude Code/.test(piM), `pi 에 --effort·--model 은 오류(${piE} / ${piM})`);
+// 새 탭 셸 줄: 옵션이 없으면 고치기 전과 글자까지 같음, 있으면 할 일 앞에 띄어 쓴 꼴로(계정을 정해 켤 때는 계정 뒤에)
+for (const k of ["PI_BG_CLAUDE_CMD", "PI_BG_CLAUDE_AS", "PI_BG_PI_CMD"]) delete process.env[k];
+const head = `t="$(cat '/f')"; rm -f '/f'; `;
+ok(shellScript("claude", "/f", "/bin/zsh") === `${head}claude "$t"; exec /bin/zsh -l` && shellScript("claude", "/f", "/bin/zsh", "", []) === `${head}claude "$t"; exec /bin/zsh -l`
+  && shellScript("claude", "/f", "/bin/zsh", "work") === `${head}'${CLAUDE_AS}' work "$t"; exec /bin/zsh -l` && shellScript("pi", "/f", "/bin/zsh") === `${head}pi -- "$t"; exec /bin/zsh -l`,
+"옵션이 없으면 셸 줄이 예전 그대로(claude·계정·pi)");
+ok(shellScript("claude", "/f", "/bin/zsh", "", ["--effort", "high", "--model", "opus"]) === `${head}claude --effort high --model opus "$t"; exec /bin/zsh -l`
+  && shellScript("claude", "/f", "/bin/zsh", "personal2", ["--effort", "xhigh"]) === `${head}'${CLAUDE_AS}' personal2 --effort xhigh "$t"; exec /bin/zsh -l`,
+"옵션은 할 일 앞에 '--effort 값'(띄어 쓴 꼴), 계정을 정하면 계정 뒤에");
+// 브리지·훅이 부르는 launchBackground 도 값을 확인(탭을 열기 전에)
+const lbErr = (o) => { try { launchBackground({ agent: "claude", cwd: "/tmp", task: "일", session: "bgcli-없는-세션", ...o }); return ""; } catch (e) { return e.message; } };
+ok(/^생각 깊이·모델은 Claude Code 탭에만/.test(lbErr({ agent: "pi", effort: "high" })) && /^생각 깊이는 low·medium·high·xhigh·max/.test(lbErr({ effort: "auto" }))
+  && /^모델은 별칭/.test(lbErr({ model: "opus[1m]" })), "launchBackground 도 pi·틀린 깊이·틀린 모델은 오류");
+
 // 계정 판단에 쓰는 것을 모두 시험용으로: 사용량 파일, 회사 폴더 목록(D/work), 직접 로그인 표식(추가 개인·회사 모두 쓸 수 있음),
 // 계정을 정해 켤 때의 가짜 실행 파일(받은 계정과 할 일을 as.log 에 적고 기다림)
 const USAGE = join(D, "usage.json"), AS_LOG = join(D, "as.log"), WORK = join(D, "work");
@@ -57,7 +87,8 @@ for (const a of ["p2", "w"]) {
   mkdirSync(join(D, a));
   writeFileSync(join(D, a, ".pi-login-ready"), "");
 }
-writeFileSync(join(D, "fake-as.sh"), `#!/bin/sh\nprintf '%s\\t%s\\n' "$1" "$2" >> '${AS_LOG}'\nexec sleep 30\n`);
+// 받은 인자를 모두 탭으로 이어 한 줄에(계정과 할 일만 받으면 예전처럼 '계정\t할 일')
+writeFileSync(join(D, "fake-as.sh"), `#!/bin/sh\nIFS="$(printf '\\t')"\nprintf '%s\\n' "$*" >> '${AS_LOG}'\nexec sleep 30\n`);
 chmodSync(join(D, "fake-as.sh"), 0o755);
 writeFileSync(USAGE, "{}");
 const ACC_ENV = { PI_ACCOUNTS_CACHE: USAGE, PI_REMOTE_WORK_DIRS_FILE: join(D, "work-dirs"), PI_PERSONAL2_CONFIG_DIR: join(D, "p2"), PI_WORK_CONFIG_DIR: join(D, "w"), PI_BG_CLAUDE_AS: join(D, "fake-as.sh") };
@@ -164,12 +195,54 @@ if (!tm("-V")) {
     const a11 = run(["--cwd", D], "   ", { TMUX_PANE: pane });
     ok(a11.status === 1 && /할 일을 적어/.test(a11.stderr), "95%를 넘어도 빈 할 일은 묻기 전에 오류");
     writeFileSync(USAGE, "{}");
+
+    // ── 생각 깊이·모델(12-11): 새 탭에서 켜는 명령이 받은 인자를 가짜 claude 가 cc.log 에 적음 ──
+    const CC_LOG = join(D, "cc.log"), FAKE_CC = join(D, "fake-claude.sh");
+    writeFileSync(FAKE_CC, `#!/bin/sh\nprintf '[%s]' "$@" >> '${CC_LOG}'\necho >> '${CC_LOG}'\nexec sleep 30\n`);
+    chmodSync(FAKE_CC, 0o755);
+    const ccLog = () => (existsSync(CC_LOG) ? readFileSync(CC_LOG, "utf8") : "");
+    const waitCc = (re) => { for (let i = 0; i < 100 && !re.test(ccLog()); i++) execFileSync("sleep", ["0.1"]); return re.test(ccLog()); };
+    const e1 = run(["--cwd", D, "--name", "깊이 시험", "--effort", "high", "--model", "claude-opus-5-5"], "깊이 시험 할 일", { TMUX_PANE: pane, PI_BG_CLAUDE_CMD: FAKE_CC });
+    const we1 = winOf(e1.stdout);
+    ok(e1.status === 0 && waitCc(/^\[--effort\]\[high\]\[--model\]\[claude-opus-5-5\]\[깊이 시험 할 일\]$/m),
+      `--effort high --model claude-opus-5-5 → 새 탭에서 'claude --effort high --model claude-opus-5-5 "<할 일>"'(${e1.stdout.trim() || e1.stderr.trim()} / ${JSON.stringify(ccLog())})`);
+    ok(opt("@ai_thinking", we1) === "high", `고른 깊이를 탭 옵션 @ai_thinking 에 적음(${opt("@ai_thinking", we1)})`);
+    const e2 = run(["--cwd", D, "--name", "옵션 없음"], "옵션 없는 할 일", { TMUX_PANE: pane, PI_BG_CLAUDE_CMD: FAKE_CC });
+    ok(e2.status === 0 && waitCc(/^\[옵션 없는 할 일\]$/m) && opt("@ai_thinking", winOf(e2.stdout)) === "",
+      `옵션이 없으면 예전처럼 할 일만 넘기고 @ai_thinking 도 적지 않음(${JSON.stringify(ccLog())})`);
+    const e3 = run(["--cwd", D, "--name", "계정과 깊이", "--account", "personal2", "--effort", "xhigh", "--model", "opus"], "계정과 깊이 할 일", { TMUX_PANE: pane });
+    ok(e3.status === 0 && waitLog(/^personal2\t--effort\txhigh\t--model\topus\t계정과 깊이 할 일$/m) && opt("@ai_thinking", winOf(e3.stdout)) === "xhigh",
+      `계정을 정해 켤 때도 claude-as.sh <계정> 뒤에 깊이·모델을 넘김(${JSON.stringify(asLog().split("\n").at(-2))})`);
+    const n2 = count();
+    const e4 = run(["--cwd", D, "--effort", "auto"], "일", { TMUX_PANE: pane });
+    const e5 = run(["--cwd", D, "--agent", "pi", "--model", "opus"], "일", { TMUX_PANE: pane });
+    const e6 = run(["--cwd", D, "--model", "opus[1m]"], "일", { TMUX_PANE: pane });
+    ok(e4.status === 1 && /--effort 는/.test(e4.stderr) && e5.status === 1 && /에만 써요/.test(e5.stderr) && e6.status === 1 && /--model 은/.test(e6.stderr) && count() === n2,
+      `틀린 깊이·모델, pi 에 모델은 오류로 끝나고 탭을 열지 않음(${e4.stderr.trim()} / ${e5.stderr.trim()} / ${e6.stderr.trim()})`);
   } catch (e) {
     ok(false, `시험 중 오류: ${e.message}`);
   } finally {
     tm("kill-session", "-t", `=${S}`);
   }
 }
+
+// 계정을 바꿔 다시 켤 때(95% 이어받기): 연결부가 그 탭 claude 의 ps 인자에서 켤 때 옵션을 다시 쓰고(relaunchArgs) 새 계정의 claude-as.sh 로 켠다.
+// 앞 계정(개인, 계정 깊이 max)이 붙인 '--effort=max' 는 새 계정 깊이로 바뀌고, 이 일에 고른 '--effort high'·'--model …' 은 뒤에 남는다.
+// Claude Code 는 실행 옵션의 뒤 값이 이기고(실제 탭 확인), 실행 옵션 --model 이 환경 변수 ANTHROPIC_MODEL 보다 앞선다(문서 model-config)
+const { relaunchArgs } = await import(join(dirname(CLI), "claude-feed.mjs"));
+const again = relaunchArgs("claude --effort=max --effort high --model claude-opus-5-5 깊이 시험 할 일", "auto");
+ok(JSON.stringify(again) === JSON.stringify(["--effort=max", "--effort", "high", "--model", "claude-opus-5-5", "--permission-mode", "auto"]),
+  `다시 켤 옵션에 고른 깊이·모델이 남음(${JSON.stringify(again)})`);
+const BIN = join(D, "bin"), ENVD = join(D, "account-env");
+mkdirSync(BIN);
+mkdirSync(ENVD);
+writeFileSync(join(BIN, "claude"), "#!/bin/sh\nprintf 'MODEL=%s ARGS=' \"${ANTHROPIC_MODEL:-}\"\nfor a in \"$@\"; do printf '[%s]' \"$a\"; done\necho\n");
+chmodSync(join(BIN, "claude"), 0o755);
+writeFileSync(join(ENVD, "personal2"), "ANTHROPIC_MODEL=claude-fable-5-2\nCLAUDE_CODE_EFFORT_LEVEL=low\n");
+const sw = spawnSync("/bin/sh", [join(dirname(CLI), "claude-as.sh"), "personal2", ...(again ?? [])],
+  { encoding: "utf8", env: { PATH: `${BIN}:/usr/bin:/bin`, HOME: D, PI_ACCOUNT_ENV_DIR: ENVD, PI_PERSONAL2_CONFIG_DIR: join(D, "p2") } }).stdout.trim();
+ok(sw === "MODEL=claude-fable-5-2 ARGS=[--effort=low][--effort][high][--model][claude-opus-5-5][--permission-mode][auto]",
+  `새 계정(계정 깊이 low·모델 fable)으로 켜도 고른 '--effort high'·'--model claude-opus-5-5' 가 뒤에 남음(${sw})`);
 rmSync(D, { recursive: true, force: true });
 console.log(fail ? `실패 ${fail}개` : "모두 통과");
 process.exit(fail ? 1 : 0);

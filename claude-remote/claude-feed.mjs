@@ -19,6 +19,7 @@ import { StringDecoder } from "node:string_decoder";
 import { fileURLToPath } from "node:url";
 import { accountTotal, accountUsage, baseAccount, desiredAccount, hasToken, isAccount, LABEL as LABEL_KO, limitResetAt, procAccount, RESET_BELOW, switchTarget, THRESHOLD } from "./claude-account.mjs";
 import { bgInfo, bgLine, bgTabsFrom, prettyModel } from "./bg-launch.mjs";
+import { bgJournalLine, journalAdd } from "./journal.mjs";
 
 // 폰에 보내는 글의 언어(ko | en, PI_REMOTE_LANG). 설치본은 같은 폴더, 저장소에서는 pi-extension/lib/
 const LANG_FILE = ["lang.mjs", "../pi-extension/lib/lang.mjs"].map((f) => join(dirname(fileURLToPath(import.meta.url)), f)).find((p) => existsSync(p));
@@ -29,7 +30,7 @@ const LABEL = LANG === "en" ? { personal: "Personal", personal2: "Personal 2", w
 // ── 코드의 판: 연결부를 고쳐 설치해도 돌던 것은 옛 코드로 남아, 탭마다 다른 판이 돌았다(2026-11) ──
 // 설치된 파일들의 내용으로 만든 짧은 값. 연결부가 스스로 이 값을 다시 계산해, 바뀌었으면 쉬는 틈에 새 연결부에 자리를 넘긴다(runFeed 끝)
 const SELF_PATH = fileURLToPath(import.meta.url);
-const REV_FILES = ["claude-feed.mjs", "claude-account.mjs", "bg-launch.mjs", "lang.mjs"];   // 이 연결부가 읽어 들이는 파일
+const REV_FILES = ["claude-feed.mjs", "claude-account.mjs", "bg-launch.mjs", "journal.mjs", "lang.mjs"];   // 이 연결부가 읽어 들이는 파일
 export function codeRev(dir = dirname(SELF_PATH)) {
   try {
     const h = createHash("sha1");
@@ -2355,6 +2356,8 @@ export function runFeed(pane) {
     const win = tmux("display", "-p", "-t", pane, "#{window_index}");
     tmux("set-option", "-w", "-u", "-t", pane, "@bg_origin");
     tmux("set-option", "-w", "-t", pane, "@bg_done", String(Math.floor(Date.now() / 1000)));
+    const j = bgJournalLine(bg.name, text, quiet);   // 비서 일지에 한 줄(일지 명령을 둔 맥만, journal.mjs)
+    journalAdd("done", j.who, j.text);
     if (!bg.origin || quiet) return;   // 단축어로 시킨 일: 시킨 탭이 없어 폰 알림만. 조용히 끝낸 일: 아무 데도 보내지 않음
     const path = `${HOME}/.cache/pi-remote/feed/${bg.origin.replace(/\W/g, "")}.sock`;
     if (!existsSync(path)) return;   // 시킨 탭이 닫혔음(폰 알림은 감)

@@ -50,6 +50,8 @@ struct InputBar: View {
     @State private var clipHasNewImage = false
     /// 클립보드에 사진이 있기만 하면 true(+ 메뉴에 '복사한 사진 붙여넣기' 표시)
     @State private var clipHasImage = false
+    /// 맥: 입력 칸에서 한글을 조합하는 중(조합 중인 글자는 text 에 아직 없어 빈 칸 안내 글을 따로 숨김)
+    @State private var macComposing = false
     @AppStorage("pi-remote.clipSeen") private var clipSeen = 0
     @FocusState private var focused: Bool
     /// 음성 입력(마이크 → 맥의 Whisper 로 받아쓰기): 눌러 시작, 다시 눌러 끝. 평소엔 받아쓴 글을 입력창에 채우고,
@@ -161,9 +163,11 @@ struct InputBar: View {
                                  guard session.isWorking else { return false }
                                  session.interrupt()
                                  return true
-                             })
+                             },
+                             onComposingChange: { macComposing = $0 })
                 .overlay(alignment: .topLeading) {
-                    if text.isEmpty { placeholder.font(.system(size: Typo.body)).allowsHitTesting(false) }
+                    // 한글 첫 글자를 조합하는 동안에도 숨긴다(12-11: 두 번째 글자를 칠 때까지 안내 글과 겹쳐 보였음)
+                    if text.isEmpty, !macComposing { placeholder.font(.system(size: Typo.body)).allowsHitTesting(false) }
                 }
                 .padding(.horizontal, 6)
                 .padding(.top, 4)

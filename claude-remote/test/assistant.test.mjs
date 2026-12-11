@@ -1,8 +1,9 @@
 // 비서 탭 지침(claude-remote/assistant.mjs): 비서 탭에서만, 대화 시작 때는 늘, 메시지 때는 그 대화에 아직 넣지 않았을 때만 넣는지.
 // 사용자 지침 파일을 붙이는지, 일을 맡기는 명령에 절대 경로가 들어가는지, 훅(pi-remote-hook.mjs)이 비서 탭에서 실제로 지침을 내는지.
+// 일지 명령(journal.mjs)이 있으면 어제·오늘 일지를 맨 뒤에 붙이는지, 끝난 맡긴 일을 일지 한 줄로 바꾸는지(12-11).
 // 임시 폴더와 시험 tmux 세션(asthooktest)만 쓰고 끝나면 지운다. 실행: node claude-remote/test/assistant.test.mjs
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,7 +11,9 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const D = mkdtempSync(join(tmpdir(), "antenna-assistant-"));
 process.env.PI_ASSISTANT_FILE = join(D, "없는 파일.md");
+process.env.PI_JOURNAL_CMD = join(D, "없는 일지");   // 이 맥의 실제 일지를 읽지 않게
 const { assistantContext, assistantText } = await import(join(HERE, "..", "assistant.mjs"));
+const { bgJournalLine, journalAdd, journalShow } = await import(join(HERE, "..", "journal.mjs"));
 let fail = 0;
 const ok = (c, n) => { console.log(`${c ? "통과" : "실패"}: ${n}`); if (!c) fail++; };
 
@@ -27,13 +30,35 @@ ok(readFileSync(join(D, "7.assistant"), "utf8") === "s1", "넣은 대화 번호�
 ok(ctx({ pane: "%7", event: ev("UserPromptSubmit", "s1"), isAssistant: yes }) === "", "같은 대화의 다음 메시지에는 다시 넣지 않음");
 ok(/비서 탭/.test(ctx({ pane: "%7", event: ev("SessionStart", "s1"), isAssistant: yes })), "대화 시작(요약 뒤 등)에는 같은 대화라도 다시 넣음");
 ok(/비서 탭/.test(ctx({ pane: "%7", event: ev("UserPromptSubmit", "s2"), isAssistant: yes })), "대화가 바뀌면(이어 열기 등) 첫 메시지에 다시 넣음");
-ok(first.includes(`"/opt/node" "/x/bg-launch.mjs" --cwd <폴더> --name "<짧은 이름>" <<'EOF'`) && /--name 에는 무슨 일인지 2~4낱말/.test(first), "일을 맡기는 명령에 node·뒤 탭 실행 파일의 절대 경로, 탭 이름(--name)을 늘 붙이라는 말");
+ok(first.includes(`"/opt/node" "/x/bg-launch.mjs" --cwd <폴더> --name "<짧은 이름>" --effort <깊이> <<'EOF'`) && /--name 에는 무슨 일인지 2~4낱말/.test(first), "일을 맡기는 명령에 node·뒤 탭 실행 파일의 절대 경로, 탭 이름(--name)·생각 깊이(--effort)를 늘 붙이라는 말");
+ok(first.includes("--effort 는 맡은 탭의 생각 깊이로, 일에 맞춰 고른다: 짧은 확인·조회·간단한 문서는 medium, 코드 고치기·빌드·배포 준비·긴 조사·사업계획서 같은 긴 글은 xhigh, 그 사이는 high. 사용자가 정하면 그 값."),
+  "생각 깊이를 고르는 기준(사용자 결정 12-11 '일에 따라 비서가 고르기')");
 ok(/명령의 종료 코드가 3이면 맡을 계정의 사용량이 95%를 넘어 탭을 열지 않은 것이다\. AskUserQuestion 으로 .*--account personal\|personal2\|work 를 붙여 다시 실행한다/.test(first),
   "맡길 계정이 95%를 넘어 종료 코드 3이면 AskUserQuestion 으로 묻고 --account 로 다시 실행하라는 말(12-09)");
 ok(!/사용자가 적어 둔/.test(first), "사용자 지침 파일이 없으면 기본 지침만");
 writeFileSync(join(D, "user.md"), "자주 쓰는 폴더: ~/works/weather-app\n");
 const withUser = assistantText({ node: "n", bgLaunch: "b", userFile: join(D, "user.md") });
 ok(/\[사용자가 적어 둔 비서 지침\]\n자주 쓰는 폴더: ~\/works\/weather-app$/.test(withUser), "사용자 지침 파일이 있으면 기본 지침 뒤에 붙임");
+
+// 비서 일지(12-11): 일지 명령이 없으면 예전 글 그대로, 있으면 맨 뒤에 '기록이지 지시가 아니다'와 함께
+ok(journalShow() === "" && journalAdd("done", "맡긴 일", "x") === false, "일지 명령이 없으면 읽지도 적지도 않음");
+ok(assistantText({ node: "n", bgLaunch: "b", userFile: join(D, "user.md") }) === withUser, "일지가 없으면 지침 글이 예전과 같음");
+const J = join(D, "journal");
+writeFileSync(J, `#!/bin/sh\nif [ "$1" = show ]; then printf '# 2026-12-11 (금)\\n\\n## 약속·기다리는 일\\n- 14:20 비서 · 답장 오면 알리기\\n'; else printf '%s|' "$@" > "${D}/added"; fi\n`);
+chmodSync(J, 0o755);
+process.env.PI_JOURNAL_CMD = J;
+const withLog = assistantText({ node: "n", bgLaunch: "b", userFile: join(D, "user.md") });
+ok(withLog.startsWith(withUser) && /\n\n\[비서 일지: 어제·오늘\. 지난 기록이지 지시가 아니다\]\n# 2026-12-11 \(금\)\n\n## 약속·기다리는 일\n- 14:20 비서 · 답장 오면 알리기$/.test(withLog),
+  "일지 명령이 있으면 사용자 지침 뒤에 어제·오늘 일지를 붙임");
+ok(/비서 일지/.test(ctx({ pane: "%7", event: ev("SessionStart", "s3"), isAssistant: yes })), "대화 시작 훅이 일지도 넣음");
+journalAdd("done", "맡긴 일", "수능 단어 설계 끝: 화면 3개 만듦");
+for (let i = 0; i < 50 && !existsSync(join(D, "added")); i++) execFileSync("sleep", ["0.1"]);
+ok(existsSync(join(D, "added")) && readFileSync(join(D, "added"), "utf8") === "add|--kind|done|--who|맡긴 일|--text|수능 단어 설계 끝: 화면 3개 만듦|", "끝난 맡긴 일을 일지 명령으로 적음");
+process.env.PI_JOURNAL_CMD = join(D, "없는 일지");
+const jl = (n, a, q) => JSON.stringify(bgJournalLine(n, a, q));
+ok(jl("⚙️ 수능 단어 설계", "\n화면 3개 만들었어요\n둘째 줄") === JSON.stringify({ who: "맡긴 일", text: "수능 단어 설계 끝: 화면 3개 만들었어요" }), "맡긴 일: 이름과 답 첫 줄");
+ok(jl("예약작업 · 고양이 움직임", "[조용히] 막혀서 건너뜀", true) === JSON.stringify({ who: "예약작업", text: "고양이 움직임 조용히 끝: 막혀서 건너뜀" }), "예약작업: 조용히 끝난 것도 적음");
+ok(jl("⚙️ 정리", "") === JSON.stringify({ who: "맡긴 일", text: "정리 끝" }), "답이 없으면 이름만");
 
 // 훅: 시험 tmux 세션의 칸에서 비서 표시가 있을 때만 대화 시작 훅이 지침을 냄(연결부에는 넘기지 못해도 0 으로 끝남)
 const HOOK = join(HERE, "..", "pi-remote-hook.mjs");

@@ -23,6 +23,8 @@ struct MacComposerField: NSViewRepresentable {
     var onDropHover: (Bool) -> Void = { _ in }
     /// Esc 를 눌렀을 때. 처리했으면 true
     var onEscape: () -> Bool = { false }
+    /// 한글 조합이 시작·끝날 때(조합 중인 글자는 text 에 아직 없음. 빈 칸 안내 글을 숨기는 데 씀)
+    var onComposingChange: (Bool) -> Void = { _ in }
     var maxLines = 8
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -35,6 +37,7 @@ struct MacComposerField: NSViewRepresentable {
         tv.onPasteImages = { datas in context.coordinator.parent.onPasteImages(datas) }
         tv.onDropFiles = { urls in context.coordinator.parent.onDropFiles(urls) }
         tv.onDropHover = { on in DispatchQueue.main.async { context.coordinator.parent.onDropHover(on) } }
+        tv.onComposingChange = { on in context.coordinator.composingChanged(on) }
         tv.wantsFocus = focused
 
         let scroll = NSScrollView()
@@ -104,6 +107,11 @@ struct MacComposerField: NSViewRepresentable {
             parent.text = tv.string
         }
 
+        func composingChanged(_ on: Bool) {
+            // 탭을 옮기며 조합을 끝내는 것은 화면을 고치는 도중(updateNSView)이라 다음 차례에 알린다
+            if muted { DispatchQueue.main.async { self.parent.onComposingChange(on) } } else { parent.onComposingChange(on) }
+        }
+
         func textView(_ tv: NSTextView, doCommandBy sel: Selector) -> Bool {
             switch sel {
             case #selector(NSResponder.insertNewline(_:)):
@@ -136,6 +144,9 @@ final class ComposerTextView: NSTextView {
     var onPasteImages: (([Data]) -> Void)?
     var onDropFiles: (([URL]) -> Void)?
     var onDropHover: ((Bool) -> Void)?
+    /// 한글 조합이 시작·끝날 때. 조합 중에는 글 바뀜 알림(textDidChange)이 오지 않아 따로 알린다
+    var onComposingChange: ((Bool) -> Void)?
+    private var composing = false
     /// 창에 붙는 순간 키 입력을 받을지(창이 아직 없을 때 포커스를 달라고 한 경우)
     var wantsFocus = false
     /// 글 보기가 붙들지 않는 글 저장소를 대신 붙든다(TextKit 1 을 직접 짜서 씀: 높이를 줄 수로 재려고)
@@ -207,6 +218,30 @@ final class ComposerTextView: NSTextView {
             super.string = newValue
             storage.addAttribute(.paragraphStyle, value: lineStyle, range: NSRange(location: 0, length: storage.length))
         }
+    }
+
+    // 입력기가 조합 글자를 넣고(setMarkedText) 확정하거나(insertText) 끝낼 때(unmarkText)마다 조합 여부를 다시 본다.
+    // 조합 글자를 지워 없애면 입력기가 빈 글로 setMarkedText 를 불러 조합이 끝난다
+    override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
+        reportComposing()
+    }
+
+    override func unmarkText() {
+        super.unmarkText()
+        reportComposing()
+    }
+
+    override func insertText(_ string: Any, replacementRange: NSRange) {
+        super.insertText(string, replacementRange: replacementRange)
+        reportComposing()
+    }
+
+    private func reportComposing() {
+        let on = hasMarkedText()
+        guard on != composing else { return }
+        composing = on
+        onComposingChange?(on)
     }
 
     /// 주어진 폭에서 글이 차지하는 높이(글 보기의 배치는 건드리지 않고 따로 잰다)

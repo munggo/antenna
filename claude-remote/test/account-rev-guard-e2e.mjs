@@ -18,7 +18,7 @@ if (SESSION === "antenna") { console.error("쓰는 세션(antenna)에서는 돌�
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ROOT = `/tmp/acctrev-${process.pid}`;
 const HOME = `${ROOT}/home`, INSTALL = `${ROOT}/install`, FEED = `${INSTALL}/claude-feed.mjs`;
-const FILES = ["claude-feed.mjs", "claude-account.mjs", "bg-launch.mjs"];   // claude-as.sh 는 두지 않음(다시 켜는 명령이 진짜 계정 전환이 되지 않게)
+const FILES = ["claude-feed.mjs", "claude-account.mjs", "bg-launch.mjs", "journal.mjs"];   // claude-as.sh 는 두지 않음(다시 켜는 명령이 진짜 계정 전환이 되지 않게)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const tm = (...a) => { try { return execFileSync("tmux", a, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return null; } };
 const waitFor = async (fn, ms, step = 100) => { for (let t = 0; t < ms; t += step) { const v = fn(); if (v) return v; await sleep(step); } return fn(); };

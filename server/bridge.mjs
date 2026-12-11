@@ -854,8 +854,9 @@ setInterval(batteryTick, Number(process.env.PI_REMOTE_BATTERY_SEC ?? 60) * 1000)
 // --- 앱 아이콘 숫자: 답을 기다리는 탭(질문·승인) 수. 끝난 탭과 안 본 맡긴 일 결과는 세지 않는다(12-09 저녁 사용자 '작업이 끝난 것은 숫자 표시 안 함') ---
 // 알림마다 싣고, 맥에서 답해 숫자가 바뀌면 3초 넘게 그대로일 때 숫자만 바꾸는 알림을 보낸다
 // --- 맡긴 일 결과함(12-09 사용자): 맡긴 일 탭이 끝날 때 보내는 알림의 결과 전문을 7일 모아 둔다(delegated.mjs) ---
+// 12-11 받은함 1단계: 승인 요청·소식·준비 자료·정해진 시각 알림 카드도 같은 곳에(번호·종류, 승인 요청은 처리될 때까지), 처리 상태는 op 메시지로
 const delegatedInbox = createDelegatedInbox({ file: process.env.PI_REMOTE_DELEGATED_FILE || `${process.env.HOME}/.config/pi-remote/delegated.json` });
-setDelegatedSink((m) => delegatedInbox.add(m, listWindows().find((w) => w.index === m.window) ?? null));
+setDelegatedSink((m) => (m.op ? delegatedInbox.op(m) : delegatedInbox.add(m, listWindows().find((w) => w.index === m.window) ?? null)));
 const badgeCount = () => askingTabs(listWindows());
 /** 탭 목록 메시지에 얹는 결과함 요약(결과가 하나도 없으면 빼서 예전과 같은 글) */
 const delegatedField = () => {

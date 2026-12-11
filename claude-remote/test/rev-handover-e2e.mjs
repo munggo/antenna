@@ -13,7 +13,7 @@ if (SESSION === "antenna") { console.error("쓰는 세션(antenna)에서는 돌�
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ROOT = `/tmp/rev-e2e-${process.pid}`;
 const HOME = `${ROOT}/home`, INSTALL = `${ROOT}/install`, FEED = `${INSTALL}/claude-feed.mjs`;
-const FILES = ["claude-feed.mjs", "claude-account.mjs", "bg-launch.mjs"];
+const FILES = ["claude-feed.mjs", "claude-account.mjs", "bg-launch.mjs", "journal.mjs"];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const tm = (...a) => execFileSync("tmux", a, { encoding: "utf8" }).trim();
 let fail = 0;

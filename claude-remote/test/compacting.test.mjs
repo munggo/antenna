@@ -26,7 +26,7 @@ mkdirSync(`${HOME}/.cache/pi-remote/feed`, { recursive: true });
 mkdirSync(`${ROOT}/bin`, { recursive: true });
 mkdirSync(INSTALL, { recursive: true });
 // 연결부는 사본으로 돌린다(10번에서 설치된 파일이 바뀐 것처럼 사본을 고침)
-for (const f of ["claude-feed.mjs", "claude-account.mjs", "bg-launch.mjs"]) copyFileSync(join(SRC, f), join(INSTALL, f));
+for (const f of ["claude-feed.mjs", "claude-account.mjs", "bg-launch.mjs", "journal.mjs"]) copyFileSync(join(SRC, f), join(INSTALL, f));
 
 // 가짜 Claude Code: progress 파일의 글을 진행 줄 자리에 0.3초마다 다시 그리고, 입력창에 들어온 글은 typed.txt 에 적는다
 const PROGRESS = `${ROOT}/progress`, TYPED = `${ROOT}/typed.txt`;

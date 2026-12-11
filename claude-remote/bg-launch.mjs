@@ -69,19 +69,29 @@ export const CLAUDE_AS = join(dirname(fileURLToPath(import.meta.url)), "claude-a
 const ACCOUNTS = ["personal", "personal2", "work"];   // claude-account.mjs 와 같음(pi 쪽 설치본에는 그 파일이 없어 여기서는 불러오지 않음)
 const shq = (s) => `'${String(s).replace(/'/g, "'\\''")}'`;
 
+/** 맡긴 탭의 생각 깊이(Claude Code 2.1.345 'claude --help' 의 값, 12-11) */
+export const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+/** 맡긴 탭의 모델: 별칭이나 'claude-…' 전체 이름만. Claude Code 는 틀린 모델 이름을 켤 때 막지 않고 첫 요청에서야 오류를 내고
+ *  (문서 model-config), 연결부가 계정을 바꿔 다시 켤 때 옵션을 따옴표 없이 셸에 쳐서 'opus[1m]' 같은 글자는 zsh 에서 깨진다 */
+const MODEL_ALIASES = ["default", "best", "fable", "opus", "sonnet", "haiku", "opusplan"];
+export const isModelName = (m) => MODEL_ALIASES.includes(m) || /^claude-[a-z0-9]+(?:[.-][a-z0-9]+)*$/.test(String(m ?? ""));
+
 /** 새 탭에서 실행할 셸 줄: 할 일 파일을 읽어 지우고 pi/claude 를 그 글과 함께 켬. 끝나면 로그인 셸로 남음.
- *  account: 정한 계정(Claude Code 만). 있으면 셸 함수 claude()(폴더로 고름) 대신 claude-as.sh 로 그 계정을 켬(12-09) */
-export function shellScript(agent, file, shell, account = "") {
+ *  account: 정한 계정(Claude Code 만). 있으면 셸 함수 claude()(폴더로 고름) 대신 claude-as.sh 로 그 계정을 켬(12-09).
+ *  args: 할 일 앞에 넣을 claude 옵션(launchBackground 가 값을 확인한 '--effort 값'·'--model 이름', 12-11). 없으면 예전과 같은 줄 */
+export function shellScript(agent, file, shell, account = "", args = []) {
   // 시험: PI_BG_PI_CMD·PI_BG_CLAUDE_CMD·PI_BG_CLAUDE_AS 로 켤 명령을 바꿈(저장소의 확장·훅을 쓰는 감싼 실행 파일, 가짜 계정 실행 파일)
+  const extra = args.length ? ` ${args.join(" ")}` : "";
   const run = agent === "pi" ? `${process.env.PI_BG_PI_CMD || "pi"} -- "$t"`
-    : account ? `${shq(process.env.PI_BG_CLAUDE_AS || CLAUDE_AS)} ${account} "$t"`
-    : `${process.env.PI_BG_CLAUDE_CMD || "claude"} "$t"`;
+    : account ? `${shq(process.env.PI_BG_CLAUDE_AS || CLAUDE_AS)} ${account}${extra} "$t"`
+    : `${process.env.PI_BG_CLAUDE_CMD || "claude"}${extra} "$t"`;
   return `t="$(cat '${file}')"; rm -f '${file}'; ${run}; exec ${shell} -l`;
 }
 
 /** 새 탭 열기 → { window, pane, name, session }. 실패하면 오류(메시지는 한국어). name: 탭에 붙일 짧은 이름(없으면 할 일 앞부분).
- *  account: 켤 계정(Claude Code 만, 없으면 셸 함수 claude() 가 폴더로 고름). tabOptions: 새 탭에 더 적을 탭 옵션(계정 고른 값 등) */
-export function launchBackground({ agent, cwd, task, name = "", originPane = "", by = "user", session = "", env = {}, account = "", tabOptions = {} }) {
+ *  account: 켤 계정(Claude Code 만, 없으면 셸 함수 claude() 가 폴더로 고름). tabOptions: 새 탭에 더 적을 탭 옵션(계정 고른 값 등).
+ *  effort·model: 그 탭의 처음 생각 깊이·모델(Claude Code 만, 없으면 계정 기본값. 12-11) */
+export function launchBackground({ agent, cwd, task, name = "", originPane = "", by = "user", session = "", env = {}, account = "", tabOptions = {}, effort = "", model = "" }) {
   const body = String(task ?? "").trim();
   if (!body) throw new Error("할 일을 적어 주세요. 예: /bgtab 테스트 고치기");
   if (agent !== "pi" && agent !== "claude") throw new Error(`모르는 종류: ${agent}`);
@@ -89,6 +99,11 @@ export function launchBackground({ agent, cwd, task, name = "", originPane = "",
     if (agent !== "claude" || !ACCOUNTS.includes(account)) throw new Error(tr(`계정은 Claude Code 탭에만 personal·personal2·work 가운데 하나로 정할 수 있어요(${agent}, ${account})`, `An account can only be set for a Claude Code tab, as personal, personal2 or work (${agent}, ${account})`));
     if (!process.env.PI_BG_CLAUDE_AS && !existsSync(CLAUDE_AS)) throw new Error(tr(`계정을 정해 켜는 도구가 없어요: ${CLAUDE_AS}`, `The tool that starts a chosen account is missing: ${CLAUDE_AS}`));
   }
+  if ((effort || model) && agent !== "claude") throw new Error(tr(`생각 깊이·모델은 Claude Code 탭에만 정할 수 있어요(${agent})`, `Effort and model can only be set for a Claude Code tab (${agent})`));
+  if (effort && !EFFORTS.includes(effort)) throw new Error(tr(`생각 깊이는 ${EFFORTS.join("·")} 가운데 하나예요: ${effort}`, `Effort must be one of ${EFFORTS.join(", ")}: ${effort}`));
+  if (model && !isModelName(model)) throw new Error(tr(`모델은 별칭(${MODEL_ALIASES.join("·")})이나 'claude-' 로 시작하는 전체 이름이에요: ${model}`, `Model must be an alias (${MODEL_ALIASES.join(", ")}) or a full name starting with 'claude-': ${model}`));
+  // 띄어 쓴 꼴로: claude-as.sh 는 넘겨받은 '--effort=값'(계정 깊이)을 떼고 이 계정 것을 앞에 붙이며, 띄어 쓴 꼴은 뒤에 남아 이긴다
+  const claudeArgs = [...(effort ? ["--effort", effort] : []), ...(model ? ["--model", model] : [])];
   let sess = session;
   if (!sess && originPane) {
     try {
@@ -107,7 +122,7 @@ export function launchBackground({ agent, cwd, task, name = "", originPane = "",
   const tabName = shortName(body, name);
   const envArgs = Object.entries(env).flatMap(([k, v]) => ["-e", `${k}=${v}`]);
   const open = (target) => tmux("new-window", "-d", "-P", "-F", "#{window_index} #{pane_id}", "-t", target, "-c", cwd || HOME, "-n", tabName, ...envArgs,
-    "/usr/bin/env", "DISABLE_AUTO_UPDATE=true", shell, "-lic", shellScript(agent, file, shell, account));   // oh-my-zsh 업데이트 질문에서 멈추지 않게
+    "/usr/bin/env", "DISABLE_AUTO_UPDATE=true", shell, "-lic", shellScript(agent, file, shell, account, claudeArgs));   // oh-my-zsh 업데이트 질문에서 멈추지 않게
   // 50번부터 빈 번호에. 같은 때 다른 뒤 탭이 그 번호를 먼저 쓰면 다시 셈. 세션 탭 목록을 못 읽으면 예전처럼 tmux 가 고른 번호에(없는 세션이면 그 오류)
   let out = "";
   for (let tries = 0; !out; tries++) {
@@ -124,9 +139,11 @@ export function launchBackground({ agent, cwd, task, name = "", originPane = "",
     }
   }
   const [win, pane] = out.split(" ");
-  // 계정 옵션(@ai_account_pin·keep·away)도 여기서: 새 탭의 Claude Code 가 켜져 연결부가 처음 읽기(몇 초 뒤)보다 앞선다
+  // 계정 옵션(@ai_account_pin·keep·away)도 여기서: 새 탭의 Claude Code 가 켜져 연결부가 처음 읽기(몇 초 뒤)보다 앞선다.
+  // 고른 생각 깊이도 @ai_thinking 에(12-11): 연결부는 이 값이 비었을 때만 설정 기본값을 적고, 브리지는 보고 있는 탭의 상태 줄만 읽어
+  // 고쳐 적어서, 적지 않으면 뒤 탭은 서랍·백그라운드 줄에 설정 기본값으로 보인다
   for (const [k, v] of [["@bg_origin", originPane || ""], ["@bg_from", originPane || ""], ["@bg_by", by], ["@bg_name", tabName], ["@bg_started", String(Math.floor(Date.now() / 1000))],
-    ...Object.entries(tabOptions).filter(([, v]) => v)]) {
+    ...Object.entries({ ...tabOptions, ...(effort ? { "@ai_thinking": effort } : {}) }).filter(([, v]) => v)]) {
     tmux("set-option", "-w", "-t", pane, k, v);
   }
   if (agent === "claude") watchFolderTrust(pane);
@@ -216,11 +233,19 @@ export function bgLine({ tabs = [], agents = [], jobs = "" } = {}) {
 
 /**
  * 명령줄: Claude Code 탭의 AI(특히 비서 탭)가 다른 폴더에 일을 맡길 때(12-08). 할 일은 표준 입력으로 받는다(따옴표 걱정 없이 여러 줄)
- *   node bg-launch.mjs --cwd ~/works/my-app --name "수능 단어 설계" [--agent claude|pi] <<'EOF'
+ *   node bg-launch.mjs --cwd ~/works/my-app --name "수능 단어 설계" [--effort low|medium|high|xhigh|max] [--model <이름>] [--agent claude|pi] <<'EOF'
  *   할 일
  *   EOF
  * --name: 탭 이름에 쓸 2~4낱말 요약(탭 이름은 '⚙️ 수능 단어 설계'). 없으면 할 일 앞부분으로 짓는다(12-08)
  * --account personal|personal2|work: 사용자에게 물어 고른 계정(Claude Code 만). 그 계정으로 켜고 탭에 고른 계정으로 적는다(12-09)
+ * --effort low|medium|high|xhigh|max: 그 탭의 처음 생각 깊이(Claude Code 만, 사용자 결정 12-11 '일에 따라 비서가 고르기'). 없으면 계정 기본값.
+ *   'claude --effort 값' 처럼 띄어 쓴 꼴로 넘겨 claude-as.sh 가 앞에 붙이는 계정 깊이('--effort=값')를 이기고, 탭 옵션 @ai_thinking 에도 적는다.
+ *   깊이는 그 탭에서 언제든 바꿀 수 있다(처음 값만 정함)
+ * --model <별칭|claude-…>: 그 탭의 모델(Claude Code 만). 별칭(fable·opus·sonnet·haiku 등)이나 'claude-opus-5-5' 같은 전체 이름, 그 밖은 오류.
+ *   환경 변수 ANTHROPIC_MODEL 이 아니라 실행 옵션으로 넘긴다: claude-as.sh 는 계정별 모델을 그 환경 변수로 넣어 환경 변수로 넘기면
+ *   계정 파일의 모델이 덮고, 일이 끝난 뒤 그 탭 셸에서 켜는 claude 에도 남는다. 실행 옵션은 그 환경 변수보다 앞선다(문서 model-config)
+ * 계정을 바꿔 다시 켤 때(95% 이어받기, 연결부 switchAccount): 켤 때 옵션(relaunchArgs)이 그대로 넘어가 '--effort 값'·'--model 이름'도 따라가고,
+ *   새 계정의 claude-as.sh 가 붙이는 계정 깊이·모델보다 앞선다(이 일에 고른 값이라)
  * 시킨 칸은 이 명령을 부른 탭(TMUX_PANE), 시킨 쪽은 ai: 끝나면 그 탭에 결과 요약이, 폰에 알림이 간다(서랍에는 'AI가 시킴')
  * 계정은 탭을 열기 전에 정한다(사용자 결정 12-09 '켜기 전 묻기 + 이어받기', claude-account.mjs 의 bgAccountPlan):
  *   시킨 탭이 95%를 넘어 다른 계정으로 바꿔 두었으면(@ai_account_away) 같은 기본 계정의 폴더는 그 계정으로 켜고,
@@ -230,16 +255,24 @@ export function bgLine({ tabs = [], agents = [], jobs = "" } = {}) {
  */
 export const EXIT_ASK_ACCOUNT = 3;
 export function parseCliArgs(argv, home = HOME) {
-  const o = { agent: "claude", cwd: "", name: "", account: "" };
+  const o = { agent: "claude", cwd: "", name: "", account: "", effort: "", model: "" };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--cwd") o.cwd = argv[++i] ?? "";
     else if (argv[i] === "--agent") o.agent = argv[++i] ?? "";
     else if (argv[i] === "--name") o.name = argv[++i] ?? "";
     else if (argv[i] === "--account") o.account = (argv[++i] ?? "").trim();
-    else throw new Error(tr(`모르는 인자: ${argv[i]}`, `Unknown argument: ${argv[i]}`));
+    else if (argv[i] === "--effort") {
+      // 값이 비었거나 빠진 것도 오류(조용히 계정 기본값으로 켜지 않게)
+      o.effort = String(argv[++i] ?? "").trim();
+      if (!EFFORTS.includes(o.effort)) throw new Error(tr(`--effort 는 ${EFFORTS.join("·")} 가운데 하나예요: ${o.effort || "(값 없음)"}`, `--effort must be one of ${EFFORTS.join(", ")}: ${o.effort || "(no value)"}`));
+    } else if (argv[i] === "--model") {
+      o.model = String(argv[++i] ?? "").trim();
+      if (!isModelName(o.model)) throw new Error(tr(`--model 은 별칭(${MODEL_ALIASES.join("·")})이나 'claude-' 로 시작하는 전체 이름이에요: ${o.model || "(값 없음)"}`, `--model must be an alias (${MODEL_ALIASES.join(", ")}) or a full name starting with 'claude-': ${o.model || "(no value)"}`));
+    } else throw new Error(tr(`모르는 인자: ${argv[i]}`, `Unknown argument: ${argv[i]}`));
   }
   if (o.account && !ACCOUNTS.includes(o.account)) throw new Error(tr(`--account 는 personal·personal2·work 가운데 하나예요: ${o.account}`, `--account must be personal, personal2 or work: ${o.account}`));
   if (o.account && o.agent !== "claude") throw new Error(tr("--account 는 Claude Code(--agent claude)에만 써요", "--account only works with Claude Code (--agent claude)"));
+  if ((o.effort || o.model) && o.agent !== "claude") throw new Error(tr("--effort·--model 은 Claude Code(--agent claude)에만 써요", "--effort and --model only work with Claude Code (--agent claude)"));
   const c = o.cwd.trim();
   o.cwd = !c || c === "~" ? home : c.startsWith("~/") ? join(home, c.slice(2)) : c;
   return o;
@@ -302,7 +335,7 @@ if (isMain) {
     } else {
       // 고른 계정·이어받은 계정만 claude-as.sh 로 정해 켬. 그 밖에는 예전처럼 셸 함수 claude() 가 폴더로 고름(같은 결과)
       const account = plan && (o.account || plan.inherited) ? plan.account : "";
-      const r = launchBackground({ agent: o.agent, cwd: o.cwd, task, name: o.name, originPane: pane, by: "ai", account, tabOptions: plan?.opts ?? {} });
+      const r = launchBackground({ agent: o.agent, cwd: o.cwd, task, name: o.name, originPane: pane, by: "ai", account, tabOptions: plan?.opts ?? {}, effort: o.effort, model: o.model });
       const how = !account ? ""
         : plan.inherited ? tr(`(${accountName(account)} 계정: 시킨 탭이 ${accountName(plan.opts["@ai_account_away"])} 계정 95%를 넘어 바꿔 둔 대로)`, ` (${accountName(account)} account, as this tab switched away from ${accountName(plan.opts["@ai_account_away"])} past 95%)`)
         : tr(`(${accountName(account)} 계정)`, ` (${accountName(account)} account)`);

@@ -466,10 +466,13 @@ export function startNotifySocket(sockPath) {
         try {
           const m = JSON.parse(line);
           if (m.kind === "activity") void liveActivity(m);
+          else if (m.op) delegatedSink?.(m);   // 받은함 바꾸기(승인 요청 처리 등, 12-11): 알림 없음
           else {
             // 맡긴 일이 끝남·멈춤: 결과함에 먼저 넣고(알림을 보류·생략해도 남게), 알림을 누르면 결과함의 그 결과가 펼쳐지게
             const d = m.background === true && delegatedSink ? delegatedSink(m) : null;
             const msg = d?.id ? { ...m, open: "delegated", delegated: d.id } : m;
+            // push: false 인 카드는 받은함에만(폰은 울리지 않음, 12-11 받은함 '알아 두면 좋은 변화'·만든 준비 자료)
+            if (m.push === false && d?.id) continue;
             if (!notifyGate || notifyGate(msg) !== false) void notify(msg);
           }
         } catch {
