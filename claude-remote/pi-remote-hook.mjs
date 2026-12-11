@@ -6,6 +6,7 @@
  * - 예외: '/bgtab <할 일>'(명령 파일 ~/.claude/commands/bgtab.md)은 여기서 새 탭을 열고 그 글은 AI 에 보내지 않음(막음 + 안내)
  * - 예외: 비밀번호가 필요한 sudo 명령은 새 탭(🔐sudo)에서 사용자가 확인하고 실행하게 명령을 바꿔 줌(sudo-run.mjs). pi 의 send-guard 와 같은 방식
  * - 예외: 비서 탭(@assistant)이면 대화 시작·첫 메시지 때 비서 지침을 대화에 넣음(assistant.mjs, 12-08)
+ * - 예외: 추가 계정 탭이 자기 메모를 Edit·Write 할 때의 승인 창은 허용으로 답함(memory-write.mjs, 12-11)
  * 작성: 서문교
  */
 import { createConnection } from "node:net";
@@ -182,6 +183,19 @@ process.stdin.on("data", (d) => (input += d));
 process.stdin.on("end", async () => {
   try {
     const ev = JSON.parse(input);
+    // 추가 계정 탭이 자기 메모를 쓸 때 바로가기 탓에 뜨는 승인 창: 메인 계정처럼 묻지 않고 허용하고 폰 카드도 띄우지 않음(memory-write.mjs)
+    if (ev.hook_event_name === "PermissionRequest") {
+      try {
+        const { ownMemoryWrite, ALLOW } = await import("./memory-write.mjs");
+        if (ownMemoryWrite(ev)) {
+          process.stdout.write(ALLOW);
+          if (pane) miss("PermissionRequest", `자기 메모 쓰기라 승인 창 없이 허용(${String(ev.tool_input?.file_path ?? "").split("/").pop()})`);
+          return process.exit(0);
+        }
+      } catch {
+        /* 판정을 못 하면 원래 흐름대로(승인 창·폰 카드) */
+      }
+    }
     if (!pane) {
       pane = paneFromSession(ev.session_id);
       if (!pane) return process.exit(0);   // tmux 밖(iTerm2 일반 탭 등)
